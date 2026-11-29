@@ -30,6 +30,18 @@ namespace Layer8.DriverManager
             Url = SoftPaq.Element("Url").Value;
             ReleaseNotesUrl = SoftPaq.Element("ReleaseNotesUrl").Value;
         }
+
+        /// <summary>
+        /// The command line that has an HP SoftPaq unpack itself into folder, silently and without installing:
+        /// /s /e /f, from the usage text of HP's Softpaq Wrapper (hpsoftpaqwrapper.exe), which current HP driver
+        /// packs are. Given the older -pdf -f "folder" -s -e that Layer8 passed before, the wrapper (sp113140 and
+        /// sp152173, November 29, 2026) ran, unpacked nothing and exited.
+        /// </summary>
+        public static string ExtractArguments(string folder)
+        {
+            // No trailing backslash: a backslash right before the closing quote would escape the quote.
+            return string.Format("/s /e /f \"{0}\"", folder.TrimEnd('\\', '/'));
+        }
     }
 }
 

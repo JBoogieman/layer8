@@ -30,7 +30,8 @@
                  importers' folder hash, Export's formula guard, how a copied LAPS or BitLocker password goes
                  onto the clipboard, WQL escaping, the computer-name check, picking a computer object, XML read
                  without DTDs, the hash and lock on driver packs, a file that isn't a cab refused by the cab
-                 extract, Dell's .exe packs refused before their download, Dell's and HP's catalog signatures on
+                 extract, Dell's .exe packs refused before their download, the switches HP's SoftPaqs unpack
+                 with, Dell's and HP's catalog signatures on
                  the copies their wizards keep (and that every Dell pack has a hash, and how many of each format),
                  the list copy and an empty error, and
                  the AD Cleanup Report's attribute list and every one of its tiles and matching rules on made-up
@@ -1096,6 +1097,11 @@ $libraryChecks = {
         Test-Same 'Dell pack: a .cab pack is downloaded' $null $unsupported.GetValue((New-DellPack 'cab'))
         Test-Text 'Dell pack: an .exe pack is refused before its download' $unsupported.GetValue((New-DellPack 'exe')) 'Dell ships this pack as an .exe, which Layer8 can''t unpack yet'
         Test-Text 'Dell pack: a pack with no format is refused' $unsupported.GetValue((New-DellPack '')) 'a file of no stated format'
+
+        # HP's SoftPaq Wrapper unpacks with /s /e /f (its own usage text). Given the older -pdf -f -s -e, sp113140
+        # and sp152173 ran, unpacked nothing and exited (November 29, 2026; 1.2.0.34).
+        $hpExtract = Get-Method ($driver.GetType('Layer8.DriverManager.HPDriverPackage', $true)) 'ExtractArguments'
+        Test-Same 'HP pack: the SoftPaq is told to unpack, silently, into the folder' '/s /e /f "C:\Temp\extract\HP-Made Up G2-Win11-x64"' $hpExtract.Invoke($null, [object[]]@('C:\Temp\extract\HP-Made Up G2-Win11-x64\'))
 
         # A pack is locked from its checks until it has run: still readable and runnable, not changeable.
         $lock = Get-Method $authenticode 'Lock'
