@@ -18,6 +18,16 @@ namespace Layer8.DriverManager
         /// catalog's MD5 isn't accepted (Authenticode.RequireHash).
         /// </summary>
         public string CatalogHash { get; private set; }
+        /// <summary>The catalog's format for the pack: "cab", or "exe" for Dell's self-extracting packs.</summary>
+        public string Format { get; private set; }
+        /// <summary>
+        /// Why Layer8 won't download the pack, or null when it will. Layer8 unpacks cabs only, and 272 of the 294
+        /// Windows 11 x64 packs in Dell's catalog were .exe files on November 29, 2026.
+        /// </summary>
+        public string Unsupported => string.Equals(Format, "cab", StringComparison.OrdinalIgnoreCase)
+            ? null
+            : string.Format("Dell ships this pack as {0}, which Layer8 can't unpack yet; only Dell's .cab packs. Nothing was downloaded.",
+                string.IsNullOrEmpty(Format) ? "a file of no stated format" : "an ." + Format);
 
         public DellDriverPackage(XElement pack)
         {
@@ -33,6 +43,7 @@ namespace Layer8.DriverManager
             VersionFile = Version + ".version";
 
             Url = packageObject.Attribute("path").Value;
+            Format = ((string)packageObject.Attribute("format") ?? string.Empty).Trim();
 
             XElement sha256 = packageObject.Element(ns + "Cryptography")?.Elements(ns + "Hash")
                 .FirstOrDefault(hash => string.Equals((string)hash.Attribute("algorithm"), "SHA256", StringComparison.OrdinalIgnoreCase));

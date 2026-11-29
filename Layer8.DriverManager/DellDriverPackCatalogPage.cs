@@ -72,18 +72,26 @@ namespace Layer8.DriverManager
                 worker.ReportProgress(0, "Queuing up Driver Pack downloads ...");
 
                 List<DellDriverPackage> packages = (List<DellDriverPackage>)UserData["DriverPackItems"];
-                totalPacks = packages.Count;
 
                 foreach (DellDriverPackage package in packages)
                 {
+                    // Refused before the download, not after it: an .exe pack is 0.5 to 3 GB that Layer8 can't unpack.
+                    if (package.Unsupported != null)
+                    {
+                        error[package.Model] = package.Unsupported;
+                        continue;
+                    }
+
                     // Dell serves driver packs over https.
                     Uri uri = new Uri(string.Format("https://{0}/{1}", UserData["baseLocation"], package.Url));
 
-                    string filename = Path.GetFileName(uri.LocalPath);
                     _downloadUrls.Enqueue(new KeyValuePair<DellDriverPackage, Uri>(package, uri));
                 }
+                totalPacks = _downloadUrls.Count;
 
-                DownloadFiles();
+                // DownloadFiles does nothing with an empty queue, so with every pack refused nothing would end the wait.
+                if (_downloadUrls.Count == 0) queueFinished = true;
+                else DownloadFiles();
 
                 do // wait for all the download to finish
                 {

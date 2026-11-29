@@ -29,8 +29,10 @@
                  device or a catalog (Client Cache, Driver Grabber, driver packs, legacy packages), the driver
                  importers' folder hash, Export's formula guard, how a copied LAPS or BitLocker password goes
                  onto the clipboard, WQL escaping, the computer-name check, picking a computer object, XML read
-                 without DTDs, the hash and lock on driver packs, Dell's and HP's catalog signatures on the copies
-                 their wizards keep (and that every Dell pack has a hash), the list copy and an empty error, and
+                 without DTDs, the hash and lock on driver packs, a file that isn't a cab refused by the cab
+                 extract, Dell's .exe packs refused before their download, Dell's and HP's catalog signatures on
+                 the copies their wizards keep (and that every Dell pack has a hash, and how many of each format),
+                 the list copy and an empty error, and
                  the AD Cleanup Report's attribute list and every one of its tiles and matching rules on made-up
                  computer objects and site records; and its fixes on made-up ones: which tile offers which, the
                  objects no fix touches, the second read's rules, the questions and the typed count, AD's refusals
@@ -1064,6 +1066,37 @@ $libraryChecks = {
         Test-Text 'Pack hash: no hash, where one is needed, is refused' (Test-Hash $hashed '' $true) 'has no SHA-256'
         Test-Same 'Pack hash: no hash, where the signature checks it (Lenovo), passes' $null (Test-Hash $hashed '' $false)
 
+        # The cab extract checks a cab's own signature first (1.2.0.33): expand.exe copies a file that isn't a cab
+        # and exits 0, so a Dell .exe pack "extracted" to a folder holding only the .exe (November 29, 2026).
+        $extractCab = Get-Method $utility 'ExtractCab'
+        [string]$notCab = Join-Path $Work 'pack.exe'
+        Copy-Item -LiteralPath (Join-Path ([Environment]::SystemDirectory) 'hostname.exe') -Destination $notCab
+        [string]$notCabOut = Join-Path $Work 'not-a-cab'
+        try { [void]$extractCab.Invoke($null, [object[]]@($notCab, $notCabOut, $true)); $refused = $null } catch { $refused = Get-Message $_.Exception }
+        Test-Text 'Cab extract: a file that isn''t a cab is refused' $refused 'isn''t a cab file'
+        Test-Same 'Cab extract: nothing comes out of it' 0 @(Get-ChildItem -LiteralPath $notCabOut -Recurse -File -ErrorAction SilentlyContinue).Count
+        [string]$cabSource = Join-Path $Work 'in-a-cab.txt'
+        [IO.File]::WriteAllText($cabSource, 'packed by makecab')
+        [string]$realCab = Join-Path $Work 'real.cab'
+        $null = & (Join-Path ([Environment]::SystemDirectory) 'makecab.exe') $cabSource $realCab
+        [string]$realCabOut = Join-Path $Work 'real-cab'
+        try { $cabFiles = @($extractCab.Invoke($null, [object[]]@($realCab, $realCabOut, $true))); $problem = $null } catch { $cabFiles = @(); $problem = Get-Message $_.Exception }
+        if ($problem) { Add-Check FAIL 'Cab extract: a cab still extracts' $problem }
+        else { Test-Same 'Cab extract: a cab still extracts' 'packed by makecab' ([IO.File]::ReadAllText([string]$cabFiles[0])) }
+
+        # Dell's .exe packs are refused before their download, its .cab packs aren't (1.2.0.33).
+        Add-Type -AssemblyName System.Xml.Linq
+        $dellPackType = $driver.GetType('Layer8.DriverManager.DellDriverPackage', $true)
+        function New-DellPack([string]$Format) {
+            $formatAttribute = if ($Format) { " format=""$Format""" } else { '' }
+            $node = [Xml.Linq.XElement]::Parse("<DriverPackage xmlns=""openmanage/cm/dm""$formatAttribute size=""1000"" dellVersion=""A01"" path=""FOLDER1/1/Made-Up-1.$Format""><SupportedSystems><Brand><Model name=""Made Up 1"" /></Brand></SupportedSystems><ImportantInfo URL=""https://example.invalid/"" /></DriverPackage>")
+            [Activator]::CreateInstance($dellPackType, [object[]]@($node))
+        }
+        $unsupported = $dellPackType.GetProperty('Unsupported')
+        Test-Same 'Dell pack: a .cab pack is downloaded' $null $unsupported.GetValue((New-DellPack 'cab'))
+        Test-Text 'Dell pack: an .exe pack is refused before its download' $unsupported.GetValue((New-DellPack 'exe')) 'Dell ships this pack as an .exe, which Layer8 can''t unpack yet'
+        Test-Text 'Dell pack: a pack with no format is refused' $unsupported.GetValue((New-DellPack '')) 'a file of no stated format'
+
         # A pack is locked from its checks until it has run: still readable and runnable, not changeable.
         $lock = Get-Method $authenticode 'Lock'
         [string]$lockedExe = Join-Path $Work 'locked.exe'
@@ -1117,16 +1150,19 @@ $libraryChecks = {
             if ($vendor[0] -eq 'Dell' -and $files) {
                 $packageType = $driver.GetType('Layer8.DriverManager.DellDriverPackage', $true)
                 $xml = $utility.GetMethod('LoadXml', [Type[]]@([string])).Invoke($null, [object[]]@([string]$files[0]))
-                $read = 0; $unread = 0; $sha = 0; $noHash = New-Object System.Collections.Generic.List[string]
+                $read = 0; $unread = 0; $sha = 0; $noHash = New-Object System.Collections.Generic.List[string]; $formats = @{}
                 foreach ($node in @($xml.Elements() | Where-Object { $_.Name.LocalName -eq 'DriverPackage' })) {
                     try { $pack = [Activator]::CreateInstance($packageType, [object[]]@($node.PSObject.BaseObject)) } catch { $unread++; continue }
                     $read++
                     $hash = $packageType.GetProperty('CatalogHash').GetValue($pack)
                     if ($hash.Length -eq 64) { $sha++ } else { $noHash.Add($packageType.GetProperty('Model').GetValue($pack)) }
+                    $format = [string]$packageType.GetProperty('Format').GetValue($pack)
+                    $formats[$format] = 1 + [int]$formats[$format]
                 }
                 if ($read -eq 0) { Add-Check FAIL 'Dell catalog: every pack has a SHA-256' "no packs read from $($files[0]) ($unread couldn't be)" }
                 elseif ($noHash.Count -eq 0) { Add-Check PASS 'Dell catalog: every pack has a SHA-256' "$read packs, $sha with a SHA-256" }
                 else { Add-Check FAIL 'Dell catalog: every pack has a SHA-256' "$($noHash.Count) of $read have none, so they'd be refused: $(@($noHash | Select-Object -First 5) -join ', ')" }
+                if ($read) { Add-Check INFO 'Dell catalog: packs by format' ((@($formats.Keys | Sort-Object | ForEach-Object { "$(if ($_) { $_ } else { 'none' }) $($formats[$_])" }) -join ', ') + ': Layer8 downloads the cab ones only') }
             }
         }
 
