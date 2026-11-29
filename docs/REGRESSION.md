@@ -251,7 +251,7 @@ Files: `Layer8.DriverManager/*`, `Extensions/Actions/0ae7814c-*/*`, `Extensions/
 
 The script checks Lenovo's catalog signature, the signature check on downloads, the lock on a pack while it's checked and run, the Dell pack hash check, Dell's and HP's catalog signatures on the copies their wizards keep (open each wizard once first), and the folder names and path checks the packs, Driver Grabber and the legacy importer use (its Library section).
 
-- [ ] **Dell:** the catalog downloads, and lists Windows 11 and 10.
+- [ ] **Dell:** the catalog downloads, and lists Windows 11 and 10. An .exe pack (most current models, such as the Dell Pro Micro QCM1255), ticked and run, is listed under failed to import ("Dell ships this pack as an .exe, which Layer8 can't unpack yet"), with nothing downloaded and nothing written to the source folder.
 - [ ] **HP:** the catalog downloads, and lists Windows 11.
 - [ ] **Driver Compliance tab** on the second client: lists its non-Microsoft drivers and its make and model. With a driver package picked with Browse, Refresh compares against it without an error (the box shows the package's name and version; the lookup uses its package ID).
 - [ ] **Lenovo Driver Pack:**
@@ -431,4 +431,4 @@ It was a standalone copy of the list, for the hang fixed in 0.9.3.
 
 Files: `Layer8.DriverManager/DellDriverPack*`, `Layer8.DriverManager/HPDriverPack*`, `Layer8.DriverManager/Authenticode.cs`
 
-The smallest Windows 11 pack of each, into a test source folder: the Dell pack passes the hash from Dell's catalog, the HP SoftPaq runs elevated while Layer8 holds it locked, and both land in the folder with their .version file. A gigabyte or more each, so once, and again when their code changes.
+The smallest Windows 11 x64 pack of each that Layer8 takes, into a test source folder (Driver Manager Options' source folder pointed at an empty folder while the wizards run, then back): Dell's Latitude 3300 .cab (790 MB; the Latitude 5455's is smaller but ARM64, which the wizard doesn't offer) and HP's VR Backpack G2 (sp113140, 510 MB, listed under Windows 11 64-bit, 21H2). Check the source folder in Options before each run: the pack list reads it when it opens. The Dell pack passes the hash from Dell's catalog and lands with its INF files, the HP SoftPaq runs elevated while Layer8 holds it locked and unpacks its INF files (HP's Softpaq Wrapper takes /s /e /f, and with the older -pdf -f -s -e it unpacked nothing), and both land in the folder with their .version file. 1.3 GB of downloads and more again extracted, so once, and again when their code changes.

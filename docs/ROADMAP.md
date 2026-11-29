@@ -18,6 +18,7 @@ Nothing picked yet. **Fix it from the Health Dashboard** is done and on `next` f
 
 | Idea | What it would do |
 |---|---|
+| Dell's .exe driver packs | Unpack the self-extracting packs most current Dell models get, each checked against Dell's signed catalog and Dell's signature first (the Dell Driver Pack takes Dell's .cab packs only so far) |
 | Warranty lookup | Warranty end date per device, vendor by vendor (Lenovo first) |
 | LAPS from Microsoft Entra ID | Read Windows LAPS passwords backed up to Entra ID, not just AD |
 | Columns for every status tool | Online Status, BitLocker Status, Defender Status and Client Info get sortable columns like Quick Status |

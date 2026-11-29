@@ -79,9 +79,16 @@ namespace Layer8
         /// Extracts every file in a .cab into destinationFolder, keeping the cab's own folders, with the expand.exe
         /// that's part of Windows. Returns the files that are in destinationFolder afterwards.
         /// clearDestination empties the folder first, for temporary folders Layer8 owns.
+        /// A file that isn't a cab is refused: expand.exe copies one as it is and exits 0, so 272 of Dell's 294
+        /// Windows 11 x64 packs, which are .exe files, "extracted" to a folder holding only the .exe (November 29, 2026).
         /// </summary>
         public static string[] ExtractCab(string cabPath, string destinationFolder, bool clearDestination = false)
         {
+            if (!IsCab(cabPath))
+            {
+                throw new IOException(string.Format("{0} isn't a cab file, so there's nothing in it to extract.", cabPath));
+            }
+
             // No trailing backslash: on expand.exe's command line, a backslash right before the closing quote would escape the quote.
             destinationFolder = destinationFolder.TrimEnd('\\', '/');
 
@@ -121,6 +128,23 @@ namespace Layer8
                 throw new IOException(string.Format("Could not extract {0} (expand.exe exit code {1}). {2}", cabPath, exitCode, output));
             }
             return files;
+        }
+
+        /// <summary>Whether the file starts with a cabinet's signature, the four bytes "MSCF".</summary>
+        public static bool IsCab(string path)
+        {
+            byte[] signature = new byte[4];
+            using (FileStream file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                int read = 0;
+                while (read < signature.Length)
+                {
+                    int count = file.Read(signature, read, signature.Length - read);
+                    if (count == 0) return false;
+                    read += count;
+                }
+            }
+            return signature[0] == 'M' && signature[1] == 'S' && signature[2] == 'C' && signature[3] == 'F';
         }
 
         public IEnumerable<IResultObject> GetCollectionMembership(ConnectionManagerBase ConnectionManager, int resourceID)

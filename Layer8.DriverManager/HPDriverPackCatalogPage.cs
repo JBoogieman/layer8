@@ -430,6 +430,7 @@ namespace Layer8.DriverManager
                         // The SoftPaq runs elevated, so only one HP signed: not a file tampered with on the way,
                         // or one left in the download folder under the same name. Locked from the check until it
                         // has finished, so the file that runs is the one that was checked.
+                        int exitCode;
                         using (Authenticode.Lock(data.Value))
                         {
                             Authenticode.RequireSignedBy(data.Value, Authenticode.HPSigner, "HP");
@@ -439,20 +440,23 @@ namespace Layer8.DriverManager
                             if (Directory.Exists(tempFolder)) Directory.Delete(tempFolder, true);
 
                             extractProcess.StartInfo.FileName = data.Value;
-                            extractProcess.StartInfo.Arguments = string.Format("-pdf -f \"{0}\" -s -e", tempFolder);
+                            extractProcess.StartInfo.Arguments = HPDriverPackage.ExtractArguments(tempFolder);
                             extractProcess.StartInfo.CreateNoWindow = true;
                             extractProcess.StartInfo.UseShellExecute = true;
                             extractProcess.StartInfo.Verb = "RunAs";
                             extractProcess.Start();
                             extractProcess.WaitForExit();
+                            exitCode = extractProcess.ExitCode;
                             extractProcess.Close();
                         }
 
                         // update my best friend the progress bar
                         backgroundWorker.ReportProgress(Convert.ToInt32(50 + ((100 / totalPacks * extracted) * 0.5) - 1), string.Format("Processing {0} : moving to destination folder", currentModel));
 
-                        if (!Directory.Exists(tempFolder))
-                            throw new DirectoryNotFoundException("Temp folder not found " + tempFolder);
+                        // A SoftPaq can exit having unpacked nothing (HP's wrapper did, given switches it doesn't
+                        // know). An empty folder would be copied in with its .version file and reported as imported.
+                        if (!Directory.Exists(tempFolder) || Directory.GetFiles(tempFolder, "*", SearchOption.AllDirectories).Length == 0)
+                            throw new IOException(string.Format("HP's SoftPaq (exit code {0}) unpacked nothing into {1}.", exitCode, tempFolder));
 
                         // add a version file to the folder so we can check later if there is an update to the download
                         string versionFile = Path.Combine(tempFolderPath, "extract", package.FolderName, package.VersionFile);
