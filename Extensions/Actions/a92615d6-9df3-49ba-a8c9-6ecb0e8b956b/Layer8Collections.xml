@@ -197,18 +197,6 @@
           </ActionAssembly>
           <DialogId>{00000000-0000-0000-0000-000000000003}</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="File Collection Cycle" MnemonicDisplayName="File Collection Cycle" Description="File Collection Cycle">
-          <ShowOn>
-            <string>DefaultHomeTab</string>
-            <string>ContextMenu</string>
-          </ShowOn>
-          <ActionAssembly>
-            <Assembly>Layer8.Device.dll</Assembly>
-            <Type>Layer8.Device.ClientActions</Type>
-            <Method>RunClientAction</Method>
-          </ActionAssembly>
-          <DialogId>{00000000-0000-0000-0000-000000000010}</DialogId>
-        </ActionDescription>
         <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Full Hardware Inventory Cycle" MnemonicDisplayName="Full Hardware Inventory Cycle" Description="Full Hardware Inventory Cycle">
           <ShowOn>
             <string>DefaultHomeTab</string>
@@ -233,7 +221,7 @@
           </ActionAssembly>
           <DialogId>{00000000-0000-0000-0000-000000000001}</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Machine Policy Retrieval and Evaluation Cycle" MnemonicDisplayName="Machine Policy Retrieval and Evaluation Cycle" Description="Machine Policy Retrieval and Evaluation Cycle">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Machine Policy Retrieval and Evaluation Cycle" MnemonicDisplayName="Machine Policy Retrieval and Evaluation Cycle" Description="Ask for machine policy changes and evaluate them. For a device that hasn't picked up a deployment, try this first, then Fix > Full Machine Policy Refresh, then Fix > Reset Policy">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
@@ -256,18 +244,6 @@
             <Method>RunClientAction</Method>
           </ActionAssembly>
           <DialogId>{00000000-0000-0000-0000-000000000002}</DialogId>
-        </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Software Metering Usage Report Cycle" MnemonicDisplayName="Software Metering Usage Report Cycle" Description="Software Metering Usage Report Cycle">
-          <ShowOn>
-            <string>DefaultHomeTab</string>
-            <string>ContextMenu</string>
-          </ShowOn>
-          <ActionAssembly>
-            <Assembly>Layer8.Device.dll</Assembly>
-            <Type>Layer8.Device.ClientActions</Type>
-            <Method>RunClientAction</Method>
-          </ActionAssembly>
-          <DialogId>{00000000-0000-0000-0000-000000000031}</DialogId>
         </ActionDescription>
         <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Software Updates Deployment Evaluation Cycle" MnemonicDisplayName="Software Updates Deployment Evaluation Cycle" Description="Software Updates Deployment Evaluation Cycle">
           <ShowOn>
@@ -292,18 +268,6 @@
             <Method>RunClientAction</Method>
           </ActionAssembly>
           <DialogId>{00000000-0000-0000-0000-000000000113}</DialogId>
-        </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Windows Installer Source List Update Cycle" MnemonicDisplayName="Windows Installer Source List Update Cycle" Description="Windows Installer Source List Update Cycle">
-          <ShowOn>
-            <string>DefaultHomeTab</string>
-            <string>ContextMenu</string>
-          </ShowOn>
-          <ActionAssembly>
-            <Assembly>Layer8.Device.dll</Assembly>
-            <Type>Layer8.Device.ClientActions</Type>
-            <Method>RunClientAction</Method>
-          </ActionAssembly>
-          <DialogId>{00000000-0000-0000-0000-000000000032}</DialogId>
         </ActionDescription>
       </ActionGroups>
     </ActionDescription>
@@ -332,6 +296,17 @@
           </ActionAssembly>
           <DialogId>ClearClientCache</DialogId>
         </ActionDescription>
+        <ActionDescription NamespaceGuid="9D4F1D1A-FAD0-478C-B441-D5A6CD05FCD0" Class="AssemblyType" SelectionMode="Both" DisplayName="Client Cache Settings..." MnemonicDisplayName="Client Cache Settings" Description="Set the client cache size on every device in the collection" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ClientCache</Type>
+            <Method>ChangeClientCache</Method>
+          </ActionAssembly>
+        </ActionDescription>
         <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Defender Quick Scan" MnemonicDisplayName="Defender Quick Scan" Description="Start a Microsoft Defender quick scan">
           <ShowOn>
             <string>DefaultHomeTab</string>
@@ -344,7 +319,7 @@
           </ActionAssembly>
           <DialogId>DefenderQuickScan</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Full Machine Policy Refresh" MnemonicDisplayName="Full Machine Policy Refresh" Description="Request full machine policy instead of only the changes, then evaluate it">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Full Machine Policy Refresh" MnemonicDisplayName="Full Machine Policy Refresh" Description="Request full machine policy instead of only the changes, then evaluate it. Try after the Machine Policy cycle, before Reset Policy">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
@@ -392,7 +367,7 @@
           </ActionAssembly>
           <DialogId>RepairClient</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Reset Policy" MnemonicDisplayName="Reset Policy" Description="Purge the client policy and download it again (for clients stuck on old policy)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Reset Policy" MnemonicDisplayName="Reset Policy" Description="Purge the client policy and download it again, for clients stuck on old policy. Last step: try the Machine Policy cycle and Full Machine Policy Refresh first">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
@@ -526,7 +501,7 @@
         <Method>Show</Method>
       </ActionAssembly>
     </ActionDescription>
-    <ActionDescription Class="ShowDialog" DisplayName="Add Resources List" MnemonicDisplayName="Add Resources List" Description="Quick way of adding devices from a list of devices. For example, copy a column of device names from Excel and paste it in." NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
+    <ActionDescription Class="ShowDialog" DisplayName="Add Devices from a List..." MnemonicDisplayName="Add Devices from a List" Description="Quick way of adding devices from a list of devices. For example, copy a column of device names from Excel and paste it in." NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
       <ShowOn>
         <string>DefaultHomeTab</string>
         <string>ContextMenu</string>
@@ -602,7 +577,7 @@
         <Method>OpenErrorLookup</Method>
       </ActionAssembly>
     </ActionDescription>
-    <ActionDescription Class="ShowDialog" DisplayName="Remove Resources List" MnemonicDisplayName="Remove Resources List" Description="Remove devices from this collection by pasting a list of names (direct members only)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
+    <ActionDescription Class="ShowDialog" DisplayName="Remove Devices from a List..." MnemonicDisplayName="Remove Devices from a List" Description="Remove devices from this collection by pasting a list of names (direct members only)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
       <ShowOn>
         <string>DefaultHomeTab</string>
         <string>ContextMenu</string>
