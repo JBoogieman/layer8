@@ -29,7 +29,7 @@ namespace Layer8.Device
                 return;
             }
 
-            string answer = InputPrompt.Ask("Client Cache", "Set the client cache size on every selected device, in MB (10240 is 10 GB). To empty caches instead, use Client Actions > Clear Client Cache.", "10240");
+            string answer = InputPrompt.Ask("Client Cache", "Set the client cache size on every selected device, in MB (10240 is 10 GB). To empty caches instead, use Layer8 > Fix > Clear Client Cache.", "10240");
             if (answer == null) return;
             if (!uint.TryParse(answer.Trim(), out uint sizeMb) || sizeMb < 1024)
             {
