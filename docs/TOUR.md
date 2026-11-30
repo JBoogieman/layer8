@@ -4,13 +4,13 @@ What Layer8 looks like in the ConfigMgr console. The screenshots are from a lab 
 
 ## Right-click menus
 
-Right-click a device collection, **Layer8**: **Health Dashboard** first, then **Status** (read-only checks), **Client Cycles**, **Fix** (changes something on the devices) and **Power and Users**, each alphabetical inside. Each action runs on every device in the collection. Below them are the AD Cleanup Report, Add and Remove Resources List, Collect Client Logs, Copy Member Names and Error Lookup, then Layer8 Settings.
+Right-click a device collection, **Layer8**: **Health Dashboard** first, then **Status** (read-only checks), **Client Cycles**, **Fix** (changes something on the devices) and **Power and Users**, each alphabetical inside. Each action runs on every device in the collection. Below them are the AD Cleanup Report, Add Devices from a List, Collect Client Logs, Copy Member Names, Error Lookup and Remove Devices from a List, then Layer8 Settings.
 
-![A device collection's context menu, Layer8 open: Health Dashboard, then Status, Client Cycles, Fix and Power and Users, then Add Resources List, Collect Client Logs, Copy Member Names, Error Lookup, Remove Resources List and Layer8 Settings](images/tour/collection-menu.png)
+![A device collection's context menu, Layer8 open: Health Dashboard, then Status, Client Cycles, Fix and Power and Users, then AD Cleanup Report, Add Devices from a List, Collect Client Logs, Copy Member Names, Error Lookup, Remove Devices from a List and Layer8 Settings](images/tour/collection-menu.png)
 
-Right-click a device, **Layer8**: **Health Dashboard** first, then everything else in submenus by what each action does. **Status** is read-only checks, **Client Cycles** the eleven standard cycles, **Fix** whatever changes something on the device (repairs, policy, installs, scans), then **Power and Users**, **Security** (read-only: BitLocker key, LAPS password, Windows Security) and **Remote Tools**. Below them are the tools for one device, and Layer8 Settings. Each submenu is alphabetical. Add Selected Items to Existing Device Collections is in the console's own **Add Selected Items** menu.
+Right-click a device, **Layer8**: **Health Dashboard** first, then everything else in submenus by what each action does. **Status** is read-only checks, **Client Cycles** the eight cycles admins run by hand, **Fix** whatever changes something on the device (repairs, policy, the client cache, installs, scans), then **Power and Users**, **Security** (read-only: BitLocker key, LAPS password, Windows Security) and **Remote Tools** (Continuous Ping and the remote consoles, then the device's files, logs and drivers, then the management consoles). Below them are Copy Device Info, Copy Names, Error Lookup and System Information, and Layer8 Settings. Status, Client Cycles and Fix are alphabetical, and offer the same items on a device and a collection. For a device that hasn't picked up policy, the descriptions give the order: the Machine Policy cycle first, then Fix > Full Machine Policy Refresh, then Fix > Reset Policy. Add Selected Items to Existing Device Collections is in the console's own **Add Selected Items** menu.
 
-![A device's context menu, Layer8 open: Health Dashboard, then Status, Client Cycles, Fix, Power and Users, Security and Remote Tools, then Client Cache, Copy Device Info, Copy Names, Driver Grabber, Error Lookup, System Information and Layer8 Settings](images/tour/device-menu.png)
+![A device's context menu, Layer8 open: Health Dashboard, then Status, Client Cycles, Fix, Power and Users, Security and Remote Tools, then Copy Device Info, Copy Names, Error Lookup, System Information and Layer8 Settings](images/tour/device-menu.png)
 
 ## Health Dashboard
 
@@ -72,7 +72,7 @@ Every client action opens a window like these, with one answer per device: done,
 
 ![Quick Status for a collection: two devices online, one with LAB\Administrator signed in, with uptime, free space, IP address and client version](images/tour/quick-status.png)
 
-**Recent Sign-ins**: who was on each device lately, not just who's on it now. It shows the last person seen and how they came in (at the keyboard, or over Remote Desktop and from which address), and everyone else. It also says how far back the device's logs reach, and where the answer came from. It reads the device's own logs, and changes nothing. An offline device gets the site's record instead, labelled as the site's: it only knows the last name typed at the keyboard's sign-in box, as of the device's last heartbeat.
+**Recent Sign-ins**: who was on each device lately, not just who's on it now. It shows the last person seen and how they came in (at the keyboard, or over Remote Desktop and from which address), and everyone else. It also says how far back the device's logs reach, and where the answer came from. It reads the device's own logs, and changes nothing. A device whose firewall blocks its event log service from the console gets its Security log's last 14 days over WMI instead, which takes longer. Days active counts calendar days in the console's time zone, so for a device in another time zone, activity near midnight can count on the day before or after. An offline device gets the site's record instead, labelled as the site's: it only knows the last name typed at the keyboard's sign-in box, as of the device's last heartbeat.
 
 **Check Pending Restart**
 
@@ -122,9 +122,9 @@ Monitoring > Deployments, right-click a deployment, **Layer8**: Retry Failed Dev
 
 ## Collections
 
-**Add Resources List**: paste names, one per line, and Search says which ones ConfigMgr doesn't have. OK adds the rest. Remove Resources List works the same way.
+**Add Devices from a List**: paste names, one per line, and Search says which ones ConfigMgr doesn't have. OK adds the rest. Remove Devices from a List works the same way.
 
-![Add Resources List: three names pasted, two found, PC-0042 isn't in ConfigMgr](images/tour/add-resources-list.png)
+![Add Devices from a List: three names pasted, two found, PC-0042 isn't in ConfigMgr](images/tour/add-resources-list.png)
 
 **Collection Evaluation Statistics** (Layer8 on the Device Collections ribbon): the last incremental evaluation, read from colleval.log on the site server, and how long each collection took.
 
@@ -132,7 +132,7 @@ Monitoring > Deployments, right-click a deployment, **Layer8**: Retry Failed Dev
 
 ## Driver packages
 
-Software Library > Driver Packages, **Layer8** on the ribbon: the Driver Package Importer and the Dell, HP and Lenovo driver packs.
+Software Library > Driver Packages, **Layer8** on the ribbon: the Driver Package Importer and the Dell, HP and Lenovo driver packs. A pack's download (0.5 to 2 GB) is deleted once its drivers are in the source folder; a pack that fails keeps its download, so trying again doesn't download it again.
 
 ![The Layer8 ribbon menu on Driver Packages: Driver Package Importer, Dell Driver Pack, HP Driver Pack, Lenovo Driver Pack](images/tour/driver-packages-menu.png)
 

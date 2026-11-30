@@ -1,6 +1,6 @@
 # Layer8 regression run
 
-Every test build re-runs the old tests, not only the new one: everything in [STATUS.md](STATUS.md)'s tested table that the change could touch, and a Health Dashboard run on All Systems every time. This is that list. `tools\Test-Layer8Regression.ps1` checks what doesn't need the console (the build, the security scans of the code and the scripts, the cab, the installed copy, Customize-Layer8Cab.ps1, Error Lookup's text, the signature checks, what each device should show on the dashboard, the tile each computer gets on the AD Cleanup Report, and what Online Status, Quick Status, Client Info, Check Pending Restart, BitLocker Status, Defender Status, List Missing Updates and Recent Sign-ins answer on each device, run in 32-bit PowerShell as the console runs them); the steps below are the rest.
+Every test build re-runs the old tests, not only the new one: everything in [STATUS.md](STATUS.md)'s tested table that the change could touch, and a Health Dashboard run on All Systems every time. This is that list. `tools\Test-Layer8Regression.ps1` checks what doesn't need the console (the build, the menus' layout, the security scans of the code and the scripts, the cab, the installed copy, Customize-Layer8Cab.ps1, Error Lookup's text, the signature checks, what each device should show on the dashboard, the tile each computer gets on the AD Cleanup Report, and what Online Status, Quick Status, Client Info, Check Pending Restart, BitLocker Status, Defender Status, List Missing Updates and Recent Sign-ins answer on each device, run in 32-bit PowerShell as the console runs them); the steps below are the rest.
 
 Written for the lab STATUS.md describes: a site server, the client the console runs on, a second client, the Layer8 Dev collection, and the test data from `tools\New-Layer8LabTestData.ps1`.
 
@@ -145,7 +145,7 @@ Files: `Layer8.Device/DeviceProgressDialog*`, `Layer8.Device/DeviceColumns.cs`, 
 
 Files: `Layer8.Device/RemoteTools.cs`, `Layer8.Device/InputPrompt.cs`, `Extensions/Actions/*/Layer8Devices.xml`
 
-- [ ] **Both clients:** Ping, Browse C$, Browse ccmcache, Client Logs (the folder, and Collect Client Logs' zip), Client Log in CMTrace, Computer Management, Event Viewer (the client's logs, not the console's) and Services.
+- [ ] **Both clients:** Continuous Ping, Browse C$, Browse ccmcache, Client Logs (the folder, and Collect Client Logs' zip), Client Log in CMTrace, Computer Management, Event Viewer (the client's logs, not the console's) and Services.
 - [ ] **Remote Desktop:** to the console's own computer.
 - [ ] **Remote Assistance and PowerShell Session:** they start. Their UAC prompt and the session itself are still on STATUS.md's untested list.
 - [ ] **Send Message, nobody signed in:** to the second client it says "Nobody signed in; not sent".
@@ -188,7 +188,8 @@ Files: `Layer8.Device/ApplicationInstall.cs`, `Extensions/Actions/*/Layer8Device
 Files: `Layer8.Device/ClientCache.cs`, `Layer8.Device/ResultCacheControl*`, `Layer8/ListViewSorter.cs`, `Extensions/Forms/Layer8DeviceCache.xml`
 
 - [ ] **Changes something:** Clear Client Cache on both clients. On the second client it frees the test app's content.
-- [ ] **Client Cache:** opens and cancels.
+- [ ] **Client Cache Settings** (Fix): opens and cancels.
+- [ ] **Client Cache Settings on a collection:** on Layer8 Dev it asks for a size in MB and says to use Layer8 > Fix > Clear Client Cache to empty caches. Enter 10240: the question names the 2 devices in Layer8 Dev. No runs nothing.
 - [ ] **Changes something: Client Cache delete** on the second client: delete one item. It goes from the list and from `C:\Windows\ccmcache`, and Layer8.log has no "didn't delete" line. Clear Client Cache's result never says "left alone" on a healthy client.
 - [ ] **Client Cache sorting** (issue #3): Size sorts by size both ways (3 KB below 8 MB below 670 MB, whatever the decimal separator), and Last Used by date, not by day of the month. The arrow follows the sorted column.
 
@@ -202,12 +203,13 @@ The test data comes from `tools\New-Layer8LabTestData.ps1`. Retry uses summarize
 - [ ] **Changes something:** Retry Failed Devices on the Required and the Available app deployment, with a client in Error.
 - [ ] **Changes something** (the site): Monitoring > Deployments > Delete on a throwaway app deployment.
 - [ ] **Changes something** (the site): Redistribute Failed Content on Layer8 Broken Package. It stays in Error, because its source share doesn't exist.
+- [ ] **Icons:** right-click an app deployment in Monitoring > Deployments, then a package in Monitoring > Distribution Status > Content Status, > Layer8: every item has the L8 icon, like the Layer8 menu itself.
 
 ### K. Collection membership
 
 Files: `Layer8/AddResourcesListDialog*`, `Layer8/RemoveResourcesListDialog*`, `Extensions/Forms/Layer8AddResourcesListDialog.xml`, `Extensions/Forms/Layer8RemoveResourcesListDialog.xml`, `Extensions/Actions/*/Layer8DevicesCollections.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
-- [ ] **Changes something** (a test collection's members): Add Resources List with names pasted with blanks, duplicates, padding and made-up names adds each real name once. Remove Resources List does the same in reverse.
+- [ ] **Changes something** (a test collection's members): Add Devices from a List with names pasted with blanks, duplicates, padding and made-up names adds each real name once. Remove Devices from a List does the same in reverse.
 
 ### L. System Information
 
@@ -253,6 +255,7 @@ The script checks Lenovo's catalog signature, the signature check on downloads, 
 
 - [ ] **Dell:** the catalog downloads, and lists Windows 11 and 10. An .exe pack (most current models, such as the Dell Pro Micro QCM1255), ticked and run, is listed under failed to import ("Dell ships this pack as an .exe, which Layer8 can't unpack yet"), with nothing downloaded and nothing written to the source folder.
 - [ ] **HP:** the catalog downloads, and lists Windows 11.
+- [ ] **Changes something (disk): a pack's download goes after its import.** HP VR Backpack G2 (sp113140, 510 MB) through the HP Driver Pack: its drivers land in the source folder, sp113140.exe is gone from the download folder (Options; `%TEMP%` by default), and Layer8.log says how many MB it freed ("deleted the download"). A pack that fails keeps its download for a retry; the Library section checks that rule.
 - [ ] **Driver Compliance tab** on the second client: lists its non-Microsoft drivers and its make and model. With a driver package picked with Browse, Refresh compares against it without an error (the box shows the package's name and version; the lookup uses its package ID).
 - [ ] **Lenovo Driver Pack:**
   - Releases are listed newest first, with Windows 11 IoT after Windows 11, and IoT 25H2 lists its 8 packs.
@@ -272,7 +275,7 @@ The script checks:
 - that the installed copy is file for file the built one
 - the release copy of Customize-Layer8Cab.ps1 on an unsigned copy
 
-- [ ] **Approved extension, over the previous version** (step 1 does this): the menus, icons, Layer8 Settings, Client Cache, Driver Grabber, Add Resources and the device properties tabs all work.
+- [ ] **Approved extension, over the previous version** (step 1 does this): the menus, icons, Layer8 Settings, Client Cache Settings, Driver Grabber, Add Devices from a List and the device properties tabs all work.
 - [ ] **Built with `-Exclude LAPS, RemoteControl, DriverManager`, signed:**
   - Console Extensions shows a description that says what was left out.
   - The console has no LAPS Password, Driver Grabber, Remote Desktop, Remote Assistance or PowerShell Session.
@@ -287,7 +290,7 @@ The script checks:
 
 Files: `Layer8.Device/ResultClientHealthControl*`, `Layer8/IncrementalCollectionsPage*`, `Layer8/RemoveRetiredContentPage*`, `Layer8/CleanSoftwareUpdatesPage*`, `Layer8/QuickDeployment*`, `Layer8/CollevalStatisticsDialog*`, `Layer8/TaskSequenceImportExport.cs`, `Layer8/DataGridViewCalendarColumn.cs`, `Layer8.Device/ResultCollectionsControl*`, `Layer8.Device/ResultMaintenanceWindowsControl*`, `Layer8.Device/TrackBarWithoutFocus*`, `Extensions/Forms/CollectionResource.xml`, `Extensions/Forms/Layer8IncrementalCollectionsWizard.xml`, `Extensions/Forms/Layer8RemoveRetiredContentWizard.xml`, `Extensions/Forms/Layer8CleanSoftwareUpdatesWizard.xml`, `Extensions/Forms/Layer8QuickDeploymentWizard.xml`
 
-- [ ] **Open and cancel, with nothing changed:** the device properties tabs, Client Cache, Driver Grabber, Incremental Collections, Remove Retired Content, Clean Software Update Groups, the driver package importers, and the Dell and HP driver packs.
+- [ ] **Open and cancel, with nothing changed:** the device properties tabs, Client Cache Settings, Driver Grabber, Incremental Collections, Remove Retired Content, Clean Software Update Groups, the driver package importers, and the Dell and HP driver packs.
 - [ ] **Collection Evaluation statistics sorting:** Evaluation Time sorts by the seconds both ways (9.5 below 12), and the arrow follows the sorted column.
 - [ ] **Client Health tab** on the second client: lists CcmEvalReport.xml's checks and the last evaluation time.
 - [ ] **Ctrl+C in a list:** in the Collections tab, with nothing selected nothing happens; with two rows selected, Notepad gets two lines, columns separated by tabs.
@@ -357,7 +360,7 @@ What the tools don't see, measured with throwaway samples on November 25, 2026. 
 
 Files: `Layer8.Device/RecentSignIns.cs`, `Layer8.Device/ClientActions.cs`, `Layer8.Device/DeviceProgressDialog*`, `Layer8.Device/SystemInfo.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
-It only reads: the device's session log, Security log and ProfileList, or the site's record when the device is offline. Every build, the script's Library section puts made-up events through its rules (which logons are people, the pairs counted once, a sign-in with no session behind it, each person's figures, the columns and the tab). Its Tools section runs it on every member of the collection, and reads System Information's Sign-ins tab on each device whose event log service answers. It checks each answer against its own read of the device's logs and ProfileList, then the offline path: a name that isn't in DNS with a client's site record, against the site's record. In the lab, DEV01 and DEV02 answer through their event log service in under a second. CM01's firewall drops that service's port, so it takes about 29 s: Recent Sign-ins checks the port first (2 s), then reads the Security log over WMI. The script also starts a read on an open device 3 s into CM01's. Before 1.2.0.36 it waited out CM01's 21 s event log connection, because Windows' event log API makes every remote read in the process wait behind one that hangs.
+It only reads: the device's session log, Security log and ProfileList, or the site's record when the device is offline. Every build, the script's Library section puts made-up events through its rules (which logons are people, the pairs counted once, a sign-in with no session behind it, each person's figures, the columns and the tab). Its Tools section runs it on every member of the collection, and reads System Information's Sign-ins tab on each device whose event log service answers. It checks each answer against its own read of the device's logs and ProfileList, then the offline path: a name that isn't in DNS with a client's site record, against the site's record. In the lab, DEV01 and DEV02 answer through their event log service in under a second. CM01's firewall drops that service's port, so it takes about 29 s: Recent Sign-ins checks the port first (2 s), then reads the Security log's last 14 days over WMI. The script also starts a read on an open device 3 s into CM01's. Before 1.2.0.36 it waited out CM01's 21 s event log connection, because Windows' event log API makes every remote read in the process wait behind one that hangs.
 
 - [ ] **Menus:** right-click a device > Layer8 > Status, and All Systems > Layer8 > Status: Recent Sign-ins right after Quick Status.
 - [ ] **All Systems:** the four placeholder records are skipped by name. DEV01 and DEV02 finish in a second, CM01 in about 30 s.
@@ -370,6 +373,16 @@ It only reads: the device's session log, Security log and ProfileList, or the si
   - Its last person is the site's last keyboard user, with "Keyboard (the site can't see Remote Desktop)".
   - The script's offline line covers this path every build, with a made-up name.
 - [ ] **The log, with -Since:** CM01's two slow steps listed as known (INFO), no other slow step, no warnings.
+
+### U. Menus
+
+Files: `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`, `tools/Layer8Features.ps1`
+
+Every build, the script's Menus section checks the device and collection menus in the cab entry for entry against the layout it expects (`$expectedMenus` in `tools\Test-Layer8Regression.ps1`): both console nodes' copies of the device menu, each entry naming its own node, and Status, Client Cycles, Fix and Power and Users offering the same items in the same order on a device and a collection, apart from Install Application (devices only) and Retry All Failed Deployments (collections only). A change to a menu changes that list in the same commit. Most sections' Files lines name the menu files, because an item's entry there is part of that feature; when a change only moves, renames or cuts items, this section and the every-build steps cover it.
+
+- [ ] **Both menus:** right-click a device > Layer8, then All Systems > Layer8. They match the script's layout: Status has Online Status (Ping), Fix has Client Cache Settings, Remote Tools has Continuous Ping and Driver Grabber, and the device menu's top has Copy Device Info, Copy Names, Error Lookup and System Information, with nothing nameless at the end. The ribbon's Layer8 drop-down on Devices shows the same groups.
+- [ ] **From their new places, on DEV02:** Online Status answers as the script's Online line says, Continuous Ping opens a `ping -t` window to DEV02, Driver Grabber opens and cancels, and Client Cache Settings opens the Client Cache window and cancels.
+- [ ] **Renamed, on a collection:** Add Devices from a List and Remove Devices from a List open their windows (Add Resources to Collection, Remove Resources from Collection) and cancel.
 
 ### Z. Shared code: run every section
 

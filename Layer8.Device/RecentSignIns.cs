@@ -252,7 +252,7 @@ namespace Layer8.Device
                 string why = string.Format(CultureInfo.InvariantCulture, "the event log service didn't answer on port {0} within {1} s", string.Join(", ", ports), limitSeconds);
                 log.InfoFormat("Recent sign-ins on {0}: {1}; reading the Security log over WMI", host, why);
                 found = ReadOverWmi(host);
-                found.Notes.Add(why + ", so the Security log came over WMI, without the session log");
+                found.Notes.Add(why + ", so " + OverWmi);
             }
             else
             {
@@ -270,7 +270,7 @@ namespace Layer8.Device
                     if (!ClientActions.AnswersAtAll(host)) throw new DeviceOfflineException("Offline: the event log service didn't answer (" + why + ")");
                     log.InfoFormat("Recent sign-ins on {0}: the event log service didn't answer ({1}); reading the Security log over WMI", host, why);
                     found = ReadOverWmi(host);
-                    found.Notes.Add("the event log service didn't answer (" + why + "), so the Security log came over WMI, without the session log");
+                    found.Notes.Add("the event log service didn't answer (" + why + "), so " + OverWmi);
                 }
             }
 
@@ -470,10 +470,22 @@ namespace Layer8.Device
         }
 
         /// <summary>
-        /// The Security log over WMI, for a device whose event log service doesn't answer from outside. WQL can't look
-        /// inside an event's fields, so every sign-in and sign-out comes over the network and FromSecurityLog's rules
-        /// sort them here: 12 to 14 s a device for a full 20 MB log (DEV01 and DEV02, Nov 30), against under 2 s through
-        /// the event log service. Win32_NTLogEvent only reads the classic logs, so there's no session log this way.
+        /// How many days of the Security log come over WMI. Its time grows with the events it carries, every service's
+        /// sign-in included (Nov 30): DEV02's whole log, 20 days and 14,102 events, took 13.7 s, and its last 14 days
+        /// 8.1 s; DEV01's, 16 days, 12.9 s and 11.6 s. A Security log at Windows' default 20 MB reaches 2 to 3 weeks
+        /// anyway. The event log service's route reads all of both logs: under a second a device.
+        /// </summary>
+        internal const int WmiDays = 14;
+
+        /// <summary>The note on an answer read over WMI.</summary>
+        internal static readonly string OverWmi = string.Format(CultureInfo.InvariantCulture,
+            "the last {0} days of the Security log came over WMI, without the session log", WmiDays);
+
+        /// <summary>
+        /// The Security log's last WmiDays days over WMI, for a device whose event log service doesn't answer from
+        /// outside. WQL can't look inside an event's fields, so every sign-in and sign-out in them comes over the
+        /// network and FromSecurityLog's rules sort them here. Win32_NTLogEvent only reads the classic logs, so
+        /// there's no session log this way.
         /// </summary>
         private static Collected ReadOverWmi(string host)
         {
@@ -481,17 +493,20 @@ namespace Layer8.Device
             ManagementScope cimv2 = Utility.GetWMIScope(host, "cimv2");
             List<LogonRecord> logons = new List<LogonRecord>();
             Dictionary<ulong, DateTime> logoffs = new Dictionary<ulong, DateTime>();
+            string from = ManagementDateTimeConverter.ToDmtfDateTime(DateTime.Now.AddDays(-WmiDays));
             Timed(host, "Security log over WMI", () =>
             {
                 foreach (ManagementObject entry in SystemInfoReader.Query(cimv2,
-                    "SELECT EventCode, InsertionStrings, TimeGenerated FROM Win32_NTLogEvent WHERE Logfile = 'Security' AND (EventCode = 4624 OR EventCode = 4634)"))
+                    "SELECT EventCode, InsertionStrings, TimeGenerated FROM Win32_NTLogEvent WHERE Logfile = 'Security' AND (EventCode = 4624 OR EventCode = 4634) "
+                    + "AND TimeGenerated >= '" + from + "'"))
                 {
                     using (entry)
                     {
                         DateTime? time = ClientActions.ToDateTime(entry["TimeGenerated"]);
                         string[] fields = entry["InsertionStrings"] as string[];
                         if (!time.HasValue || fields == null) continue;
-                        // Services sign in all the time, so the oldest of these is about where the log starts.
+                        // Services sign in all the time, so the oldest of these is about where the log, or the
+                        // WmiDays read, starts.
                         if (!found.Since.HasValue || time.Value < found.Since.Value) found.Since = time;
                         if (Convert.ToInt32(entry["EventCode"], CultureInfo.InvariantCulture) == 4624)
                             logons.Add(LogonRecord.From4624(time.Value, fields));

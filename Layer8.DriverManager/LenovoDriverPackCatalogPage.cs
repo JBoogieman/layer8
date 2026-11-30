@@ -464,6 +464,8 @@ namespace Layer8.DriverManager
                 }
             }
 
+            // Its drivers are in the source folder now; a failed pack keeps its download for a retry.
+            DriverPackDownload.DeleteAfterImport(tempFolderPath, data.Value, currentModel);
             successful.Add(currentModel);
             CheckExtractQueueCompleted();
         }

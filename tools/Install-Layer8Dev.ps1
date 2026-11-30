@@ -52,7 +52,7 @@ if (Get-Process Microsoft.ConfigurationManagement -ErrorAction SilentlyContinue)
 
 if (-not $NoBuild) {
     $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-    $msbuild = if (Test-Path $vswhere) { & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1 }
+    $msbuild = if (Test-Path -LiteralPath $vswhere) { & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1 }
     if (-not $msbuild) { throw 'MSBuild not found. Install Visual Studio with the .NET desktop development workload.' }
 
     $projects = 'IniFileParser\INIFileParser.csproj',
@@ -72,21 +72,22 @@ $libraries = 'Layer8.dll', 'Layer8.Device.dll', 'Layer8.DriverManager.dll', 'Lay
 $placed = New-Object System.Collections.Generic.List[string]
 foreach ($name in $libraries) {
     $source = Join-Path $build $name
-    if (-not (Test-Path $source)) { throw "Missing build output: $source (build first, or drop -NoBuild)" }
-    Copy-Item $source $bin -Force
+    if (-not (Test-Path -LiteralPath $source)) { throw "Missing build output: $source (build first, or drop -NoBuild)" }
+    Copy-Item -LiteralPath $source -Destination $bin -Force
     $placed.Add((Join-Path $bin $name))
 }
-Get-ChildItem $build -Filter 'Layer8*.pdb' | ForEach-Object {
-    Copy-Item $_.FullName $bin -Force
+# -LiteralPath throughout: a repo or console folder with [brackets] in its name would otherwise act as a wildcard.
+Get-ChildItem -LiteralPath $build -Filter 'Layer8*.pdb' | ForEach-Object {
+    Copy-Item -LiteralPath $_.FullName -Destination $bin -Force
     $placed.Add((Join-Path $bin $_.Name))
 }
 
 $extensionSource = Join-Path $repo 'Extensions'
 $extensionTarget = Join-Path $console 'XmlStorage\Extensions'
-Get-ChildItem $extensionSource -Recurse -File | ForEach-Object {
+Get-ChildItem -LiteralPath $extensionSource -Recurse -File | ForEach-Object {
     $target = Join-Path $extensionTarget $_.FullName.Substring($extensionSource.Length + 1)
     New-Item (Split-Path $target) -ItemType Directory -Force | Out-Null
-    Copy-Item $_.FullName $target -Force
+    Copy-Item -LiteralPath $_.FullName -Destination $target -Force
     $placed.Add($target)
 }
 
@@ -94,17 +95,17 @@ $manifestFolder = Join-Path $env:ProgramData 'Layer8'
 $manifest = Join-Path $manifestFolder 'install-manifest.txt'
 New-Item $manifestFolder -ItemType Directory -Force | Out-Null
 # Clean up anything an earlier install placed that this build no longer ships.
-if (Test-Path $manifest) {
-    foreach ($line in Get-Content $manifest) {
+if (Test-Path -LiteralPath $manifest) {
+    foreach ($line in Get-Content -LiteralPath $manifest) {
         if (-not $line -or $placed -contains $line) { continue }
         # Compared as a full path: "...\AdminConsole\..\..\Windows\x" starts with the console's folder but isn't in it.
         $old = $null
         try { $old = [IO.Path]::GetFullPath($line) } catch { }
         if (-not $old -or -not $old.StartsWith($console + '\', [StringComparison]::OrdinalIgnoreCase)) { continue }
-        if (Test-Path $old) { Remove-Item $old -Force; Write-Host "Removed leftover from an earlier install: $old" }
+        if (Test-Path -LiteralPath $old) { Remove-Item -LiteralPath $old -Force; Write-Host "Removed leftover from an earlier install: $old" }
     }
 }
-$placed | Sort-Object -Unique | Set-Content $manifest
+$placed | Sort-Object -Unique | Set-Content -LiteralPath $manifest
 
 Write-Host "Installed $($placed.Count) files into $console"
 Write-Host "Manifest: $manifest"

@@ -141,12 +141,23 @@ function Read-SharedText([string]$Path) {
     try { (New-Object IO.StreamReader($stream, [Text.Encoding]::UTF8, $true)).ReadToEnd() } finally { $stream.Dispose() }
 }
 
-# The Layer8 version the console last loaded, from Layer8.log.
+# The Layer8 version this console loaded, from Layer8.log, or $null while it isn't known. Layer8 writes its "loaded"
+# line on its first log call in a console, not when the console starts, so until Layer8 runs something there (the
+# dashboard, in the Dashboard section) the newest line is an earlier console's: on November 29 the runner named a
+# console just restarted on 1.2.0.34 after 1.2.0.33. A line older than this console's process is an earlier one's.
+# Without the process's start time, the newest line is all there is.
 function Get-LoadedVersion {
     $log = Join-Path $logFolder 'Layer8.log'
     if (-not (Test-Path -LiteralPath $log)) { return $null }
-    $found = [regex]::Matches((Read-SharedText $log), 'Layer8 ([0-9.]+) loaded in console 5\.')
-    if ($found.Count) { $found[$found.Count - 1].Groups[1].Value } else { $null }
+    $found = [regex]::Matches((Read-SharedText $log), 'Layer8 ([0-9.]+) loaded in console 5\.[\s\S]*?\]LOG\]!><time="([0-9:]+)[^"]*" date="([0-9-]+)"')
+    if (-not $found.Count) { return $null }
+    $last = $found[$found.Count - 1]
+    if ($script:consoleStart) {
+        $time = [datetime]::ParseExact($last.Groups[3].Value + ' ' + $last.Groups[2].Value, 'MM-dd-yyyy HH:mm:ss', [Globalization.CultureInfo]::InvariantCulture)
+        # The log keeps whole seconds.
+        if ($time -lt $script:consoleStart.AddMilliseconds(-$script:consoleStart.Millisecond)) { return $null }
+    }
+    $last.Groups[1].Value
 }
 
 # A cell of a report table: the regression script writes | as \| and line breaks as spaces.
@@ -200,7 +211,9 @@ function Test-ReportAge([string]$Path, [string]$Version) {
     $ageText = '{0:0} minutes old' -f $age.TotalMinutes
     if ($age.TotalMinutes -gt 60) { Add-Result WARN 'The regression report' "$(Split-Path $Path -Leaf), $ageText`: what it read moves, so run the script again first" }
     else { Add-Result INFO 'The regression report' "$(Split-Path $Path -Leaf), $ageText" }
-    if ($Version -and $Version -ne $script:loaded) { Add-Result WARN 'Report and console versions' "the report is from $Version, the console runs $($script:loaded)" }
+    # Before Layer8 has logged in this console, its version is compared at the end of the run instead.
+    $script:reportVersion = $Version
+    if ($Version -and $script:loaded -and $Version -ne $script:loaded) { Add-Result WARN 'Report and console versions' "the report is from $Version, the console runs $($script:loaded)" }
 }
 
 # --- The console -------------------------------------------------------------------------------------------------
@@ -1270,6 +1283,8 @@ Write-Host "Layer8 console steps through UI Automation, $($started.ToString('g')
 # Not $report: PowerShell names ignore case, so that's the -Report parameter.
 $reportFile = $null
 $loaded = $null
+$consoleStart = $null
+$reportVersion = $null
 try {
     Write-Host ''
     Write-Host 'Start' -ForegroundColor Cyan
@@ -1283,8 +1298,12 @@ try {
         if ($console.Count -ne 1) { throw "expected one ConfigMgr console open, found $($console.Count)" }
         if (-not [int]$console[0].MainWindowHandle) { throw 'the console has no main window yet (still starting?)' }
         $main = $U::Attach($console[0].Id, $console[0].MainWindowHandle)
+        # An elevated console can refuse its start time to a prompt that isn't.
+        try { $consoleStart = $console[0].StartTime } catch { Add-Result INFO 'Console start time' "unreadable ($($_.Exception.Message)): the version is Layer8.log's newest, whichever console wrote it" }
         $loaded = Get-LoadedVersion
-        Add-Result INFO 'Console' "PID $($console[0].Id), Layer8 $loaded loaded (Layer8.log)"
+        if ($loaded) { Add-Result INFO 'Console' "PID $($console[0].Id), Layer8 $loaded loaded (Layer8.log)" }
+        elseif ($consoleStart) { Add-Result INFO 'Console' ("PID {0}, started {1:T}: Layer8 hasn't logged in it yet, so its version is read after the steps" -f $console[0].Id, $consoleStart) }
+        else { Add-Result INFO 'Console' "PID $($console[0].Id): Layer8.log has no version line yet, so its version is read after the steps" }
         if (-not $U::ConsoleInFront() -and -not $U::BringToFront()) { throw "the console couldn't be brought to the front" }
         $ready = $true
     }
@@ -1304,6 +1323,13 @@ try {
 }
 finally {
     $section = 'Run'
+    # In a console started on a new build, Layer8's first line comes with the sections' first action.
+    if ($ready -and -not $loaded) {
+        $loaded = Get-LoadedVersion
+        if ($loaded) { Add-Result INFO 'Console' "Layer8 $loaded loaded (Layer8.log, its first line in this console)" }
+        else { Add-Result WARN 'Console' "Layer8 logged nothing in this console, so the report can't say which version ran" }
+        if ($loaded -and $reportVersion -and $reportVersion -ne $loaded) { Add-Result WARN 'Report and console versions' "the report is from $reportVersion, the console runs $loaded" }
+    }
     $reportFile = Write-Report
 }
 

@@ -13,7 +13,10 @@
       Build      The DLLs carry SharedAssemblyInfo.cs's version and are newer than their code; the cab and the MSI
                  are from that build; the cab's manifest matches its files; the cab and its DLLs are signed by one
                  certificate; every XML file in the cab parses.
-      Security   The security analyzers' findings from this build (Build\Analysis\Release\*.sarif, set up in
+      Menus      The device and collection menus in the cab, entry for entry against the layout this script expects
+                 ($expectedMenus): each console node's copy, each entry naming its own node, and the groups both
+                 menus have offering the same items in the same order.
+      Security  The security analyzers' findings from this build (Build\Analysis\Release\*.sarif, set up in
                  Directory.Build.*): each project's SARIF is from its current DLL and lists the security rules, every
                  open finding is a FAIL, and every suppression is listed with its justification. Then tools\*.ps1
                  through PSScriptAnalyzer's security rules (tools\PSScriptAnalyzerSettings.psd1) and every
@@ -75,8 +78,9 @@
     PowerShell either way.
 
 .PARAMETER Since
-    For the second run, after the console steps: adds the Log section from this time on, and skips Build, Security,
-    Customize, Library, Tools and ADCleanup (unless -Skip says otherwise). The first run prints the command to use.
+    For the second run, after the console steps: adds the Log section from this time on, and skips Build, Menus,
+    Security, Customize, Library, Tools and ADCleanup (unless -Skip says otherwise). The first run prints the command
+    to use.
 
 .PARAMETER Collection
     The collection the Devices and Log sections look at. Default: All Systems.
@@ -92,8 +96,8 @@
     Without one, the catalog checks are skipped.
 
 .PARAMETER Skip
-    Sections to leave out: Build, Security, Installed, Customize, Library, Settings, Devices, Tools, ADCleanup, Log,
-    Changes.
+    Sections to leave out: Build, Menus, Security, Installed, Customize, Library, Settings, Devices, Tools, ADCleanup,
+    Log, Changes.
 
 .EXAMPLE
     .\tools\Test-Layer8Regression.ps1
@@ -111,7 +115,7 @@ param(
     [string]$SiteServer,
     [string]$SiteCode,
     [string]$LenovoCatalog = (Join-Path ([IO.Path]::GetTempPath()) 'LenovoCatalogV2.xml'),
-    [ValidateSet('Build', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'Log', 'Changes')]
+    [ValidateSet('Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'Log', 'Changes')]
     [string[]]$Skip
 )
 
@@ -143,7 +147,7 @@ Add-Type -AssemblyName System.Management
 $sinceGiven = $PSBoundParameters.ContainsKey('Since')
 # The second run comes after the console steps, which don't change the build or the devices' answers, so by default
 # it doesn't repeat those checks.
-if ($sinceGiven -and -not $PSBoundParameters.ContainsKey('Skip')) { $Skip = 'Build', 'Security', 'Customize', 'Library', 'Tools', 'ADCleanup' }
+if ($sinceGiven -and -not $PSBoundParameters.ContainsKey('Skip')) { $Skip = 'Build', 'Menus', 'Security', 'Customize', 'Library', 'Tools', 'ADCleanup' }
 
 # Layer8's permanent console extension ID, the same in every Layer8 cab (Build-Layer8Extension.ps1).
 $extensionId = '3b900076-0ea8-46a7-b3b3-57bc7336c50f'
@@ -658,6 +662,213 @@ function Test-Customize {
     else { Add-Result PASS 'DLLs untouched' 'same hashes as the built cab' }
 }
 
+# --- Menus ----------------------------------------------------------------------------------------------------------
+
+# The default device and collection menus as they ship, one line per entry in the order the console shows them: a
+# group on its own line before its items, "Group > Item", and "----" for a separator. Moving, renaming, adding or
+# cutting a menu item means changing this list too, so a change to the menus is a decision, not a slip (the menu
+# audit for 1.3.0 cut them from 57 and 42 items to 54 and 40).
+$expectedMenus = [ordered]@{
+    'Layer8Devices'     = @'
+Health Dashboard
+----
+Status
+Status > BitLocker Status
+Status > Check Pending Restart
+Status > Client Info
+Status > Defender Status
+Status > Find Software...
+Status > List Missing Updates
+Status > Online Status (Ping)
+Status > Quick Status
+Status > Recent Sign-ins
+Client Cycles
+Client Cycles > Application Deployment Evaluation Cycle
+Client Cycles > Discovery Data Collection Cycle
+Client Cycles > Full Hardware Inventory Cycle
+Client Cycles > Hardware Inventory Cycle
+Client Cycles > Machine Policy Retrieval and Evaluation Cycle
+Client Cycles > Software Inventory Cycle
+Client Cycles > Software Updates Deployment Evaluation Cycle
+Client Cycles > Software Updates Scan Cycle
+Fix
+Fix > Clear Client Cache
+Fix > Client Cache Settings...
+Fix > Defender Quick Scan
+Fix > Full Machine Policy Refresh
+Fix > Group Policy Update (Computer)
+Fix > Install Application...
+Fix > Install Missing Updates
+Fix > Repair Client
+Fix > Reset Policy
+Fix > Restart SMS Agent Host Service
+Fix > Run Client Health Check
+Fix > Turn Off Provisioning Mode
+Power and Users
+Power and Users > Cancel Restart
+Power and Users > Restart Computer
+Power and Users > Send Message...
+Security
+Security > BitLocker Recovery Key
+Security > LAPS Password
+Security > Windows Security...
+Remote Tools
+Remote Tools > Continuous Ping
+Remote Tools > Remote Desktop
+Remote Tools > Remote Assistance
+Remote Tools > PowerShell Session
+Remote Tools > ----
+Remote Tools > Browse C$
+Remote Tools > Client Logs
+Remote Tools > Browse ccmcache
+Remote Tools > Client Log in CMTrace...
+Remote Tools > Collect Client Logs
+Remote Tools > Driver Grabber
+Remote Tools > ----
+Remote Tools > Computer Management
+Remote Tools > Event Viewer
+Remote Tools > Services
+----
+Copy Device Info
+Copy Names
+Error Lookup...
+System Information...
+----
+Layer8 Settings...
+'@
+    'Layer8Collections' = @'
+Health Dashboard
+----
+Status
+Status > BitLocker Status
+Status > Check Pending Restart
+Status > Client Info
+Status > Defender Status
+Status > Find Software...
+Status > List Missing Updates
+Status > Online Status (Ping)
+Status > Quick Status
+Status > Recent Sign-ins
+Client Cycles
+Client Cycles > Application Deployment Evaluation Cycle
+Client Cycles > Discovery Data Collection Cycle
+Client Cycles > Full Hardware Inventory Cycle
+Client Cycles > Hardware Inventory Cycle
+Client Cycles > Machine Policy Retrieval and Evaluation Cycle
+Client Cycles > Software Inventory Cycle
+Client Cycles > Software Updates Deployment Evaluation Cycle
+Client Cycles > Software Updates Scan Cycle
+Fix
+Fix > Clear Client Cache
+Fix > Client Cache Settings...
+Fix > Defender Quick Scan
+Fix > Full Machine Policy Refresh
+Fix > Group Policy Update (Computer)
+Fix > Install Missing Updates
+Fix > Repair Client
+Fix > Reset Policy
+Fix > Restart SMS Agent Host Service
+Fix > Retry All Failed Deployments
+Fix > Run Client Health Check
+Fix > Turn Off Provisioning Mode
+Power and Users
+Power and Users > Cancel Restart
+Power and Users > Restart Computer
+Power and Users > Send Message...
+----
+AD Cleanup Report
+Add Devices from a List...
+Collect Client Logs
+Copy Member Names
+Error Lookup...
+Remove Devices from a List...
+----
+Layer8 Settings...
+'@
+}
+# On one of the two menus only, by design. Every other item in a group both menus have is on both, in the same order.
+$oneMenuOnly = 'Install Application...', 'Retry All Failed Deployments'
+
+# A menu file's entries as $expectedMenus writes them.
+function Get-MenuOutline([Xml.XmlDocument]$Xml) {
+    foreach ($action in @($Xml.DocumentElement.SelectNodes('ActionGroups//ActionDescription'))) {
+        $groups = @()
+        $node = $action.ParentNode.ParentNode
+        while ($node -is [Xml.XmlElement] -and -not [object]::ReferenceEquals($node, $Xml.DocumentElement)) {
+            $groups = @($node.GetAttribute('DisplayName')) + $groups
+            $node = $node.ParentNode.ParentNode
+        }
+        $name = switch ($action.GetAttribute('Class')) {
+            'Separator' { '----' }
+            'None' { '(a nameless placeholder)' }
+            default { $action.GetAttribute('DisplayName') }
+        }
+        (@($groups) + $name) -join ' > '
+    }
+}
+
+function Test-Menus {
+    $cab = Get-BuiltCab
+    $menuFiles = @(Get-ManifestFiles $cab.Manifest | Where-Object Kind -eq 'Menu')
+    $outlines = [ordered]@{}
+    foreach ($menu in $expectedMenus.Keys) {
+        # The build names each console node's copy after the node (Layer8Devices.3fd01cd1.xml); a file on one node
+        # keeps its own name.
+        $copies = @($menuFiles | Where-Object { $_.Name -match ('^{0}(\.[0-9a-f]{{8}})?\.xml$' -f $menu) })
+        if (-not $copies) { Add-Result FAIL "$menu menu" 'not in the cab'; continue }
+        $expected = @($expectedMenus[$menu] -split "`r?`n" | Where-Object { $_ })
+        foreach ($copy in $copies) {
+            $xml = New-Object Xml.XmlDocument
+            $xml.Load((Join-Path $cab.Folder $copy.Name))
+            $actual = @(Get-MenuOutline $xml)
+            $outlines[$copy.Name] = $actual
+
+            $first = -1
+            for ($i = 0; $i -lt [Math]::Max($expected.Count, $actual.Count); $i++) {
+                if ($expected[$i] -cne $actual[$i]) { $first = $i; break }
+            }
+            if ($first -lt 0) {
+                $groups = @($actual | Where-Object { $line = $_; @($actual | Where-Object { $_.StartsWith("$line > ") }).Count -gt 0 })
+                $items = @($actual | Where-Object { $_ -notmatch '(^|> )----$' -and $groups -notcontains $_ })
+                Add-Result PASS "$($copy.Name) layout" "$($items.Count) items in $($groups.Count) groups, in the expected order"
+            }
+            else {
+                $show = { param($line) if ($null -eq $line) { '(nothing)' } else { "'$line'" } }
+                Add-Result FAIL "$($copy.Name) layout" ("entry {0}: expected {1}, found {2} ({3} entries expected, {4} found)" -f ($first + 1), (& $show $expected[$first]), (& $show $actual[$first]), $expected.Count, $actual.Count)
+            }
+
+            # Each copy's entries belong to the node it's deployed to: a copy made by hand can keep the other's GUID.
+            $wrongNode = @($xml.SelectNodes('//ActionDescription[@NodeInConsole]') | Where-Object { $_.GetAttribute('NodeInConsole') -ne $copy.Node } | ForEach-Object { $_.GetAttribute('DisplayName') })
+            if ($wrongNode) { Add-Result FAIL "$($copy.Name) console node" ("{0} entries name another node than {1}: {2}" -f $wrongNode.Count, $copy.Node, (($wrongNode | Select-Object -First 3) -join ', ')) }
+            else { Add-Result PASS "$($copy.Name) console node" "every entry names $($copy.Node)" }
+        }
+    }
+
+    # A group on both menus offers the same items in the same order, apart from $oneMenuOnly.
+    $device = @($outlines.Keys | Where-Object { $_ -like 'Layer8Devices*' })[0]
+    $collection = @($outlines.Keys | Where-Object { $_ -like 'Layer8Collections*' })[0]
+    if (-not $device -or -not $collection) { return }
+    $groupsOf = { param($lines) @($lines | Where-Object { $_ -like '* > *' } | ForEach-Object { ($_ -split ' > ')[0] } | Select-Object -Unique) }
+    $collectionGroups = & $groupsOf $outlines[$collection]
+    $shared = @(& $groupsOf $outlines[$device] | Where-Object { $collectionGroups -contains $_ })
+    $itemsIn = { param($lines, $group) @($lines | Where-Object { $_.StartsWith("$group > ") } | ForEach-Object { $_.Substring($group.Length + 3) } | Where-Object { $oneMenuOnly -notcontains $_ }) }
+    $differences = @(foreach ($group in $shared) {
+        $onDevices = & $itemsIn $outlines[$device] $group
+        $onCollections = & $itemsIn $outlines[$collection] $group
+        if (($onDevices -join '|') -cne ($onCollections -join '|')) {
+            $devicesOnly = @($onDevices | Where-Object { $onCollections -notcontains $_ })
+            $collectionsOnly = @($onCollections | Where-Object { $onDevices -notcontains $_ })
+            $sides = @()
+            if ($devicesOnly) { $sides += "only on devices: $($devicesOnly -join ', ')" }
+            if ($collectionsOnly) { $sides += "only on collections: $($collectionsOnly -join ', ')" }
+            if ($sides) { "$group`: $($sides -join ', ')" }
+            else { "$group`: the same items in a different order" }
+        }
+    })
+    if ($differences) { Add-Result FAIL 'Device and collection menus agree' ($differences -join '; ') }
+    else { Add-Result PASS 'Device and collection menus agree' ("{0}: the same items in the same order, apart from {1}" -f ($shared -join ', '), ($oneMenuOnly -join ' and ')) }
+}
+
 # --- Library --------------------------------------------------------------------------------------------------------
 
 # Layer8's DLLs reference the console's own (the wizard pages' and dialogs' base classes, the SMS Provider's
@@ -970,6 +1181,32 @@ $libraryChecks = {
         [void]$deleteTemp.Invoke($null, [object[]]@($extract, $inside))
         if (-not (Test-Path -LiteralPath $inside)) { Add-Check PASS 'Temp cleanup: a pack''s temp folder goes' $inside }
         else { Add-Check FAIL 'Temp cleanup: a pack''s temp folder goes' "$inside is still there" }
+
+        # A pack that succeeded deletes its download (1.2.0.38), but only inside the download folder, and keeps one in
+        # use. DriverPackDownload.Delete is the part that logs nothing, so these leave no warnings for the Log section.
+        $deleteDownload = Get-Method ($driver.GetType('Layer8.DriverManager.DriverPackDownload', $true)) 'Delete'
+        [string]$downloads = Join-Path $Work 'downloads'
+        [string]$pack = Join-Path $downloads 'Latitude-3300-win11-A00.cab'
+        [string]$elsewhere = Join-Path $outside 'Latitude-3300-win11-A00.cab'
+        New-Item -ItemType Directory -Path $downloads | Out-Null
+        [IO.File]::WriteAllBytes($pack, (New-Object byte[] (2MB + 1)))
+        [IO.File]::WriteAllText($elsewhere, 'pack')
+        $callArgs = [object[]]@($downloads, $elsewhere, [long]0)
+        $kept = $deleteDownload.Invoke($null, $callArgs)
+        if ($kept -and (Test-Path -LiteralPath $elsewhere)) { Add-Check PASS 'Download cleanup: a file outside the download folder stays' $kept }
+        else { Add-Check FAIL 'Download cleanup: a file outside the download folder stays' "kept: '$kept', still there: $(Test-Path -LiteralPath $elsewhere)" }
+        $lock = [IO.File]::Open($pack, 'Open', 'Read', 'None')
+        try { $callArgs = [object[]]@($downloads, $pack, [long]0); $kept = $deleteDownload.Invoke($null, $callArgs) } finally { $lock.Dispose() }
+        if ($kept -and (Test-Path -LiteralPath $pack)) { Add-Check PASS 'Download cleanup: a download in use is kept, with the reason' $kept }
+        else { Add-Check FAIL 'Download cleanup: a download in use is kept, with the reason' "kept: '$kept', still there: $(Test-Path -LiteralPath $pack)" }
+        $callArgs = [object[]]@($downloads, $pack, [long]0)
+        $kept = $deleteDownload.Invoke($null, $callArgs)
+        if ($null -eq $kept -and -not (Test-Path -LiteralPath $pack) -and $callArgs[2] -eq 2) { Add-Check PASS 'Download cleanup: a finished pack''s download goes' "$($callArgs[2]) MB freed" }
+        else { Add-Check FAIL 'Download cleanup: a finished pack''s download goes' "kept: '$kept', still there: $(Test-Path -LiteralPath $pack), MB: $($callArgs[2])" }
+        $callArgs = [object[]]@($downloads, $pack, [long]0)
+        $kept = $deleteDownload.Invoke($null, $callArgs)
+        if ($null -eq $kept -and $callArgs[2] -eq -1) { Add-Check PASS 'Download cleanup: a download already gone is fine' 'nothing to delete' }
+        else { Add-Check FAIL 'Download cleanup: a download already gone is fine' "kept: '$kept', MB: $($callArgs[2])" }
 
         $csvField = Get-Method ($device.GetType('Layer8.Device.DeviceProgressDialog', $true)) 'CsvField'
         foreach ($case in @(
@@ -1478,6 +1715,9 @@ $libraryChecks = {
         $signInEventType = $device.GetType('Layer8.Device.SignInEvent', $true)
         $personType = $device.GetType('Layer8.Device.SignInPerson', $true)
         $answerType = $device.GetType('Layer8.Device.SignInAnswer', $true)
+        # The WMI route reads the Security log's last 14 days (1.2.0.38), as the docs and the Tools section's own read say.
+        Test-Same 'Recent sign-ins: days read over WMI' 14 $signIns.GetField('WmiDays', $flags).GetValue($null)
+        Test-Same 'Recent sign-ins: the WMI note' 'the last 14 days of the Security log came over WMI, without the session log' $signIns.GetField('OverWmi', $flags).GetValue($null)
         $invariant = [Globalization.CultureInfo]::InvariantCulture
         function Get-Time([string]$Text) { [datetime]::ParseExact($Text, 'yyyy-MM-dd HH:mm:ss', $invariant) }
         # A list's Add by reflection: PowerShell won't hand an object of an internal type to a typed list's Add.
@@ -2888,7 +3128,10 @@ function Read-SignIns([string]$Name) {
             $cim = New-CimSession -ComputerName $Name -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 120
             $logons = New-Object System.Collections.Generic.List[object]
             $logoffs = @{}
-            foreach ($entry in Get-CimInstance -CimSession $cim -Query "SELECT EventCode, InsertionStrings, TimeGenerated FROM Win32_NTLogEvent WHERE Logfile = 'Security' AND (EventCode = 4624 OR EventCode = 4634)") {
+            # The same 14 days Layer8 reads over WMI (RecentSignIns.WmiDays, 1.2.0.38). On a device whose log reaches
+            # further, the two cutoffs are the seconds apart that the two reads are.
+            $from = [Management.ManagementDateTimeConverter]::ToDmtfDateTime((Get-Date).AddDays(-14))
+            foreach ($entry in Get-CimInstance -CimSession $cim -Query "SELECT EventCode, InsertionStrings, TimeGenerated FROM Win32_NTLogEvent WHERE Logfile = 'Security' AND (EventCode = 4624 OR EventCode = 4634) AND TimeGenerated >= '$from'") {
                 $time = $entry.TimeGenerated
                 $fields = @($entry.InsertionStrings)
                 if (-not $read.Since -or $time -lt $read.Since) { $read.Since = $time }
@@ -4035,7 +4278,10 @@ function Test-Changes {
         foreach ($entry in $hit) { $entry.Files.Add($file) }
     }
     foreach ($entry in $sections | Where-Object { $_.Files.Count -gt 0 }) {
-        Add-Result INFO "Run $($entry.Id). $($entry.Title)" (($entry.Files | Select-Object -First 6) -join ', ')
+        # Six names keep the line readable; the count says the list goes on (1.2.0.37's W hid its seventh file).
+        $shown = ($entry.Files | Select-Object -First 6) -join ', '
+        if ($entry.Files.Count -gt 6) { $shown += " (+$($entry.Files.Count - 6) more)" }
+        Add-Result INFO "Run $($entry.Id). $($entry.Title)" $shown
     }
 }
 
@@ -4104,7 +4350,7 @@ try {
     # The Tools section's 32-bit job, started now so its slowest device overlaps the sections before it. A problem
     # starting it is reported in that section.
     if ($Skip -notcontains 'Tools' -and $Skip -notcontains 'Devices') { try { Start-ToolJob } catch { } }
-    foreach ($name in 'Build', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'Log', 'Changes') {
+    foreach ($name in 'Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'Log', 'Changes') {
         $section = $name
         Write-Host ''
         Write-Host $name -ForegroundColor Cyan
