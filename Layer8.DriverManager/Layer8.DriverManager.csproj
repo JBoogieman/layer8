@@ -126,6 +126,7 @@
       <DependentUpon>DriverGrabberSelectPage.cs</DependentUpon>
     </Compile>
     <Compile Include="DriverPackage.cs" />
+    <Compile Include="DriverPackDownload.cs" />
     <Compile Include="DriverPackageGeneralPage.cs">
       <SubType>UserControl</SubType>
     </Compile>
