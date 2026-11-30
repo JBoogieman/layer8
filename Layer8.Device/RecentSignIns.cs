@@ -187,10 +187,6 @@ namespace Layer8.Device
         private const string SecurityLog = "Security";
         private const string ProfileListKey = @"SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList";
 
-        // The session manager's sign-ins, sign-outs, disconnects and reconnects. 16 events on DEV02, 189 on DEV01,
-        // in 0.1 to 0.2 s.
-        private const string SessionEvents = "*[System[(EventID=21 or EventID=23 or EventID=24 or EventID=25)]]";
-
         // People's sign-ins and unlocks, filtered on the device: types 2 (keyboard), 7 (unlock), 10 (Remote Desktop)
         // and 11 (keyboard, cached credentials), with VirtualAccount No (%%1843), which drops Windows' own DWM-* and
         // UMFD-* sessions. 8 events in 0.4 s on DEV02 and 51 in 0.9 s on DEV01, where all four sign-in events over
@@ -340,21 +336,25 @@ namespace Layer8.Device
         }
 
         /// <summary>
-        /// The session log's events for people, added to events. Returns how far back it reaches: the earliest time in
-        /// it, or null when it's empty. The earliest, not its first record's: DEV02's clock went back during setup, so
-        /// records after its first one (14:42 on Nov 8) say 13:11.
+        /// The session log's events for people (sign-ins 21, sign-outs 23, disconnects 24, reconnects 25), added to
+        /// events. Returns how far back it reaches: the earliest time in it, or null when it's empty. The earliest of
+        /// every record, so every record is read (DEV01: 596 in 0.26 s, against its 189 sign-in events in 0.08 s; DEV02:
+        /// 156 against 16): a clock that went back during setup leaves records out of order. DEV01's first record
+        /// says 20:42:15 on Oct 28, its 42nd 18:51:30 (an event 54), and its first sign-in event 18:51:32; reading the
+        /// first record and the sign-in events only put Since 2 s late (the regression script's own read found it,
+        /// Nov 30). DEV02's first says 14:42 on Nov 8, later ones 13:11.
         /// </summary>
         private static DateTime? ReadSessionLog(EventLogSession session, List<SignInEvent> events)
         {
-            DateTime? since = OldestEvent(session, SessionLog);
-            if (!since.HasValue) return null;
-            foreach (EventRecord record in Records(session, SessionLog, SessionEvents))
+            DateTime? since = null;
+            foreach (EventRecord record in Records(session, SessionLog, "*"))
             {
                 using (record)
                 {
                     if (!record.TimeCreated.HasValue) continue;
                     DateTime time = record.TimeCreated.Value;
-                    if (time < since.Value) since = time;
+                    if (!since.HasValue || time < since.Value) since = time;
+                    if (record.Id != 21 && record.Id != 23 && record.Id != 24 && record.Id != 25) continue;
                     // User (DOMAIN\name), SessionID, and for 21, 24 and 25 Address: LOCAL at the keyboard, otherwise the
                     // Remote Desktop client's address.
                     IList<EventProperty> data = record.Properties;
