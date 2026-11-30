@@ -1182,6 +1182,32 @@ $libraryChecks = {
         if (-not (Test-Path -LiteralPath $inside)) { Add-Check PASS 'Temp cleanup: a pack''s temp folder goes' $inside }
         else { Add-Check FAIL 'Temp cleanup: a pack''s temp folder goes' "$inside is still there" }
 
+        # A pack that succeeded deletes its download (1.2.0.38), but only inside the download folder, and keeps one in
+        # use. DriverPackDownload.Delete is the part that logs nothing, so these leave no warnings for the Log section.
+        $deleteDownload = Get-Method ($driver.GetType('Layer8.DriverManager.DriverPackDownload', $true)) 'Delete'
+        [string]$downloads = Join-Path $Work 'downloads'
+        [string]$pack = Join-Path $downloads 'Latitude-3300-win11-A00.cab'
+        [string]$elsewhere = Join-Path $outside 'Latitude-3300-win11-A00.cab'
+        New-Item -ItemType Directory -Path $downloads | Out-Null
+        [IO.File]::WriteAllBytes($pack, (New-Object byte[] (2MB + 1)))
+        [IO.File]::WriteAllText($elsewhere, 'pack')
+        $callArgs = [object[]]@($downloads, $elsewhere, [long]0)
+        $kept = $deleteDownload.Invoke($null, $callArgs)
+        if ($kept -and (Test-Path -LiteralPath $elsewhere)) { Add-Check PASS 'Download cleanup: a file outside the download folder stays' $kept }
+        else { Add-Check FAIL 'Download cleanup: a file outside the download folder stays' "kept: '$kept', still there: $(Test-Path -LiteralPath $elsewhere)" }
+        $lock = [IO.File]::Open($pack, 'Open', 'Read', 'None')
+        try { $callArgs = [object[]]@($downloads, $pack, [long]0); $kept = $deleteDownload.Invoke($null, $callArgs) } finally { $lock.Dispose() }
+        if ($kept -and (Test-Path -LiteralPath $pack)) { Add-Check PASS 'Download cleanup: a download in use is kept, with the reason' $kept }
+        else { Add-Check FAIL 'Download cleanup: a download in use is kept, with the reason' "kept: '$kept', still there: $(Test-Path -LiteralPath $pack)" }
+        $callArgs = [object[]]@($downloads, $pack, [long]0)
+        $kept = $deleteDownload.Invoke($null, $callArgs)
+        if ($null -eq $kept -and -not (Test-Path -LiteralPath $pack) -and $callArgs[2] -eq 2) { Add-Check PASS 'Download cleanup: a finished pack''s download goes' "$($callArgs[2]) MB freed" }
+        else { Add-Check FAIL 'Download cleanup: a finished pack''s download goes' "kept: '$kept', still there: $(Test-Path -LiteralPath $pack), MB: $($callArgs[2])" }
+        $callArgs = [object[]]@($downloads, $pack, [long]0)
+        $kept = $deleteDownload.Invoke($null, $callArgs)
+        if ($null -eq $kept -and $callArgs[2] -eq -1) { Add-Check PASS 'Download cleanup: a download already gone is fine' 'nothing to delete' }
+        else { Add-Check FAIL 'Download cleanup: a download already gone is fine' "kept: '$kept', MB: $($callArgs[2])" }
+
         $csvField = Get-Method ($device.GetType('Layer8.Device.DeviceProgressDialog', $true)) 'CsvField'
         foreach ($case in @(
                 @('=1+2', "'=1+2", 'a formula becomes text'),
@@ -1689,6 +1715,9 @@ $libraryChecks = {
         $signInEventType = $device.GetType('Layer8.Device.SignInEvent', $true)
         $personType = $device.GetType('Layer8.Device.SignInPerson', $true)
         $answerType = $device.GetType('Layer8.Device.SignInAnswer', $true)
+        # The WMI route reads the Security log's last 14 days (1.2.0.38), as the docs and the Tools section's own read say.
+        Test-Same 'Recent sign-ins: days read over WMI' 14 $signIns.GetField('WmiDays', $flags).GetValue($null)
+        Test-Same 'Recent sign-ins: the WMI note' 'the last 14 days of the Security log came over WMI, without the session log' $signIns.GetField('OverWmi', $flags).GetValue($null)
         $invariant = [Globalization.CultureInfo]::InvariantCulture
         function Get-Time([string]$Text) { [datetime]::ParseExact($Text, 'yyyy-MM-dd HH:mm:ss', $invariant) }
         # A list's Add by reflection: PowerShell won't hand an object of an internal type to a typed list's Add.
@@ -3099,7 +3128,10 @@ function Read-SignIns([string]$Name) {
             $cim = New-CimSession -ComputerName $Name -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 120
             $logons = New-Object System.Collections.Generic.List[object]
             $logoffs = @{}
-            foreach ($entry in Get-CimInstance -CimSession $cim -Query "SELECT EventCode, InsertionStrings, TimeGenerated FROM Win32_NTLogEvent WHERE Logfile = 'Security' AND (EventCode = 4624 OR EventCode = 4634)") {
+            # The same 14 days Layer8 reads over WMI (RecentSignIns.WmiDays, 1.2.0.38). On a device whose log reaches
+            # further, the two cutoffs are the seconds apart that the two reads are.
+            $from = [Management.ManagementDateTimeConverter]::ToDmtfDateTime((Get-Date).AddDays(-14))
+            foreach ($entry in Get-CimInstance -CimSession $cim -Query "SELECT EventCode, InsertionStrings, TimeGenerated FROM Win32_NTLogEvent WHERE Logfile = 'Security' AND (EventCode = 4624 OR EventCode = 4634) AND TimeGenerated >= '$from'") {
                 $time = $entry.TimeGenerated
                 $fields = @($entry.InsertionStrings)
                 if (-not $read.Since -or $time -lt $read.Since) { $read.Since = $time }
