@@ -72,6 +72,8 @@ Every client action opens a window like these, with one answer per device: done,
 
 ![Quick Status for a collection: two devices online, one with LAB\Administrator signed in, with uptime, free space, IP address and client version](images/tour/quick-status.png)
 
+**Recent Sign-ins**: who was on each device lately, not just who's on it now. It shows the last person seen and how they came in (at the keyboard, or over Remote Desktop and from which address), and everyone else. It also says how far back the device's logs reach, and where the answer came from. It reads the device's own logs, and changes nothing. An offline device gets the site's record instead, labelled as the site's: it only knows the last name typed at the keyboard's sign-in box, as of the device's last heartbeat.
+
 **Check Pending Restart**
 
 ![Check Pending Restart for a collection: no restart pending on either device](images/tour/check-pending-restart.png)
@@ -82,7 +84,7 @@ Every client action opens a window like these, with one answer per device: done,
 
 ![System Information for a device, Overview tab: model, BIOS, Windows version and build, uptime, last restart, processor, memory, free space, IP address, battery and client version](images/tour/system-information-overview.png)
 
-The other tabs (programs, updates, services, drivers, profiles, local administrators) work the same way: sort, filter as you type, copy or export what's shown. On Programs, select a Windows Installer program and click **Uninstall...** to remove it quietly; Layer8 asks first, waits for msiexec, and puts the result in the status line.
+The other tabs (programs, updates, services, drivers, profiles, sign-ins, local administrators) work the same way: sort, filter as you type, copy or export what's shown. On Programs, select a Windows Installer program and click **Uninstall...** to remove it quietly; Layer8 asks first, waits for msiexec, and puts the result in the status line.
 
 ![System Information, Programs tab: installed programs with version, publisher and install date](images/tour/system-information-programs.png)
 

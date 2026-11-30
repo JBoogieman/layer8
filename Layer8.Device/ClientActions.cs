@@ -137,6 +137,7 @@ namespace Layer8.Device
         {
             { nameof(OnlineStatus), null },
             { nameof(QuickStatus), null },
+            { nameof(RecentSignIns), null },
             { nameof(FindSoftware), null },
             { nameof(MissingUpdates), null },
             { nameof(CheckPendingRestart), null },
@@ -393,7 +394,7 @@ namespace Layer8.Device
         }
 
         /// <summary>The device's address from DNS, IPv4 when it has one (that's the address people recognise).</summary>
-        private static IPAddress Resolve(string host)
+        internal static IPAddress Resolve(string host)
         {
             IPAddress[] addresses;
             try
@@ -460,7 +461,7 @@ namespace Layer8.Device
         /// Tries the ports together and returns as soon as one connects; false when all refuse or the time runs
         /// out. Waits on the connections themselves, so it doesn't tie up a thread per port.
         /// </summary>
-        private static bool AnyPortAnswers(IPAddress address, int[] ports, int timeoutMs)
+        internal static bool AnyPortAnswers(IPAddress address, int[] ports, int timeoutMs)
         {
             List<TcpClient> clients = new List<TcpClient>();
             try
@@ -708,7 +709,7 @@ namespace Layer8.Device
         // Rows stay readable: list this many items, then "(+N more)". The log gets the full list.
         private const int ShownInRow = 5;
 
-        private static string Summarize(List<string> items, string separator = ", ")
+        internal static string Summarize(List<string> items, string separator = ", ")
         {
             if (items.Count <= ShownInRow) return string.Join(separator, items);
             return string.Join(separator, items.Take(ShownInRow)) + string.Format(" (+{0} more)", items.Count - ShownInRow);
@@ -777,6 +778,34 @@ namespace Layer8.Device
 
             columns.Summary = string.Join("; ", parts);
             return columns;
+        }
+
+        /// <summary>
+        /// Who used each device lately: the last person seen and how, the others, how far back that reaches and where
+        /// it came from, in columns that sort and export like Quick Status's. SignInReader has the rules. An offline
+        /// device gets the site's record, labelled as the site's. The progress dialog leaves the quick offline check
+        /// (Layer8 Settings) to this tool, so that an offline device gets that answer instead of only "Offline".
+        /// </summary>
+        public static DeviceColumns RecentSignIns(IResultObject resultObject)
+        {
+            string host = resultObject["Name"].StringValue;
+            int quickCheckMs = Layer8Settings.CheckReachable ? Layer8Settings.ReachableSeconds * 1000 : 0;
+            SignInAnswer answer = SignInReader.Read(host, resultObject.ConnectionManager, ResourceId(resultObject), quickCheckMs);
+            return SignInReader.Columns(answer);
+        }
+
+        /// <summary>The record's ResourceID, or 0 when it doesn't carry one.</summary>
+        private static int ResourceId(IResultObject resultObject)
+        {
+            try
+            {
+                return resultObject["ResourceID"].ObjectValue == null ? 0 : resultObject["ResourceID"].IntegerValue;
+            }
+            catch (Exception)
+            {
+                // A record without the property throws rather than answering null (as SiteTime found).
+                return 0;
+            }
         }
 
         /// <summary>The IPv4 addresses the device itself reports, which can differ from DNS on VPN or with stale records.</summary>

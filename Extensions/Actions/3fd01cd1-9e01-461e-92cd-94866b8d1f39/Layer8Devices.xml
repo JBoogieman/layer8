@@ -134,6 +134,18 @@
           </ActionAssembly>
           <DialogId>QuickStatus</DialogId>
         </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Recent Sign-ins" MnemonicDisplayName="Recent Sign-ins" Description="Who signed in lately: at the keyboard or over Remote Desktop (and from where), when last and how often, from each device's own logs (the site's record when it's offline), in columns you can sort and export">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ClientActions</Type>
+            <Method>RunClientTool</Method>
+          </ActionAssembly>
+          <DialogId>RecentSignIns</DialogId>
+        </ActionDescription>
       </ActionGroups>
     </ActionDescription>
     <ActionDescription Class="Group" SelectionMode="Both" DisplayName="Client Cycles" MnemonicDisplayName="Client Cycles" Description="Start a ConfigMgr client cycle on the selected devices" NodeInConsole="3fd01cd1-9e01-461e-92cd-94866b8d1f39" RibbonDisplayType="TextAndSmallImage">
@@ -799,7 +811,7 @@
         <Method>OpenErrorLookup</Method>
       </ActionAssembly>
     </ActionDescription>
-    <ActionDescription NamespaceGuid="D13816C5-4C70-483D-B92E-C10933AEF1F6" Class="AssemblyType" SelectionMode="Single" DisplayName="System Information..." MnemonicDisplayName="System Information" Description="Model, serial, Windows build, disks and battery, installed programs and updates, services, drivers, user profiles and local administrators of this device" NodeInConsole="3fd01cd1-9e01-461e-92cd-94866b8d1f39" RibbonDisplayType="TextAndSmallImage">
+    <ActionDescription NamespaceGuid="D13816C5-4C70-483D-B92E-C10933AEF1F6" Class="AssemblyType" SelectionMode="Single" DisplayName="System Information..." MnemonicDisplayName="System Information" Description="Model, serial, Windows build, disks and battery, installed programs and updates, services, drivers, user profiles, recent sign-ins and local administrators of this device" NodeInConsole="3fd01cd1-9e01-461e-92cd-94866b8d1f39" RibbonDisplayType="TextAndSmallImage">
       <ShowOn>
         <string>DefaultHomeTab</string>
         <string>ContextMenu</string>

@@ -114,6 +114,7 @@
       <SubType>Form</SubType>
     </Compile>
     <Compile Include="SystemInfo.cs" />
+    <Compile Include="RecentSignIns.cs" />
     <Compile Include="WindowsSecurity.cs" />
     <Compile Include="Device.cs" />
     <Compile Include="ClientActions.cs" />
