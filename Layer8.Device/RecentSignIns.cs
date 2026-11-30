@@ -34,6 +34,8 @@ namespace Layer8.Device
         public DateTime? ProfileLoaded;
         /// <summary>Where the row came from: the logs it was read from, "Profile", or one of the site's records.</summary>
         public string Source;
+        /// <summary>The site's answer only: user device affinity names them.</summary>
+        public bool Affinity;
 
         public string How => Keyboard && RemoteDesktop ? "Keyboard and Remote Desktop" : Keyboard ? "Keyboard" : RemoteDesktop ? "Remote Desktop" : null;
     }
@@ -51,6 +53,8 @@ namespace Layer8.Device
         public string Source;
         /// <summary>The site's answer only: the site's last heartbeat from the device (LastDDR), in local time.</summary>
         public DateTime? AsOf;
+        /// <summary>The site's answer only: why the device's own records couldn't be read ("Offline: ...").</summary>
+        public string Offline;
         /// <summary>What couldn't be read, and anything else the answer should say ("Security log: access denied, so no unlocks").</summary>
         public readonly List<string> Notes = new List<string>();
     }
@@ -173,9 +177,9 @@ namespace Layer8.Device
     /// When the event log service doesn't answer but the device does, the Security log comes over WMI instead
     /// (slower, no session log). An offline device gets the site's record, labelled as the site's.
     /// </summary>
-    internal static class RecentSignIns
+    internal static class SignInReader
     {
-        private static readonly Layer8.Logger log = Layer8.Layer8Log.GetLogger(typeof(RecentSignIns));
+        private static readonly Layer8.Logger log = Layer8.Layer8Log.GetLogger(typeof(SignInReader));
         /// <summary>A step slower than this is logged with its time at Info, as the Health Dashboard does.</summary>
         private static readonly TimeSpan SlowStep = TimeSpan.FromSeconds(10);
 
@@ -200,6 +204,11 @@ namespace Layer8.Device
         /// <summary>VirtualAccount No, as the event stores it (Yes is %%1842).</summary>
         private const string VirtualAccountNo = "%%1843";
 
+        // Where an answer or a row came from, as the columns and the tab show it.
+        internal const string SiteSource = "Site";
+        private const string LastUserSource = "Site: last keyboard sign-in";
+        private const string AffinitySource = "Site: user device affinity";
+
         // Domain and local accounts, the only people. Windows' own sessions have S-1-5-90- (DWM) and S-1-5-96- (UMFD)
         // SIDs. Digits only, since a ProfileList SID becomes part of a WMI path.
         private static readonly Regex AccountSid = new Regex(@"^S-1-5-21(-\d+)+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -209,19 +218,22 @@ namespace Layer8.Device
 
         /// <summary>
         /// One device's sign-ins: from the device when it answers, from the site's record when it's offline. The two
-        /// are never mixed.
+        /// are never mixed. With quickCheckMs above 0 the quick offline check (Layer8 Settings) runs first, so an
+        /// offline device gets the site's answer in a second or two instead of after the event log service gives up.
+        /// A record without a ResourceID (0) has no site answer to fall back on: offline stays offline.
         /// </summary>
-        internal static SignInAnswer Read(string host, ConnectionManagerBase connection, int resourceId)
+        internal static SignInAnswer Read(string host, ConnectionManagerBase connection, int resourceId, int quickCheckMs = 0)
         {
             try
             {
+                if (quickCheckMs > 0) ClientActions.EnsureReachable(host, quickCheckMs);
                 return ReadDevice(host);
             }
-            catch (DeviceOfflineException offline) when (connection != null)
+            catch (DeviceOfflineException offline) when (connection != null && resourceId > 0)
             {
                 log.InfoFormat("Recent sign-ins on {0}: {1}; the site's record answers instead", host, offline.Message);
                 SignInAnswer site = ReadSite(connection, resourceId, host);
-                site.Notes.Add(offline.Message);
+                site.Offline = offline.Message;
                 return site;
             }
         }
@@ -599,7 +611,7 @@ namespace Layer8.Device
         /// </summary>
         internal static SignInAnswer ReadSite(ConnectionManagerBase connection, int resourceId, string host)
         {
-            SignInAnswer answer = new SignInAnswer { Source = "Site" };
+            SignInAnswer answer = new SignInAnswer { Source = SiteSource };
             string id = resourceId.ToString(CultureInfo.InvariantCulture);
             Timed(host, "Site record", () =>
             {
@@ -614,7 +626,7 @@ namespace Layer8.Device
                         // UserDomainName is the device's name when Winlogon had no domain: DEV01\labadmin, a local account.
                         string domain = HealthCheck.SiteText(device, "UserDomainName");
                         string user = domain == null || name.Contains("\\") ? name : domain + "\\" + name;
-                        answer.People.Add(new SignInPerson { User = user, LocalAccount = IsLocalAccount(host, user), Keyboard = true, Source = "Site: last keyboard sign-in" });
+                        answer.People.Add(new SignInPerson { User = user, LocalAccount = IsLocalAccount(host, user), Keyboard = true, Source = LastUserSource });
                     }
                 }
                 using (IResultObject results = connection.QueryProcessor.ExecuteQuery(
@@ -628,16 +640,102 @@ namespace Layer8.Device
                         if (same != null)
                         {
                             same.Source += ", user device affinity";
+                            same.Affinity = true;
                             continue;
                         }
-                        // The client's one name for every local account: DEV02 has no account called local_users.
+                        // The client's one name for every local account: DEV02 has no account called local_users. The
+                        // row's name already says local, so it isn't tagged "local account" as well.
                         bool localAccounts = user.EndsWith("\\local_users", StringComparison.OrdinalIgnoreCase);
-                        answer.People.Add(new SignInPerson { User = localAccounts ? "Local accounts" : user, LocalAccount = localAccounts, Source = "Site: user device affinity" });
+                        answer.People.Add(new SignInPerson { User = localAccounts ? "Local accounts" : user, Affinity = true, Source = AffinitySource });
                     }
                 }
             });
             return answer;
         }
+
+        /// <summary>
+        /// One device's answer as Recent Sign-ins' columns, which sort and export like Quick Status's. The last person is
+        /// the one seen last; someone known only from a profile load has no "last seen", so never is. The site's last
+        /// person is its last keyboard user, and How says the site can't see Remote Desktop.
+        /// </summary>
+        internal static DeviceColumns Columns(SignInAnswer answer)
+        {
+            bool site = answer.Source == SiteSource;
+            SignInPerson last = site ? answer.People.FirstOrDefault(p => p.Keyboard) : answer.People.FirstOrDefault(p => p.LastSeen.HasValue);
+            DeviceColumns columns = new DeviceColumns { Status = site ? answer.Offline ?? "Offline" : "Online" };
+            columns.Add("Last person", last == null ? "Nobody" : Label(last));
+            columns.Add("Last seen", last?.LastSeen?.ToString("g", CultureInfo.CurrentCulture), last?.LastSeen != null ? (IComparable)last.LastSeen.Value : null);
+            columns.Add("How", last == null ? null : HowText(last));
+            columns.Add("Others", ClientActions.Summarize(answer.People.Where(p => p != last).Select(Tagged).ToList()));
+            columns.Add("Since", answer.Since?.ToString("d", CultureInfo.CurrentCulture), answer.Since.HasValue ? (IComparable)answer.Since.Value : null);
+            columns.Add("Source", SourceText(answer));
+            columns.Summary = columns.Status + "; " + string.Join("; ", columns.Cells.Where(c => c.Text.Length > 0).Select(c => c.Column + ": " + c.Text));
+            return columns;
+        }
+
+        /// <summary>
+        /// One device's answer as System Information's Sign-ins tab: a row per person, each figure in its own column.
+        /// The note (the status line) says how far back it reaches and anything that couldn't be read.
+        /// </summary>
+        internal static InfoTable Table(SignInAnswer answer)
+        {
+            InfoTable table = new InfoTable("User", "How", "Last sign-in", "Last seen", "Sign-ins", "Days active", "From", "Source");
+            bool site = answer.Source == SiteSource;
+            foreach (SignInPerson person in answer.People)
+            {
+                // Counts only mean something for people read from the logs: a profile load or a site record has none.
+                bool counted = !site && !person.ProfileLoaded.HasValue;
+                table.Add(Label(person), HowText(person), DateCell(person.LastSignIn), DateCell(person.LastSeen),
+                    counted ? new InfoCell(person.SignIns.ToString(CultureInfo.CurrentCulture), person.SignIns) : new InfoCell(null),
+                    counted ? new InfoCell(person.DaysActive.ToString(CultureInfo.CurrentCulture), person.DaysActive) : new InfoCell(null),
+                    string.Join(", ", person.Addresses), person.Source);
+            }
+            List<string> note = new List<string>();
+            if (site)
+                note.Add((answer.Offline ?? "Offline") + ". " + SourceText(answer) + ", which sees the keyboard only");
+            else
+                note.Add(answer.Since.HasValue ? "back to " + answer.Since.Value.ToString("g", CultureInfo.CurrentCulture) + ", as far as the device's logs reach" : "the device's logs are empty");
+            note.AddRange(answer.Notes);
+            table.Note = string.Join("; ", note);
+            return table;
+        }
+
+        /// <summary>The person's name, and "(local account)" for one of the device's own.</summary>
+        private static string Label(SignInPerson person) => person.LocalAccount ? person.User + " (local account)" : person.User;
+
+        /// <summary>The name with what kind of answer it is, for the Others column, where there's no How or Source beside it.</summary>
+        private static string Tagged(SignInPerson person)
+        {
+            List<string> tags = new List<string>();
+            if (person.LocalAccount) tags.Add("local account");
+            if (person.ProfileLoaded.HasValue) tags.Add("profile loaded " + person.ProfileLoaded.Value.ToString("d", CultureInfo.CurrentCulture));
+            if (person.Affinity) tags.Add("user device affinity");
+            return tags.Count == 0 ? person.User : person.User + " (" + string.Join(", ", tags) + ")";
+        }
+
+        /// <summary>
+        /// How they came in: keyboard, Remote Desktop, or both, with the Remote Desktop clients' addresses. A profile load
+        /// says so instead, and the site's last user says it's keyboard only. Null when the logs don't say (a session
+        /// that started before they reach).
+        /// </summary>
+        private static string HowText(SignInPerson person)
+        {
+            if (person.Source != null && person.Source.StartsWith(LastUserSource, StringComparison.Ordinal)) return "Keyboard (the site can't see Remote Desktop)";
+            if (person.ProfileLoaded.HasValue) return "Profile loaded " + person.ProfileLoaded.Value.ToString("g", CultureInfo.CurrentCulture);
+            if (person.How == null) return null;
+            return person.Addresses.Count == 0 ? person.How : person.How + " from " + string.Join(", ", person.Addresses);
+        }
+
+        /// <summary>"Device", "Device (WMI)" with what couldn't be read, or "Site as of" its last heartbeat from the device.</summary>
+        private static string SourceText(SignInAnswer answer)
+        {
+            if (answer.Source == SiteSource)
+                return answer.AsOf.HasValue ? "Site as of " + answer.AsOf.Value.ToString("g", CultureInfo.CurrentCulture) : "Site";
+            return answer.Notes.Count == 0 ? answer.Source : answer.Source + "; " + string.Join("; ", answer.Notes);
+        }
+
+        private static InfoCell DateCell(DateTime? value) =>
+            value.HasValue ? new InfoCell(value.Value.ToString("g", CultureInfo.CurrentCulture), value.Value) : new InfoCell(null);
 
         /// <summary>A person, not Windows: a name, not a computer account (name$), not setup's defaultuser0.</summary>
         internal static bool IsPerson(string user)

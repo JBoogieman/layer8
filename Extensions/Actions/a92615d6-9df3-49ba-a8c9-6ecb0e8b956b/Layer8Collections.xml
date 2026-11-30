@@ -146,6 +146,18 @@
           </ActionAssembly>
           <DialogId>QuickStatus</DialogId>
         </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Recent Sign-ins" MnemonicDisplayName="Recent Sign-ins" Description="Who signed in lately: at the keyboard or over Remote Desktop (and from where), when last and how often, from each device's own logs (the site's record when it's offline), in columns you can sort and export">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ClientActions</Type>
+            <Method>RunClientTool</Method>
+          </ActionAssembly>
+          <DialogId>RecentSignIns</DialogId>
+        </ActionDescription>
       </ActionGroups>
     </ActionDescription>
     <ActionDescription Class="Group" DisplayName="Client Cycles" MnemonicDisplayName="Client Cycles" Description="Start a ConfigMgr client cycle on every device in the collection" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">

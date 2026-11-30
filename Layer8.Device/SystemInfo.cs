@@ -20,8 +20,9 @@ namespace Layer8.Device
     /// <summary>
     /// System Information on a device's Layer8 menu: one window with what you'd otherwise remote in for. Tabs for
     /// an overview (model, serial, Windows build, uptime, memory, disks, battery), installed programs, installed
-    /// updates, services, drivers, user profiles and local administrators. Each tab is read over WMI the first
-    /// time it's opened, sorts by any column, filters as you type, and copies or exports what's shown.
+    /// updates, services, drivers, user profiles, recent sign-ins and local administrators. Each tab is read from the
+    /// device the first time it's opened (over WMI; sign-ins from its event logs), sorts by any column, filters as you
+    /// type, and copies or exports what's shown.
     /// Reading changes nothing on the device. The one thing that does is Uninstall on the Programs tab, for a
     /// Windows Installer program, after asking.
     /// </summary>
@@ -603,6 +604,12 @@ namespace Layer8.Device
             return table;
         }
 
+        /// <summary>
+        /// Who signed in, how, when last and how much, from the device's own event logs: Recent Sign-ins' reader, one
+        /// row per person. No site fallback here: System Information is the device's own view.
+        /// </summary>
+        public static InfoTable SignIns(string host) => SignInReader.Table(SignInReader.ReadDevice(host));
+
         private static string AccountName(string sid)
         {
             if (string.IsNullOrEmpty(sid)) return null;
@@ -752,6 +759,7 @@ namespace Layer8.Device
             AddTab("Services", "service", SystemInfoReader.Services);
             AddTab("Drivers", "driver", SystemInfoReader.Drivers);
             AddTab("Profiles", "profile", SystemInfoReader.Profiles);
+            AddTab("Sign-ins", "user", SystemInfoReader.SignIns);
             AddTab("Administrators", "member", SystemInfoReader.Administrators);
         }
 
