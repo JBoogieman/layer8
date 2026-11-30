@@ -394,7 +394,7 @@ namespace Layer8.Device
         }
 
         /// <summary>The device's address from DNS, IPv4 when it has one (that's the address people recognise).</summary>
-        private static IPAddress Resolve(string host)
+        internal static IPAddress Resolve(string host)
         {
             IPAddress[] addresses;
             try
@@ -461,7 +461,7 @@ namespace Layer8.Device
         /// Tries the ports together and returns as soon as one connects; false when all refuse or the time runs
         /// out. Waits on the connections themselves, so it doesn't tie up a thread per port.
         /// </summary>
-        private static bool AnyPortAnswers(IPAddress address, int[] ports, int timeoutMs)
+        internal static bool AnyPortAnswers(IPAddress address, int[] ports, int timeoutMs)
         {
             List<TcpClient> clients = new List<TcpClient>();
             try

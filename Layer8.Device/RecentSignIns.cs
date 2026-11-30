@@ -174,8 +174,8 @@ namespace Layer8.Device
     ///   2. The Security log: people's unlocks (4624 type 7), the only sign of someone coming back to a keyboard
     ///      session. Its sign-ins are used only when the session log can't be read, so nothing is counted twice.
     ///   3. ProfileList: for people whose last profile load is older than the logs reach.
-    /// When the event log service doesn't answer but the device does, the Security log comes over WMI instead
-    /// (slower, no session log). An offline device gets the site's record, labelled as the site's.
+    /// The event log service's own port is checked first (EventLogPortAnswers): when it doesn't answer but the device
+    /// does, the Security log comes over WMI instead (slower, no session log). An offline device gets the site's record, labelled as the site's.
     /// </summary>
     internal static class SignInReader
     {
@@ -242,21 +242,36 @@ namespace Layer8.Device
         {
             Utility.ComputerName(host);   // a name with \ or .. in it would point somewhere else
             Collected found;
-            try
+            int limitSeconds = Layer8Settings.ReachableSeconds;
+            List<int> ports = null;
+            bool? portAnswers = Timed(host, "Event log port", () => EventLogPortAnswers(host, limitSeconds * 1000, out ports));
+            if (portAnswers == false)
             {
-                found = ReadEventLogs(host);
-            }
-            catch (EventLogException ex) when (ex.GetType() == typeof(EventLogException))
-            {
-                // The event log service didn't answer at all (RPC server unavailable, say): the device is off, or its
-                // firewall blocks that route (Windows Firewall's "Remote Event Log Management" rules are off by
-                // default). A device that answers anything at all is on, so WMI gets a try. One that doesn't is off,
-                // and saying so now saves waiting out WMI's timeout as well.
-                string why = Why(ex);
-                if (!ClientActions.AnswersAtAll(host)) throw new DeviceOfflineException("Offline: the event log service didn't answer (" + why + ")");
-                log.InfoFormat("Recent sign-ins on {0}: the event log service didn't answer ({1}); reading the Security log over WMI", host, why);
+                // Its firewall lets WMI through but not the event log service (Windows Firewall's "Remote Event Log
+                // Management" rules are off by default): straight to WMI, without ever opening that connection.
+                string why = string.Format(CultureInfo.InvariantCulture, "the event log service didn't answer on port {0} within {1} s", string.Join(", ", ports), limitSeconds);
+                log.InfoFormat("Recent sign-ins on {0}: {1}; reading the Security log over WMI", host, why);
                 found = ReadOverWmi(host);
-                found.Notes.Add("the event log service didn't answer (" + why + "), so the Security log came over WMI, without the session log");
+                found.Notes.Add(why + ", so the Security log came over WMI, without the session log");
+            }
+            else
+            {
+                try
+                {
+                    found = ReadEventLogs(host);
+                }
+                catch (EventLogException ex) when (ex.GetType() == typeof(EventLogException))
+                {
+                    // The event log service didn't answer at all (RPC server unavailable, say), where its port couldn't
+                    // be checked first: the device is off, or its firewall blocks that route. A device that answers
+                    // anything at all is on, so WMI gets a try. One that doesn't is off, and saying so now saves
+                    // waiting out WMI's timeout as well.
+                    string why = Why(ex);
+                    if (!ClientActions.AnswersAtAll(host)) throw new DeviceOfflineException("Offline: the event log service didn't answer (" + why + ")");
+                    log.InfoFormat("Recent sign-ins on {0}: the event log service didn't answer ({1}); reading the Security log over WMI", host, why);
+                    found = ReadOverWmi(host);
+                    found.Notes.Add("the event log service didn't answer (" + why + "), so the Security log came over WMI, without the session log");
+                }
             }
 
             SignInAnswer answer = new SignInAnswer { Source = found.Source, Since = found.Since };
@@ -268,6 +283,47 @@ namespace Layer8.Device
                     answer.Since.HasValue ? answer.Since.Value.ToString("g", CultureInfo.CurrentCulture) : "(no events)",
                     answer.Notes.Count == 0 ? string.Empty : "; " + string.Join("; ", answer.Notes));
             return answer;
+        }
+
+        /// <summary>
+        /// Whether the device's event log service answers on its own port, asked before any event log connection is
+        /// opened: the process the EventLog service runs in (Win32_Service), the ports that process listens on
+        /// (MSFT_NetTCPConnection, Windows 8 and Server 2012 on), and a connect to them, as the quick offline check
+        /// connects to 135 and 445. Why: in one process, Windows' event log API makes every remote read wait while one
+        /// connection hangs on a device whose firewall drops that port, and blocked devices queue. Probe, Nov 30: DEV02
+        /// alone 0.03 s; started a second after CM01 (135 answers, the event log port doesn't) it took 20 s and ended
+        /// 6 ms after CM01's 21 s timeout; behind two CM01 sessions, 40 s. Asking first took 0.16 to 0.33 s on DEV01
+        /// and DEV02 (ports 49667 and 49669 answered), and CM01's 49666 gave up at the 2 s limit. Null when it can't
+        /// tell (the lookup failed or found no port): then the event log service is tried as before.
+        /// </summary>
+        internal static bool? EventLogPortAnswers(string host, int timeoutMs, out List<int> ports)
+        {
+            ports = new List<int>();
+            try
+            {
+                uint processId = 0;
+                foreach (ManagementObject service in SystemInfoReader.Query(Utility.GetWMIScope(host, "cimv2"), "SELECT ProcessId FROM Win32_Service WHERE Name = 'EventLog'"))
+                {
+                    using (service) processId = Convert.ToUInt32(service["ProcessId"], CultureInfo.InvariantCulture);
+                }
+                if (processId == 0) return null;
+                string listening = "SELECT LocalPort FROM MSFT_NetTCPConnection WHERE State = 2 AND OwningProcess = " + processId.ToString(CultureInfo.InvariantCulture);
+                foreach (ManagementObject connection in SystemInfoReader.Query(Utility.GetWMIScope(host, "StandardCimv2"), listening))
+                {
+                    using (connection)
+                    {
+                        int port = Convert.ToInt32(connection["LocalPort"], CultureInfo.InvariantCulture);
+                        if (port > 0 && !ports.Contains(port)) ports.Add(port);
+                    }
+                }
+                if (ports.Count == 0) return null;
+                return ClientActions.AnyPortAnswers(ClientActions.Resolve(host), ports.ToArray(), timeoutMs);
+            }
+            catch (Exception ex) when (ex is ManagementException || ex is COMException || ex is UnauthorizedAccessException || ex is DeviceOfflineException)
+            {
+                if (log.IsDebugEnabled) log.DebugFormat("Recent sign-ins on {0}: couldn't check the event log service's port ({1}); trying it", host, ex.Message.Trim());
+                return null;
+            }
         }
 
         /// <summary>What the device's records gave, before it's summed up per person.</summary>
