@@ -213,7 +213,7 @@ Either way, the cab's description in the Console Extensions node says what it wa
 | `ClientRepair` | Repair Client, Reset Policy, Turn Off Provisioning Mode |
 | `RetryFailed` | Retry Failed Devices, Retry All Failed Deployments, Re-evaluate Non-compliant Devices, Redistribute Failed Content |
 | `DeleteDeployment` | Delete (Monitoring > Deployments) |
-| `CollectionMembership` | Add Resources List, Remove Resources List, Add Selected Items to Existing Device Collections |
+| `CollectionMembership` | Add Devices from a List, Remove Devices from a List, Add Selected Items to Existing Device Collections |
 | `QuickDeployment` | Quick Deployment |
 | `Cleanup` | Clean Software Update Groups, Remove Retired Content |
 | `DriverManager` | Driver Grabber, the driver package importers, Dell, HP and Lenovo driver packs |

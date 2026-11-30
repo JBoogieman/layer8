@@ -14,6 +14,8 @@ Where Layer8 might go next. These are ideas, not promises: Layer8 is built in sp
 
 **Recent sign-ins** is built and tested, for the next release: who was on a device, not just who is on it now, and where each answer comes from. Read-only.
 
+**Tidier menus**, for the same release: each item where you'd look for it, and the same items on a device and a collection. Online Status moves to Status on devices too, Client Cache Settings joins Fix (on collections as well), Driver Grabber goes into Remote Tools, Ping becomes Continuous Ping, and Add and Remove Resources List become Add and Remove Devices from a List. Three client cycles hardly anyone runs by hand leave the menus: File Collection, Software Metering Usage Report and Windows Installer Source List Update.
+
 Everything that was here before shipped in [1.2.0](https://github.com/JBoogieman/layer8/releases/tag/v1.2.0): fixes from the Health Dashboard's tiles, security scanning in every build, the AD Cleanup Report and its fixes.
 
 ## Soon-ish

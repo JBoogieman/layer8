@@ -4,13 +4,13 @@ What Layer8 looks like in the ConfigMgr console. The screenshots are from a lab 
 
 ## Right-click menus
 
-Right-click a device collection, **Layer8**: **Health Dashboard** first, then **Status** (read-only checks), **Client Cycles**, **Fix** (changes something on the devices) and **Power and Users**, each alphabetical inside. Each action runs on every device in the collection. Below them are the AD Cleanup Report, Add and Remove Resources List, Collect Client Logs, Copy Member Names and Error Lookup, then Layer8 Settings.
+Right-click a device collection, **Layer8**: **Health Dashboard** first, then **Status** (read-only checks), **Client Cycles**, **Fix** (changes something on the devices) and **Power and Users**, each alphabetical inside. Each action runs on every device in the collection. Below them are the AD Cleanup Report, Add Devices from a List, Collect Client Logs, Copy Member Names, Error Lookup and Remove Devices from a List, then Layer8 Settings.
 
-![A device collection's context menu, Layer8 open: Health Dashboard, then Status, Client Cycles, Fix and Power and Users, then Add Resources List, Collect Client Logs, Copy Member Names, Error Lookup, Remove Resources List and Layer8 Settings](images/tour/collection-menu.png)
+![A device collection's context menu, Layer8 open: Health Dashboard, then Status, Client Cycles, Fix and Power and Users, then AD Cleanup Report, Add Devices from a List, Collect Client Logs, Copy Member Names, Error Lookup, Remove Devices from a List and Layer8 Settings](images/tour/collection-menu.png)
 
-Right-click a device, **Layer8**: **Health Dashboard** first, then everything else in submenus by what each action does. **Status** is read-only checks, **Client Cycles** the eleven standard cycles, **Fix** whatever changes something on the device (repairs, policy, installs, scans), then **Power and Users**, **Security** (read-only: BitLocker key, LAPS password, Windows Security) and **Remote Tools**. Below them are the tools for one device, and Layer8 Settings. Each submenu is alphabetical. Add Selected Items to Existing Device Collections is in the console's own **Add Selected Items** menu.
+Right-click a device, **Layer8**: **Health Dashboard** first, then everything else in submenus by what each action does. **Status** is read-only checks, **Client Cycles** the eight cycles admins run by hand, **Fix** whatever changes something on the device (repairs, policy, the client cache, installs, scans), then **Power and Users**, **Security** (read-only: BitLocker key, LAPS password, Windows Security) and **Remote Tools** (Continuous Ping and the remote consoles, then the device's files, logs and drivers, then the management consoles). Below them are Copy Device Info, Copy Names, Error Lookup and System Information, and Layer8 Settings. Status, Client Cycles and Fix are alphabetical, and offer the same items on a device and a collection. For a device that hasn't picked up policy, the descriptions give the order: the Machine Policy cycle first, then Fix > Full Machine Policy Refresh, then Fix > Reset Policy. Add Selected Items to Existing Device Collections is in the console's own **Add Selected Items** menu.
 
-![A device's context menu, Layer8 open: Health Dashboard, then Status, Client Cycles, Fix, Power and Users, Security and Remote Tools, then Client Cache, Copy Device Info, Copy Names, Driver Grabber, Error Lookup, System Information and Layer8 Settings](images/tour/device-menu.png)
+![A device's context menu, Layer8 open: Health Dashboard, then Status, Client Cycles, Fix, Power and Users, Security and Remote Tools, then Copy Device Info, Copy Names, Error Lookup, System Information and Layer8 Settings](images/tour/device-menu.png)
 
 ## Health Dashboard
 
@@ -122,9 +122,9 @@ Monitoring > Deployments, right-click a deployment, **Layer8**: Retry Failed Dev
 
 ## Collections
 
-**Add Resources List**: paste names, one per line, and Search says which ones ConfigMgr doesn't have. OK adds the rest. Remove Resources List works the same way.
+**Add Devices from a List**: paste names, one per line, and Search says which ones ConfigMgr doesn't have. OK adds the rest. Remove Devices from a List works the same way.
 
-![Add Resources List: three names pasted, two found, PC-0042 isn't in ConfigMgr](images/tour/add-resources-list.png)
+![Add Devices from a List: three names pasted, two found, PC-0042 isn't in ConfigMgr](images/tour/add-resources-list.png)
 
 **Collection Evaluation Statistics** (Layer8 on the Device Collections ribbon): the last incremental evaluation, read from colleval.log on the site server, and how long each collection took.
 
