@@ -37,22 +37,28 @@
                  the AD Cleanup Report's attribute list and every one of its tiles and matching rules on made-up
                  computer objects and site records; and its fixes on made-up ones: which tile offers which, the
                  objects no fix touches, the second read's rules, the questions and the typed count, AD's refusals
-                 in words, and protection from accidental deletion.
+                 in words, and protection from accidental deletion. Recent Sign-ins' rules on made-up events: a
+                 4624's fields at both versions, which logons are people, the unlock and split-token pairs counted
+                 once, a sign-in with no session, each person's figures, and its columns and tab.
       Settings   Layer8 Settings at their defaults (HKCU\SOFTWARE\Layer8).
       Devices    That the SMS Provider reads names escaped the way Layer8 escapes them. Every member of the
                  collection, read from the same places the Health Dashboard reads: what each column should show,
                  each device's issues and the tile counts.
       Tools      In 32-bit PowerShell, as the console runs them: Online Status, Quick Status, Client Info, Check
-                 Pending Restart, BitLocker Status, Defender Status and List Missing Updates on every member of the
-                 collection, through the code the Client Tools menu and its progress window use. Each answer is
-                 checked against the Devices section's reading of that device, and the registry view Check Pending
-                 Restart reads against Windows' own.
+                 Pending Restart, BitLocker Status, Defender Status, List Missing Updates and Recent Sign-ins on
+                 every member of the collection, through the code the Client Tools menu and its progress window use.
+                 Each answer is checked against the Devices section's reading of that device, and the registry view
+                 Check Pending Restart reads against Windows' own. Recent Sign-ins, and System Information's
+                 Sign-ins tab, are checked against this script's own read of each device's logs and ProfileList
+                 (Get-WinEvent, or WMI where the event log service doesn't answer), and its offline path (a name
+                 not in DNS with a client's site record) against the site's record.
       ADCleanup  In 32-bit PowerShell, as the console runs: the AD Cleanup Report's reads of AD and the site and the
                  tile each computer object and device record gets, at Layer8 Settings' days and at 1 day, each
                  checked against this script's own reading of AD and the site and its own copy of the rules. Then
                  its fixes' reads, all read-only: the domain controller, the site's servers, the Recycle Bin, the
                  OUs a move can use, and each computer object read again as a fix reads it.
-      Log       With -Since: the errors, warnings and slow steps Layer8 logged since then, each fix run from a
+      Log       With -Since: the errors, warnings and slow steps Layer8 logged since then (Recent Sign-ins'
+                 two on a device whose event log service doesn't answer are listed as known), each fix run from a
                  Health Dashboard tile (the right action for its tile, a restart on 50 devices at most and never on
                  a server or this computer), each AD Cleanup fix (the right fix for its tile, a delete on 50 at
                  most, and each changed object looked up in AD now, read-only, to show what the log says), and the
@@ -1464,6 +1470,212 @@ $libraryChecks = {
             Test-Same "AD Cleanup fixes: $($case[0])" $case[2] ([string]$deniesDelete.Invoke($null, [object[]]@(, [byte[]]$case[1])))
         }
 
+        # Recent Sign-ins' rules (SignInReader), on made-up events: a 4624's fields at both versions, which logons are
+        # people, the pairs counted once, a sign-in with no session behind it, each person's figures, and the columns
+        # and the tab for a device's answer, the site's and an empty one. The times are the lab's (Nov 30 findings).
+        $signIns = $device.GetType('Layer8.Device.SignInReader', $true)
+        $logonType = $device.GetType('Layer8.Device.LogonRecord', $true)
+        $signInEventType = $device.GetType('Layer8.Device.SignInEvent', $true)
+        $personType = $device.GetType('Layer8.Device.SignInPerson', $true)
+        $answerType = $device.GetType('Layer8.Device.SignInAnswer', $true)
+        $invariant = [Globalization.CultureInfo]::InvariantCulture
+        function Get-Time([string]$Text) { [datetime]::ParseExact($Text, 'yyyy-MM-dd HH:mm:ss', $invariant) }
+        # A list's Add by reflection: PowerShell won't hand an object of an internal type to a typed list's Add.
+        function Add-ToList($List, $Item) { [void]$List.GetType().GetMethod('Add').Invoke($List, [object[]]@($Item)) }
+
+        # A 4624's fields as the event log reader or WMI gives them. Positions 0 to 21 never move; version 3 (28
+        # fields) adds RemoteCredentialGuard at 22, which moves VirtualAccount and TargetLinkedLogonId from 24 and 25
+        # (version 2, 27 fields) to 25 and 26.
+        function New-4624Fields([int]$Version, [hashtable]$Values) {
+            $count = $(if ($Version -ge 3) { 28 } else { 27 })
+            $tail = $(if ($Version -ge 3) { 25 } else { 24 })
+            # ::new, not New-Object: New-Object wraps what it makes for PowerShell, and reflection won't take the wrapper.
+            $fields = [object[]]::new($count)
+            for ($i = 0; $i -lt $count; $i++) { $fields[$i] = '-' }
+            $at = @{ Sid = 4; Name = 5; Domain = 6; LogonId = 7; Type = 8; Process = 9; Address = 18; Virtual = $tail; Linked = $tail + 1 }
+            foreach ($key in $Values.Keys) { $fields[$at[$key]] = $Values[$key] }
+            , $fields
+        }
+        function Format-Logon($Record) {
+            if ($null -eq $Record) { return '' }
+            '{0}|{1}|{2}|{3}|{4}|{5}|{6}|{7}' -f $Record.Sid, $Record.User, $Record.LogonId, $Record.LogonType, $Record.LogonProcess, $Record.Address, $Record.VirtualAccount, $Record.LinkedLogonId
+        }
+        $from4624 = Get-Method $logonType 'From4624'
+        $logonAt = Get-Time '2026-11-20 15:19:32'
+        $overWmi = New-4624Fields 3 @{ Sid = 'S-1-5-21-1-2-3-1001'; Name = 'labadmin'; Domain = 'DEV02'; LogonId = '0x5825a5'; Type = '2'; Process = 'User32 '; Address = '127.0.0.1'; Virtual = '%%1843'; Linked = '0x5825c0' }
+        Test-Same 'Recent sign-ins: a 4624 over WMI, version 3 (28 fields), the logon process''s padding trimmed' 'S-1-5-21-1-2-3-1001|DEV02\labadmin|5776805|2|User32|127.0.0.1|%%1843|5776832' (Format-Logon $from4624.Invoke($null, [object[]]@($logonAt, $overWmi)))
+        $fromReader = New-4624Fields 2 @{ Sid = [Security.Principal.SecurityIdentifier]'S-1-5-21-1-2-3-500'; Name = 'Administrator'; Domain = 'LAB'; LogonId = [uint64]4096; Type = [uint32]10; Process = 'User32'; Address = '192.168.12.42'; Virtual = '%%1843'; Linked = [uint64]0 }
+        Test-Same 'Recent sign-ins: a 4624 from the event log reader, version 2 (27 fields), the SID an object' 'S-1-5-21-1-2-3-500|LAB\Administrator|4096|10|User32|192.168.12.42|%%1843|0' (Format-Logon $from4624.Invoke($null, [object[]]@($logonAt, $fromReader)))
+        Test-Same 'Recent sign-ins: a 4624 from before Windows 10 (21 fields) isn''t read' '' (Format-Logon $from4624.Invoke($null, [object[]]@($logonAt, [object[]]::new(21))))
+        $idMethod = Get-Method $logonType 'Id'
+        foreach ($case in @(
+                @('0x5825a5', '5776805', 'hex, as WMI gives a logon ID'),
+                @(' 0x1F ', '31', 'hex with spaces round it'),
+                @('4096', '4096', 'decimal text'),
+                @([uint64]4096, '4096', 'a number, as the event log reader gives it'),
+                @('0xZZ', '0', 'hex that isn''t'),
+                @($null, '0', 'nothing'))) {
+            Test-Same "Recent sign-ins: logon ID from $($case[2])" $case[1] ([string]$idMethod.Invoke($null, [object[]]@($case[0])))
+        }
+        $textMethod = Get-Method $logonType 'Text'
+        Test-Same 'Recent sign-ins: a field of spaces is no value' '' $textMethod.Invoke($null, [object[]]@('   '))
+
+        # The Security log's rules (FromSecurityLog). Each case is one or two logons; the answer is its events in order.
+        $fromSecurityLog = Get-Method $signIns 'FromSecurityLog'
+        function New-Logon([string]$Time, [string]$User, [int]$Type, [uint64]$Id, [hashtable]$More = @{}) {
+            $values = @{ Time = (Get-Time $Time); Sid = 'S-1-5-21-1-2-3-1001'; User = $User; LogonType = $Type; LogonId = $Id; LogonProcess = 'User32'; VirtualAccount = '%%1843'; Address = '127.0.0.1' }
+            foreach ($key in $More.Keys) { $values[$key] = $More[$key] }
+            New-Fake $logonType $values
+        }
+        function Format-SignInEvent($Item) {
+            $how = 'how not said'
+            if ($Item.Remote -eq $true) { $how = 'Remote Desktop' } elseif ($Item.Remote -eq $false) { $how = 'keyboard' }
+            '{0:HH:mm:ss} {1} {2}, {3}{4}' -f $Item.Time, $(if ($Item.SignIn) { 'sign-in' } else { 'seen' }), $Item.User, $how, $(if ($Item.Address) { ' from ' + $Item.Address } else { '' })
+        }
+        function Get-SecurityEvents($Logons, [bool]$SignInsToo = $true, [hashtable]$Logoffs = @{}) {
+            $offs = [Collections.Generic.Dictionary[uint64, datetime]]::new()
+            foreach ($key in $Logoffs.Keys) { $offs[[uint64]$key] = $Logoffs[$key] }
+            $names = [Collections.Generic.Dictionary[string, string]]::new()
+            $found = $fromSecurityLog.Invoke($null, [object[]]@((New-FakeList $logonType $Logons), $offs, $SignInsToo, $names, 'Security log'))
+            [pscustomobject]@{ Text = (@(foreach ($item in $found) { Format-SignInEvent $item }) -join '; '); Names = $names }
+        }
+        $securityCases = @(
+            @('a sign-in at the keyboard (type 2)', @((New-Logon '2026-11-20 14:48:49' 'DEV02\labadmin' 2 100)), '14:48:49 sign-in DEV02\labadmin, keyboard'),
+            @('cached credentials at the keyboard (type 11)', @((New-Logon '2026-11-20 14:48:49' 'LAB\jdoe' 11 100)), '14:48:49 sign-in LAB\jdoe, keyboard'),
+            @('Remote Desktop, with the client''s address (type 10)', @((New-Logon '2026-11-29 16:16:05' 'LAB\Administrator' 10 100 @{ Address = '192.168.12.42' })), '16:16:05 sign-in LAB\Administrator, Remote Desktop from 192.168.12.42'),
+            @('Remote Desktop without an address', @((New-Logon '2026-11-29 16:16:05' 'LAB\Administrator' 10 100 @{ Address = '-' })), '16:16:05 sign-in LAB\Administrator, Remote Desktop'),
+            @('an unlock (type 7) says they were there, and isn''t a sign-in', @((New-Logon '2026-11-25 08:01:10' 'LAB\Administrator' 7 100)), '08:01:10 seen LAB\Administrator, how not said'),
+            @('an unlock logged by User32 and by lsass ("Negotiat"): once', @((New-Logon '2026-11-25 08:01:10' 'LAB\Administrator' 7 100), (New-Logon '2026-11-25 08:01:10' 'LAB\Administrator' 7 101 @{ LogonProcess = 'Negotiat'; Address = '-' })), '08:01:10 seen LAB\Administrator, how not said'),
+            @('UAC''s split token, two logons linked to each other: once', @((New-Logon '2026-11-20 15:04:44' 'DEV02\labadmin' 2 100 @{ LinkedLogonId = [uint64]101 }), (New-Logon '2026-11-20 15:04:44' 'DEV02\labadmin' 2 101 @{ LinkedLogonId = [uint64]100 })), '15:04:44 sign-in DEV02\labadmin, keyboard'),
+            @('Windows'' own DWM-1, a virtual account with an S-1-5-90 SID: left out', @((New-Logon '2026-11-23 17:30:00' 'Window Manager\DWM-1' 2 100 @{ Sid = 'S-1-5-90-0-1'; VirtualAccount = '%%1842' })), ''),
+            @('a virtual account with an account SID: left out', @((New-Logon '2026-11-23 17:30:00' 'LAB\svc' 2 100 @{ VirtualAccount = '%%1842' })), ''),
+            @('SYSTEM (S-1-5-18): left out', @((New-Logon '2026-11-23 17:30:00' 'NT AUTHORITY\SYSTEM' 2 100 @{ Sid = 'S-1-5-18' })), ''),
+            @('a computer account (name$): left out', @((New-Logon '2026-11-23 17:30:00' 'LAB\DEV01$' 2 100)), ''),
+            @('setup''s defaultuser0: left out', @((New-Logon '2026-11-08 13:11:00' 'DESKTOP-VK8SRNF\defaultuser0' 2 100)), '')
+        )
+        foreach ($case in $securityCases) { Test-Same "Recent sign-ins: Security log, $($case[0])" $case[2] (Get-SecurityEvents $case[1]).Text }
+        $pair = @((New-Logon '2026-11-20 15:15:37' 'DEV02\labadmin' 2 100 @{ LinkedLogonId = [uint64]101 }), (New-Logon '2026-11-20 15:15:37' 'DEV02\labadmin' 2 101 @{ LinkedLogonId = [uint64]100 }))
+        $pairAt = Get-Time '2026-11-20 15:15:37'
+        Test-Same 'Recent sign-ins: Security log, both halves signed out within a second (DEV02''s 15:15:37): no session, left out' '' (Get-SecurityEvents $pair $true @{ 100 = $pairAt.AddMilliseconds(9); 101 = $pairAt.AddMilliseconds(9) }).Text
+        Test-Same 'Recent sign-ins: Security log, one half signed out at once, the other stayed: kept' '15:15:37 sign-in DEV02\labadmin, keyboard' (Get-SecurityEvents $pair $true @{ 100 = $pairAt.AddMilliseconds(9); 101 = $pairAt.AddSeconds(5) }).Text
+        Test-Same 'Recent sign-ins: Security log, signed out 2 seconds later: kept' '15:15:37 sign-in LAB\Administrator, keyboard' (Get-SecurityEvents @((New-Logon '2026-11-20 15:15:37' 'LAB\Administrator' 2 100)) $true @{ 100 = $pairAt.AddSeconds(2) }).Text
+        $both = @((New-Logon '2026-11-20 14:48:49' 'DEV02\labadmin' 2 100), (New-Logon '2026-11-25 08:01:10' 'DEV02\labadmin' 7 200))
+        $withSession = Get-SecurityEvents $both $false
+        Test-Same 'Recent sign-ins: Security log, with the session log read: its unlocks only, no sign-ins counted twice' '08:01:10 seen DEV02\labadmin, how not said' $withSession.Text
+        Test-Same 'Recent sign-ins: Security log, each person''s SID named for ProfileList' 'DEV02\labadmin' $withSession.Names['S-1-5-21-1-2-3-1001']
+        $endedAtOnce = Get-Method $signIns 'EndedAtOnce'
+        Test-Same 'Recent sign-ins: no sign-outs read: every sign-in kept' 'False' ([string]$endedAtOnce.Invoke($null, [object[]]@((New-Logon '2026-11-20 15:15:37' 'LAB\Administrator' 2 100), $null)))
+        $addLogoff = Get-Method $signIns 'AddLogoff'
+        $offs = [Collections.Generic.Dictionary[uint64, datetime]]::new()
+        foreach ($case in @(@('-', '-', '-', '0x10', 0), @('-', '-', '-', '0x10', 5), @('-', '-', '-', 0), @('-', '-', '-', '0x0', 0))) {
+            [void]$addLogoff.Invoke($null, [object[]]@($offs, [object[]]@($case[0..($case.Count - 2)]), $logonAt.AddMinutes($case[-1])))
+        }
+        Test-Same 'Recent sign-ins: sign-outs by logon ID, the first kept, a short one and ID 0 ignored' ('1|' + $logonAt.ToString('HH:mm:ss')) ('{0}|{1:HH:mm:ss}' -f $offs.Count, $offs[[uint64]16])
+
+        # Each person's figures (Summarize), on the session log's and the Security log's events for one device.
+        $summarize = Get-Method $signIns 'Summarize'
+        function New-SignInEvent([string]$Time, [string]$User, [bool]$SignIn, $Address, [string]$Log = 'Session log') {
+            [Activator]::CreateInstance($signInEventType, [object[]]@((Get-Time $Time), $User, $SignIn, $Address, $Log))
+        }
+        $sessionEvents = New-FakeList $signInEventType @(
+            New-SignInEvent '2026-11-20 08:00:00' 'LAB\jdoe' $true 'LOCAL'
+            New-SignInEvent '2026-11-21 09:00:00' 'lab\JDOE' $false '192.168.12.42'
+            New-SignInEvent '2026-11-22 10:00:00' 'LAB\jdoe' $false $null 'Security log'
+            New-SignInEvent '2026-11-22 12:00:00' 'LAB\jdoe' $true '192.168.12.181'
+            New-SignInEvent '2026-11-21 23:59:00' 'LAB\night' $true 'LOCAL'
+            New-SignInEvent '2026-11-22 00:01:00' 'LAB\night' $false $null
+            New-SignInEvent '2026-11-10 17:00:00' 'LAB\carol' $false $null
+            New-SignInEvent '2026-10-28 19:20:00' 'DEV01\labadmin' $true 'LOCAL'
+            New-SignInEvent '2026-10-28 20:08:00' 'DEV01\labadmin' $false $null
+        )
+        $people = @($summarize.Invoke($null, [object[]]@('DEV01.lab.test', $sessionEvents)))
+        function Format-Person($Person) {
+            '{0}|{1}|{2}|{3}|{4:yyyy-MM-dd HH:mm}|{5:yyyy-MM-dd HH:mm}|{6}|{7}|{8}' -f $Person.User, $Person.How, ($Person.Addresses -join ', '), $Person.SignIns, $Person.LastSignIn, $Person.LastSeen, $Person.DaysActive, $(if ($Person.LocalAccount) { 'local' } else { 'domain' }), $Person.Source
+        }
+        Test-Same 'Recent sign-ins: people, the most recently seen first' 'LAB\jdoe, LAB\night, LAB\carol, DEV01\labadmin' (@(foreach ($person in $people) { $person.User }) -join ', ')
+        $summaryCases = @(
+            @('keyboard and Remote Desktop, addresses newest first, names in either case one person, 3 days', 'LAB\jdoe|Keyboard and Remote Desktop|192.168.12.181, 192.168.12.42|2|2026-11-22 12:00|2026-11-22 12:00|3|domain|Security log, Session log'),
+            @('a session over midnight is active on 2 days', 'LAB\night|Keyboard||1|2026-11-21 23:59|2026-11-22 00:01|2|domain|Session log'),
+            @('a session that began before the logs reach: no sign-in, no how', 'LAB\carol|||0||2026-11-10 17:00|1|domain|Session log'),
+            @('the device''s own account is local, by its short name', 'DEV01\labadmin|Keyboard||1|2026-10-28 19:20|2026-10-28 20:08|1|local|Session log')
+        )
+        for ($i = 0; $i -lt $summaryCases.Count; $i++) {
+            $got = $(if ($i -lt $people.Count) { Format-Person $people[$i] } else { '(missing)' })
+            Test-Same "Recent sign-ins: figures, $($summaryCases[$i][0])" $summaryCases[$i][1] $got
+        }
+
+        $isPerson = Get-Method $signIns 'IsPerson'
+        $notPeople = @(foreach ($name in 'LAB\DEV01$', 'DESKTOP-VK8SRNF\defaultuser0', 'defaultuser12', 'LAB\', '', $null) { if ($isPerson.Invoke($null, [object[]]@($name))) { "'$name'" } })
+        $missedPeople = @(foreach ($name in 'LAB\jdoe', 'jdoe', 'LAB\defaultuserX') { if (-not $isPerson.Invoke($null, [object[]]@($name))) { "'$name'" } })
+        Test-Same 'Recent sign-ins: not people: name$, defaultuser0, defaultuser12, no name' '' ($notPeople -join ', ')
+        Test-Same 'Recent sign-ins: people: LAB\jdoe, jdoe, LAB\defaultuserX' '' ($missedPeople -join ', ')
+        $isAccountSid = Get-Method $signIns 'IsAccountSid'
+        Test-Same 'Recent sign-ins: account SIDs are S-1-5-21-, digits only (ProfileList''s SIDs go into a WMI path)' 'True|False|False|False|False|False' (@(foreach ($sid in 'S-1-5-21-1-2-3-1001', 'S-1-5-90-0-1', 'S-1-5-96-0-0', 'S-1-5-18', "S-1-5-21-1-2-3-1001' OR 1=1", $null) { [string]$isAccountSid.Invoke($null, [object[]]@($sid)) }) -join '|')
+        $isLocal = Get-Method $signIns 'IsLocalAccount'
+        Test-Same 'Recent sign-ins: local accounts: by name, by FQDN; not a domain account, a bare name or none' 'True|True|False|False|False' (@(foreach ($case in @(@('DEV02', 'DEV02\labadmin'), @('dev02.lab.test', 'DEV02\labadmin'), @('DEV02', 'LAB\labadmin'), @('DEV02', 'labadmin'), @('DEV02', $null))) { [string]$isLocal.Invoke($null, [object[]]@($case[0], $case[1])) }) -join '|')
+        $profileTime = Get-Method $signIns 'FileTime'
+        $loadedAt = Get-Time '2026-11-20 15:19:32'
+        # ToFileTime: the time is local, and ProfileList keeps it as UTC ticks.
+        $ticks = $loadedAt.ToFileTime()
+        $high = [uint32]($ticks -shr 32)
+        $low = [uint32]($ticks - ([long]$high -shl 32))
+        Test-Same 'Recent sign-ins: a profile load time from its two DWORDs, in local time' '2026-11-20 15:19:32' ('{0:yyyy-MM-dd HH:mm:ss}' -f $profileTime.Invoke($null, [object[]]@($high, $low)))
+        Test-Same 'Recent sign-ins: a profile load time: half missing, 0 or past the last date is none' '|||' (@(foreach ($case in @(@($null, $low), @([uint32]0, [uint32]0), @([uint32]::MaxValue, [uint32]::MaxValue), @($high, $null))) { [string]$profileTime.Invoke($null, [object[]]@($case[0], $case[1])) }) -join '|')
+
+        # The columns and the tab, from made-up answers.
+        function New-Person([hashtable]$Values) {
+            $person = [Activator]::CreateInstance($personType)
+            foreach ($name in $Values.Keys) {
+                if ($name -eq 'Addresses') { foreach ($address in $Values[$name]) { Add-ToList $person.Addresses $address } }
+                else { $personType.GetField($name).SetValue($person, $Values[$name]) }
+            }
+            $person
+        }
+        function New-SignInAnswer([hashtable]$Values, $Who, [string[]]$Notes = @()) {
+            $made = [Activator]::CreateInstance($answerType)
+            foreach ($name in $Values.Keys) { $answerType.GetField($name).SetValue($made, $Values[$name]) }
+            foreach ($person in $Who) { Add-ToList $made.People $person }
+            foreach ($note in $Notes) { Add-ToList $made.Notes $note }
+            $made
+        }
+        function Format-Columns($Columns) { 'Status: ' + $Columns.Status + ' | ' + (@(foreach ($cell in $Columns.Cells) { '{0}: {1}' -f $cell.Column, $cell.Text }) -join ' | ') }
+        $columnsMethod = Get-Method $signIns 'Columns'
+        $tableMethod = Get-Method $signIns 'Table'
+        $since = Get-Time '2026-10-28 18:51:00'
+        $seen = Get-Time '2026-11-30 07:20:22'
+        $profileLoaded = Get-Time '2026-09-01 08:30:00'
+        $jdoe = New-Person @{ User = 'LAB\jdoe'; Keyboard = $true; RemoteDesktop = $true; Addresses = @('192.168.12.181', '192.168.12.42'); LastSignIn = (Get-Time '2026-11-29 16:16:05'); LastSeen = $seen; SignIns = 21; DaysActive = 30; Source = 'Security log, Session log' }
+        $labadmin = New-Person @{ User = 'DEV01\labadmin'; LocalAccount = $true; Keyboard = $true; LastSignIn = (Get-Time '2026-10-28 19:20:00'); LastSeen = (Get-Time '2026-10-28 20:08:00'); SignIns = 1; DaysActive = 1; Source = 'Session log' }
+        $old = New-Person @{ User = 'LAB\l8admin'; ProfileLoaded = $profileLoaded; Source = 'Profile' }
+        $deviceAnswer = New-SignInAnswer @{ Source = 'Device'; Since = $since } @($jdoe, $labadmin, $old)
+        $columns = $columnsMethod.Invoke($null, [object[]]@($deviceAnswer))
+        Test-Same 'Recent sign-ins: columns, a device''s answer: the last person seen, the others tagged' ("Status: Online | Last person: LAB\jdoe | Last seen: {0} | How: Keyboard and Remote Desktop from 192.168.12.181, 192.168.12.42 | Others: DEV01\labadmin (local account), LAB\l8admin (profile loaded {1}) | Since: {2} | Source: Device" -f $seen.ToString('g'), $profileLoaded.ToString('d'), $since.ToString('d')) (Format-Columns $columns)
+        $dateKeys = @(foreach ($cell in $columns.Cells) { if ($cell.Column -in 'Last seen', 'Since') { $cell.SortKey.GetType().Name } }) -join ', '
+        Test-Same 'Recent sign-ins: columns, Last seen and Since sort as dates' 'DateTime, DateTime' $dateKeys
+        $wmiAnswer = New-SignInAnswer @{ Source = 'Device (WMI)'; Since = $since } @($old) @('the event log service didn''t answer (The RPC server is unavailable), so the Security log came over WMI, without the session log')
+        Test-Same 'Recent sign-ins: columns, nobody in the logs: a profile load is never the last person, and the notes go in Source' ("Status: Online | Last person: Nobody | Last seen:  | How:  | Others: LAB\l8admin (profile loaded {0}) | Since: {1} | Source: Device (WMI); the event log service didn't answer (The RPC server is unavailable), so the Security log came over WMI, without the session log" -f $profileLoaded.ToString('d'), $since.ToString('d')) (Format-Columns $columnsMethod.Invoke($null, [object[]]@($wmiAnswer)))
+        $asOf = Get-Time '2026-11-29 11:30:49'
+        $siteAnswer = New-SignInAnswer @{ Source = 'Site'; AsOf = $asOf; Offline = 'Not found in DNS' } @(
+            (New-Person @{ User = 'DEV02\labadmin'; LocalAccount = $true; Keyboard = $true; Source = 'Site: last keyboard sign-in' }),
+            (New-Person @{ User = 'Local accounts'; Affinity = $true; Source = 'Site: user device affinity' }))
+        Test-Same 'Recent sign-ins: columns, the site''s answer: the offline reason, keyboard only, as of its last heartbeat' ("Status: Not found in DNS | Last person: DEV02\labadmin (local account) | Last seen:  | How: Keyboard (the site can't see Remote Desktop) | Others: Local accounts (user device affinity) | Since:  | Source: Site as of {0}" -f $asOf.ToString('g')) (Format-Columns $columnsMethod.Invoke($null, [object[]]@($siteAnswer)))
+        Test-Same 'Recent sign-ins: columns, the site''s answer with no reason or heartbeat' 'Status: Offline | Last person: Nobody | Last seen:  | How:  | Others:  | Since:  | Source: Site' (Format-Columns $columnsMethod.Invoke($null, [object[]]@((New-SignInAnswer @{ Source = 'Site' } @()))))
+        $many = New-SignInAnswer @{ Source = 'Device'; Since = $since } @(foreach ($n in 1..7) { New-Person @{ User = "LAB\user$n"; Keyboard = $true; LastSeen = $seen.AddHours(-$n); SignIns = 1; DaysActive = 1; Source = 'Session log' } })
+        $others = @($columnsMethod.Invoke($null, [object[]]@($many)).Cells | Where-Object Column -eq 'Others')[0].Text
+        Test-Same 'Recent sign-ins: columns, Others shows five and counts the rest' 'LAB\user2, LAB\user3, LAB\user4, LAB\user5, LAB\user6 (+1 more)' $others
+
+        function Format-Row($Row) { (@(foreach ($cell in $Row) { "$($cell.Text)" }) -join ' | ') }
+        $table = $tableMethod.Invoke($null, [object[]]@($deviceAnswer))
+        Test-Same 'Recent sign-ins: tab, its columns' 'User, How, Last sign-in, Last seen, Sign-ins, Days active, From, Source' ($table.Columns -join ', ')
+        Test-Same 'Recent sign-ins: tab, a person from the logs' ('LAB\jdoe | Keyboard and Remote Desktop from 192.168.12.181, 192.168.12.42 | {0} | {1} | 21 | 30 | 192.168.12.181, 192.168.12.42 | Security log, Session log' -f (Get-Time '2026-11-29 16:16:05').ToString('g'), $seen.ToString('g')) (Format-Row $table.Rows[0])
+        Test-Same 'Recent sign-ins: tab, sign-ins and days active sort as numbers' 'Int32, Int32' ('{0}, {1}' -f $table.Rows[0][4].Key.GetType().Name, $table.Rows[0][5].Key.GetType().Name)
+        Test-Same 'Recent sign-ins: tab, a profile load: no counts' ('LAB\l8admin | Profile loaded {0} |  |  |  |  |  | Profile' -f $profileLoaded.ToString('g')) (Format-Row $table.Rows[2])
+        Test-Same 'Recent sign-ins: tab, the status line says how far back' ("back to {0}, as far as the device's logs reach" -f $since.ToString('g')) $table.Note
+        $siteTable = $tableMethod.Invoke($null, [object[]]@($siteAnswer))
+        Test-Same 'Recent sign-ins: tab, the site''s answer: no counts' 'DEV02\labadmin (local account) | Keyboard (the site can''t see Remote Desktop) |  |  |  |  |  | Site: last keyboard sign-in' (Format-Row $siteTable.Rows[0])
+        Test-Same 'Recent sign-ins: tab, the site''s status line' ("Not found in DNS. Site as of {0}, which sees the keyboard only" -f $asOf.ToString('g')) $siteTable.Note
+        Test-Same 'Recent sign-ins: tab, empty logs, and what couldn''t be read' 'the device''s logs are empty; profile list: access denied' ($tableMethod.Invoke($null, [object[]]@((New-SignInAnswer @{ Source = 'Device' } @() @('profile list: access denied'))))).Note
+
         # Ctrl+C in a list, and a failure with no message.
         Add-Type -AssemblyName System.Windows.Forms
         $list = New-Object Windows.Forms.ListView
@@ -2111,8 +2323,9 @@ function Test-Devices {
 # --- Tools ----------------------------------------------------------------------------------------------------------------
 
 # The client tools this section runs, by the method name their menu XML gives as DialogId, in the order each device
-# runs them. Quick Status last: it reads the uptime counter first, which took 43.1 s the first time on the site server,
-# and last it holds up no other tool, even past the time limit.
+# runs them. Quick Status and Recent Sign-ins last: Quick Status reads the uptime counter first, which took 43.1 s the
+# first time on the site server, and Recent Sign-ins took 28.7 s there (Nov 30): its firewall drops the event log
+# service's port, so after checking that port (2 s) it reads the Security log over WMI. Last, they hold up no other tool.
 $clientTools = [ordered]@{
     OnlineStatus        = 'Online Status'
     ClientInfo          = 'Client Info'
@@ -2121,11 +2334,17 @@ $clientTools = [ordered]@{
     DefenderStatus      = 'Defender Status'
     MissingUpdates      = 'List Missing Updates'
     QuickStatus         = 'Quick Status'
+    RecentSignIns       = 'Recent Sign-ins'
 }
 # The dashboard logs a step over 10 seconds as slow, at any log level; a tool call over it gets the same flag here.
 $slowSeconds = 10
-# Calls still running after this are reported as unfinished, so one device that hangs can't hold up the run.
-$toolTimeoutSeconds = 45
+# Calls still running after this are reported as unfinished, so one device that hangs can't hold up the run. The site
+# server's longest chain: Quick Status's first uptime read and Recent Sign-ins over WMI, one after the other, 71.7 s
+# in all on Nov 30 (42.7 s and 28.7 s).
+$toolTimeoutSeconds = 100
+# Recent Sign-ins' offline path: a name that isn't in DNS, which the job gives a real client's site record.
+$signInOfflineName = 'L8-NOPE'
+$sessionLogName = 'Microsoft-Windows-TerminalServices-LocalSessionManager/Operational'
 $toolCalls = $null
 # The job is started before the first section and collected in this one. Its longest call is Quick Status on the
 # site server: Quick Status reads the uptime counter first, and that read took 43.1 s on the first run of this
@@ -2137,13 +2356,14 @@ function Start-ToolJob {
     foreach ($dll in 'Layer8.dll', 'Layer8.Device.dll') { if (-not (Test-Path -LiteralPath (Join-Path $buildDir $dll))) { return } }
     $siteRead = Get-Site
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $job = Start-Job -RunAs32 -ScriptBlock $toolChecks -ArgumentList $buildDir, $consoleBin, $siteRead.Server, $siteRead.CollectionId, @($clientTools.Keys), $toolTimeoutSeconds, $resolverSource, $toolRunnerSource
+    $job = Start-Job -RunAs32 -ScriptBlock $toolChecks -ArgumentList $buildDir, $consoleBin, $siteRead.Server, $siteRead.CollectionId, @($clientTools.Keys), $toolTimeoutSeconds, $resolverSource, $toolRunnerSource, $signInOfflineName
     $script:toolJob = [pscustomobject]@{ Job = $job; Watch = $watch }
 }
 
 # DeviceProgressDialog.RunAction, step for step, without the window: a placeholder name is skipped, the port check
-# (Layer8 Settings' offline check) comes first except for Online Status, then the tool, and a failure is unwrapped
-# and worded by DeviceProgressDialog.DescribeFailure. Devices run at once on the thread pool, as the window runs
+# (Layer8 Settings' offline check) comes first except for Online Status and Recent Sign-ins (which runs it itself, so
+# an offline device gets the site's answer), then the tool, and a failure is unwrapped and worded by
+# DeviceProgressDialog.DescribeFailure. Devices run at once on the thread pool, as the window runs
 # them; each device's tools run one after another, as someone working down the Client Tools menu runs them.
 $toolRunnerSource = @'
 using System;
@@ -2165,6 +2385,8 @@ public sealed class Layer8ToolCall
     // A failure's exception, unwrapped as the window unwraps it.
     public string Error;
     public double Seconds;
+    // When it finished: what happened on the device after this isn't in its answer.
+    public DateTime Finished;
 
     public Layer8ToolCall Copy() { return (Layer8ToolCall)MemberwiseClone(); }
 }
@@ -2187,7 +2409,8 @@ public static class Layer8ToolRunner
             {
                 for (int t = 0; t < tools.Length; t++)
                 {
-                    RunOne(calls[device * tools.Length + t], records[device], runs[t], checkReachable && tools[t] != "OnlineStatus", reachableMs,
+                    // As DeviceProgressDialog's constructor decides it.
+                    RunOne(calls[device * tools.Length + t], records[device], runs[t], checkReachable && tools[t] != "OnlineStatus" && tools[t] != "RecentSignIns", reachableMs,
                         isComputerName, ensureReachable, waitForResult, describeFailure, unwrap);
                 }
             }));
@@ -2198,6 +2421,24 @@ public static class Layer8ToolRunner
         Layer8ToolCall[] copies = new Layer8ToolCall[calls.Length];
         for (int i = 0; i < calls.Length; i++) lock (calls[i]) copies[i] = calls[i].Copy();
         return copies;
+    }
+
+    // Two devices read at once, the second started delayMs after the first, as a collection run overlaps them. Each
+    // gives "seconds|error", the error empty when it answered.
+    public static string[] Overlap(MethodInfo read, string first, string second, int delayMs)
+    {
+        Func<string, string> one = host =>
+        {
+            Stopwatch watch = Stopwatch.StartNew();
+            string error = "";
+            try { read.Invoke(null, new object[] { host }); }
+            catch (TargetInvocationException ex) { error = ex.InnerException.GetType().Name + ": " + ex.InnerException.Message; }
+            return watch.Elapsed.TotalSeconds.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) + "|" + error;
+        };
+        Task<string> a = Task.Run(() => one(first));
+        System.Threading.Thread.Sleep(delayMs);
+        Task<string> b = Task.Run(() => one(second));
+        return new[] { a.Result, b.Result };
     }
 
     static void RunOne(Layer8ToolCall call, object record, Delegate run, bool checkReachable, int reachableMs,
@@ -2248,6 +2489,7 @@ public static class Layer8ToolRunner
             call.Result = result;
             call.Error = error;
             call.Seconds = watch.Elapsed.TotalSeconds;
+            call.Finished = DateTime.Now;
         }
     }
 }
@@ -2256,10 +2498,10 @@ public static class Layer8ToolRunner
 # Runs in a 32-bit PowerShell job, as the console runs: the tools' WMI calls get the providers the console's calls
 # get. Returns one object: every call, the registry views, how long each part took, or what stopped it.
 $toolChecks = {
-    param([string]$BuildDir, [string]$ConsoleBin, [string]$Server, [string]$CollectionId, [string[]]$Tools, [int]$TimeoutSeconds, [string]$ResolverSource, [string]$RunnerSource)
+    param([string]$BuildDir, [string]$ConsoleBin, [string]$Server, [string]$CollectionId, [string[]]$Tools, [int]$TimeoutSeconds, [string]$ResolverSource, [string]$RunnerSource, [string]$OfflineName)
     $ErrorActionPreference = 'Stop'
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $answer = [pscustomobject]@{ Calls = @(); Registry = @(); Values = @(); Error = $null; ReadySeconds = 0; Seconds = 0; Reachable = '' }
+    $answer = [pscustomobject]@{ Calls = @(); Registry = @(); Values = @(); SignInTabs = @(); SignInOffline = $null; SignInOverlap = $null; Error = $null; ReadySeconds = 0; Seconds = 0; Reachable = '' }
     function Get-Message($Exception) {
         while ($Exception.InnerException -and ($Exception -is [Management.Automation.MethodInvocationException] -or $Exception -is [Reflection.TargetInvocationException])) { $Exception = $Exception.InnerException }
         $Exception.Message
@@ -2301,12 +2543,14 @@ $toolChecks = {
             if (-not $connection.Connect($Server)) { throw "couldn't connect to the SMS Provider on $Server" }
             $records = New-Object System.Collections.Generic.List[object]
             $names = New-Object System.Collections.Generic.List[string]
+            $clientRecords = New-Object System.Collections.Generic.List[object]
             $members = $connection.QueryProcessor.ExecuteQuery("SELECT * FROM SMS_FullCollectionMembership WHERE CollectionID = '$CollectionId'")
             # IResultObject works with C#'s foreach but isn't an IEnumerable, so PowerShell walks its enumerator.
             $each = $members.GetEnumerator()
             while ($each.MoveNext()) {
                 $records.Add($each.Current)
                 $names.Add($each.Current['Name'].StringValue)
+                if ($each.Current['IsClient'].BooleanValue) { $clientRecords.Add([pscustomobject]@{ Name = $each.Current['Name'].StringValue; ResourceId = $each.Current['ResourceID'].IntegerValue }) }
             }
             $answer.ReadySeconds = $watch.Elapsed.TotalSeconds
 
@@ -2316,12 +2560,34 @@ $toolChecks = {
             $calls = [Layer8ToolRunner]::Run($records.ToArray(), $names.ToArray(), $Tools, $runs.ToArray(), $checkReachable, $reachableMs,
                 (Get-Method $remoteTools 'IsComputerName'), (Get-Method $actions 'EnsureReachable'), (Get-Method $actions 'WaitForResult'),
                 (Get-Method $dialog 'DescribeFailure'), (Get-Method $safeAction 'Unwrap'), $TimeoutSeconds)
+
+            # Recent Sign-ins' offline path, as an offline device in a collection run takes it (SignInReader.Read with the
+            # quick check): a name that isn't in DNS, with a real client's record, so the check fails and the site's record
+            # answers. The first client by name lends its ResourceID.
+            $lender = $clientRecords | Sort-Object Name | Select-Object -First 1
+            if ($Tools -contains 'RecentSignIns' -and $lender) {
+                $signInReader = $device.GetType('Layer8.Device.SignInReader', $true)
+                $offlineWatch = [Diagnostics.Stopwatch]::StartNew()
+                $offline = [pscustomobject]@{ Name = $OfflineName; Lender = $lender.Name; ResourceId = $lender.ResourceId; Status = $null; Cells = @(); Seconds = 0; Error = $null }
+                try {
+                    $quickCheckMs = $(if ($checkReachable) { $reachableMs } else { 0 })
+                    # BaseObject: New-Object wrapped the connection, and reflection wants the object itself.
+                    $siteAnswer = (Get-Method $signInReader 'Read').Invoke($null, [object[]]@($OfflineName, $connection.PSObject.BaseObject, [int]$lender.ResourceId, [int]$quickCheckMs))
+                    $siteColumns = (Get-Method $signInReader 'Columns').Invoke($null, [object[]]@($siteAnswer))
+                    $offline.Status = $siteColumns.Status
+                    $offline.Cells = @(foreach ($cell in $siteColumns.Cells) { [pscustomobject]@{ Column = $cell.Column; Text = $cell.Text } })
+                }
+                catch { $offline.Error = Get-Message $_.Exception }
+                $offline.Seconds = $offlineWatch.Elapsed.TotalSeconds
+                $answer.SignInOffline = $offline
+            }
         }
         finally {
             if ($connection -is [IDisposable]) { $connection.Dispose() }
         }
 
-        # Plain objects, so they come back from the job as they are: Quick Status's columns with the values they sort by.
+        # Plain objects, so they come back from the job as they are: Quick Status's and Recent Sign-ins' columns with the
+        # values they sort by.
         $answer.Calls = @(foreach ($call in $calls) {
             $cells = @()
             $summary = $null
@@ -2330,12 +2596,43 @@ $toolChecks = {
                 $cells = @(foreach ($cell in $call.Result.Cells) {
                     $key = $cell.SortKey
                     if ($key -is [TimeSpan]) { $key = $key.TotalSeconds }
-                    elseif ($null -ne $key -and -not ($key -is [double] -or $key -is [long])) { $key = "$key" }
+                    elseif ($null -ne $key -and -not ($key -is [double] -or $key -is [long] -or $key -is [datetime])) { $key = "$key" }
                     [pscustomobject]@{ Column = $cell.Column; Text = $cell.Text; Key = $key }
                 })
             }
-            [pscustomobject]@{ Tool = $call.Tool; Device = $call.Device; State = $call.State; Text = $call.Text; Error = $call.Error; Seconds = $call.Seconds; Cells = $cells; Summary = $summary }
+            [pscustomobject]@{ Tool = $call.Tool; Device = $call.Device; State = $call.State; Text = $call.Text; Error = $call.Error; Seconds = $call.Seconds; Finished = $call.Finished; Cells = $cells; Summary = $summary }
         })
+
+        # System Information's Sign-ins tab (SystemInfoReader.SignIns) on each device whose Recent Sign-ins came through its
+        # event log service, a second or less each. Not where it came over WMI: 45 s more on the site server, for the
+        # same reader. Each row as one line, its cells' text split by tabs.
+        if ($Tools -contains 'RecentSignIns') {
+            $tabOf = Get-Method ($device.GetType('Layer8.Device.SystemInfoReader', $true)) 'SignIns'
+            $answer.SignInTabs = @(foreach ($call in $answer.Calls | Where-Object { $_.Tool -eq 'RecentSignIns' -and $_.State -eq 'Completed' }) {
+                if (-not @($call.Cells | Where-Object { $_.Column -eq 'Source' -and $_.Text -cmatch '^Device(;|$)' }).Count) { continue }
+                try {
+                    $tab = $tabOf.Invoke($null, [object[]]@([string]$call.Device))
+                    [pscustomobject]@{ Device = $call.Device; Finished = Get-Date; Columns = @($tab.Columns); Rows = @(foreach ($row in $tab.Rows) { (@(foreach ($cell in $row) { "$($cell.Text)" }) -join "`t") }); Note = $tab.Note; Error = $null }
+                }
+                catch { [pscustomobject]@{ Device = $call.Device; Finished = Get-Date; Columns = @(); Rows = @(); Note = $null; Error = (Get-Message $_.Exception) } }
+            })
+
+            # A device whose event log port is blocked, and one whose port answers started 3 s later, as a collection run
+            # overlaps them. Before 1.2.0.36 the second waited out the first's 21 s event log connection: Windows' event
+            # log API makes every remote read in the process wait behind one that hangs (probe, Nov 30). 3 s is past
+            # the first's port check, so a check that stopped working would show as the same wait.
+            $blocked = $null
+            $open = $null
+            foreach ($call in $answer.Calls | Where-Object { $_.Tool -eq 'RecentSignIns' -and $_.State -eq 'Completed' }) {
+                $source = "$(@($call.Cells | Where-Object Column -eq 'Source' | ForEach-Object Text) -join '')"
+                if (-not $blocked -and $source -like 'Device (WMI)*') { $blocked = $call.Device }
+                elseif (-not $open -and $source -cmatch '^Device(;|$)') { $open = $call.Device }
+            }
+            if ($blocked -and $open) {
+                $times = [Layer8ToolRunner]::Overlap((Get-Method ($device.GetType('Layer8.Device.SignInReader', $true)) 'ReadDevice'), $blocked, $open, 3000)
+                $answer.SignInOverlap = [pscustomobject]@{ Blocked = $blocked; Open = $open; BlockedResult = $times[0]; OpenResult = $times[1] }
+            }
+        }
 
         # Check Pending Restart's registry reads (ClientActions.WindowsRestartReasons): its own HasSubKey, on the registry
         # class made as it makes it, asked about every subkey Windows has under the two keys it looks in. Windows' list
@@ -2477,6 +2774,326 @@ function Get-MissingUpdatesText([string]$Name) {
     }
 }
 
+# Recent Sign-ins, read again by this script from the device's own records: the session log and the Security log
+# through Get-WinEvent, or the Security log over WMI (DCOM) where the device's event log service doesn't answer, and
+# ProfileList for people the logs don't reach. The rules are SignInReader's, written apart from it: fields by name
+# from each event's XML where Layer8 takes them by position, Windows' own sessions dropped here rather than in the
+# query, a split-token pair found from either half, local accounts named through Win32_UserAccount where Layer8 uses
+# Win32_SID. So it catches Layer8 drifting from the logs, not a mistake made the same way in both. Every event is kept
+# with its time, so each comparison can leave out what happened after Layer8's own read.
+function Test-SignInPerson([string]$User) {
+    if (-not $User) { return $false }
+    $name = ($User -split '\\', 2)[-1].Trim()
+    [bool]$name -and -not $name.EndsWith('$') -and $name -notmatch '^defaultuser\d+$'
+}
+
+function Test-SignInLocal([string]$Device, [string]$User) {
+    $slash = "$User".IndexOf('\')
+    $slash -gt 0 -and $User.Substring(0, $slash) -eq $Device.Split('.')[0]
+}
+
+function Convert-LogonId([string]$Text) {
+    $Text = "$Text".Trim()
+    if ($Text -match '^0x([0-9a-fA-F]+)$') { return [Convert]::ToUInt64($Matches[1], 16) }
+    if ($Text -match '^\d+$') { return [uint64]$Text }
+    [uint64]0
+}
+
+# The Security log's people, from logons as { Time, Sid, User, Type, Process, Virtual, LogonId, Linked, Address }:
+# each unlock (7) as a sign they were there, and with $SignInsToo each sign-in (2, 10, 11), a split-token pair once and
+# none whose every half signed out within a second. $Logoffs holds each logon ID's first sign-out, by the ID as text.
+function Add-SecurityLogEvents($Events, $Logons, [hashtable]$Logoffs, [bool]$SignInsToo, [string]$Log, [hashtable]$Names) {
+    $people = @($Logons | Where-Object { $_.Virtual -eq '%%1843' -and $_.Sid -match '^S-1-5-21-' -and "$($_.Process)".Trim() -eq 'User32' -and (Test-SignInPerson $_.User) })
+    foreach ($logon in $people) { $Names[$logon.Sid] = $logon.User }
+    foreach ($logon in $people | Where-Object Type -eq 7) { $Events.Add([pscustomobject]@{ Time = $logon.Time; User = $logon.User; SignIn = $false; Address = $null; Log = $Log }) }
+    if (-not $SignInsToo) { return }
+    $pairs = $people | Where-Object { $_.Type -in 2, 10, 11 } | Group-Object { if ($_.Linked) { '{0}-{1}' -f [Math]::Min($_.LogonId, $_.Linked), [Math]::Max($_.LogonId, $_.Linked) } else { "$($_.LogonId)" } }
+    foreach ($pair in $pairs) {
+        $halves = @($pair.Group | Sort-Object Time)
+        $first = $halves[0]
+        $ids = @(@($halves | ForEach-Object { $_.LogonId; $_.Linked }) | Where-Object { $_ } | Sort-Object -Unique)
+        $open = @($ids | Where-Object { -not ($Logoffs.ContainsKey("$_") -and [Math]::Abs(($Logoffs["$_"] - $first.Time).TotalSeconds) -le 1) })
+        if (-not $open.Count) { continue }
+        $address = 'LOCAL'
+        if ($first.Type -eq 10) { $address = $(if ($first.Address -and $first.Address -ne '-') { $first.Address } else { '-' }) }
+        $Events.Add([pscustomobject]@{ Time = $first.Time; User = $first.User; SignIn = $true; Address = $address; Log = $Log })
+    }
+}
+
+function Read-SignIns([string]$Name) {
+    $read = [pscustomobject]@{ Device = $Name; Route = $null; Since = $null; Events = (New-Object System.Collections.Generic.List[object]); Profiles = @(); Error = $null; Seconds = 0 }
+    $watch = [Diagnostics.Stopwatch]::StartNew()
+    $names = @{}
+    $cim = $null
+    $noEvents = 'NoMatchingEventsFound*'
+    try {
+        $sessionEvents = @()
+        try {
+            $sessionEvents = @(Get-WinEvent -ComputerName $Name -LogName $sessionLogName -ErrorAction Stop)
+            $read.Route = 'Device'
+        }
+        catch {
+            # A plain EventLogException is the event log service not answering at all (RPC server unavailable).
+            if ($_.FullyQualifiedErrorId -like $noEvents) { $read.Route = 'Device' }
+            elseif ($_.Exception.GetType() -eq [Diagnostics.Eventing.Reader.EventLogException]) { $read.Route = 'Device (WMI)' }
+            else { throw }
+        }
+
+        if ($read.Route -eq 'Device') {
+            $sessionSince = $null
+            foreach ($record in $sessionEvents) {
+                if (-not $sessionSince -or $record.TimeCreated -lt $sessionSince) { $sessionSince = $record.TimeCreated }
+                if ($record.Id -notin 21, 23, 24, 25) { continue }
+                $data = ([xml]$record.ToXml()).Event.UserData.EventXML
+                $user = "$($data.User)".Trim()
+                if (-not (Test-SignInPerson $user)) { continue }
+                $address = $null
+                if ($record.Id -in 21, 25) { $address = "$($data.Address)".Trim() }
+                $read.Events.Add([pscustomobject]@{ Time = $record.TimeCreated; User = $user; SignIn = ($record.Id -eq 21); Address = $address; Log = 'Session log' })
+            }
+            # Every keyboard and Remote Desktop logon and unlock, Windows' own included: they're left out by name below.
+            $xpath = "*[System[EventID=4624]] and *[EventData[Data[@Name='LogonType']='2' or Data[@Name='LogonType']='7' or Data[@Name='LogonType']='10' or Data[@Name='LogonType']='11']]"
+            $logons = @()
+            try {
+                $logons = @(foreach ($record in Get-WinEvent -ComputerName $Name -LogName Security -FilterXPath $xpath -ErrorAction Stop) {
+                    $fields = @{}
+                    foreach ($field in ([xml]$record.ToXml()).Event.EventData.Data) { $fields[$field.Name] = $field.'#text' }
+                    $domain = "$($fields.TargetDomainName)".Trim()
+                    $user = "$($fields.TargetUserName)".Trim()
+                    if ($domain) { $user = "$domain\$user" }
+                    [pscustomobject]@{ Time = $record.TimeCreated; Sid = $fields.TargetUserSid; User = $user; Type = [int]$fields.LogonType; Process = $fields.LogonProcessName; Virtual = $fields.VirtualAccount
+                        LogonId = (Convert-LogonId $fields.TargetLogonId); Linked = (Convert-LogonId $fields.TargetLinkedLogonId); Address = $fields.IpAddress }
+                })
+            }
+            catch { if ($_.FullyQualifiedErrorId -notlike $noEvents) { throw } }
+            $logoffs = @{}
+            $securitySince = $null
+            if ($null -eq $sessionSince) {
+                # No session log: the sign-ins are the Security log's, so its sign-outs and its reach are needed too.
+                $outs = "*[System[EventID=4634]] and *[EventData[Data[@Name='LogonType']='2' or Data[@Name='LogonType']='10' or Data[@Name='LogonType']='11']]"
+                try {
+                    foreach ($record in Get-WinEvent -ComputerName $Name -LogName Security -FilterXPath $outs -ErrorAction Stop) {
+                        $id = "$(Convert-LogonId ([string]$record.Properties[3].Value))"
+                        if ($id -ne '0' -and -not $logoffs.ContainsKey($id)) { $logoffs[$id] = $record.TimeCreated }
+                    }
+                }
+                catch { if ($_.FullyQualifiedErrorId -notlike $noEvents) { throw } }
+                $securitySince = @(Get-WinEvent -ComputerName $Name -LogName Security -Oldest -MaxEvents 1 -ErrorAction SilentlyContinue)[0].TimeCreated
+                foreach ($logon in $logons) { if (-not $securitySince -or $logon.Time -lt $securitySince) { $securitySince = $logon.Time } }
+            }
+            Add-SecurityLogEvents $read.Events $logons $logoffs ($null -eq $sessionSince) 'Security log' $names
+            $read.Since = $(if ($null -ne $sessionSince) { $sessionSince } else { $securitySince })
+        }
+        else {
+            $cim = New-CimSession -ComputerName $Name -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 120
+            $logons = New-Object System.Collections.Generic.List[object]
+            $logoffs = @{}
+            foreach ($entry in Get-CimInstance -CimSession $cim -Query "SELECT EventCode, InsertionStrings, TimeGenerated FROM Win32_NTLogEvent WHERE Logfile = 'Security' AND (EventCode = 4624 OR EventCode = 4634)") {
+                $time = $entry.TimeGenerated
+                $fields = @($entry.InsertionStrings)
+                if (-not $read.Since -or $time -lt $read.Since) { $read.Since = $time }
+                if ($entry.EventCode -eq 4634) {
+                    if ($fields.Count -ge 4) {
+                        $id = "$(Convert-LogonId $fields[3])"
+                        if ($id -ne '0' -and -not $logoffs.ContainsKey($id)) { $logoffs[$id] = $time }
+                    }
+                    continue
+                }
+                # WMI gives no names, so by position: VirtualAccount and TargetLinkedLogonId at 25 and 26 in version 3
+                # (28 fields), 24 and 25 in version 2 (27).
+                if ($fields.Count -lt 27) { continue }
+                $tail = $(if ($fields.Count -ge 28) { 25 } else { 24 })
+                $domain = "$($fields[6])".Trim()
+                $user = "$($fields[5])".Trim()
+                if ($domain) { $user = "$domain\$user" }
+                $logons.Add([pscustomobject]@{ Time = $time; Sid = $fields[4]; User = $user; Type = [int]$fields[8]; Process = $fields[9]; Virtual = $fields[$tail]
+                    LogonId = (Convert-LogonId $fields[7]); Linked = (Convert-LogonId $fields[$tail + 1]); Address = "$($fields[18])".Trim() })
+            }
+            Add-SecurityLogEvents $read.Events $logons $logoffs $true 'Security log over WMI' $names
+        }
+
+        # ProfileList: people whose last profile load is older than the logs reach, named by the device for its own
+        # accounts, by this computer for domain accounts, or by the profile's folder.
+        if ($read.Since) {
+            if (-not $cim) { $cim = New-CimSession -ComputerName $Name -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60 }
+            $hklm = [uint32]2147483650
+            $listKey = 'SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList'
+            $registry = @{ CimSession = $cim; Namespace = 'root\default'; ClassName = 'StdRegProv' }
+            $sids = @((Invoke-CimMethod @registry -MethodName EnumKey -Arguments @{ hDefKey = $hklm; sSubKeyName = $listKey }).sNames)
+            $read.Profiles = @(foreach ($sid in $sids | Where-Object { $_ -match '^S-1-5-21(-\d+)+$' }) {
+                $key = "$listKey\$sid"
+                $high = (Invoke-CimMethod @registry -MethodName GetDWORDValue -Arguments @{ hDefKey = $hklm; sSubKeyName = $key; sValueName = 'LocalProfileLoadTimeHigh' }).uValue
+                $low = (Invoke-CimMethod @registry -MethodName GetDWORDValue -Arguments @{ hDefKey = $hklm; sSubKeyName = $key; sValueName = 'LocalProfileLoadTimeLow' }).uValue
+                if ($null -eq $high -or $null -eq $low) { continue }
+                $fileTime = ([long]$high -shl 32) -bor [long]$low
+                if ($fileTime -le 0) { continue }
+                $loaded = [datetime]::FromFileTimeUtc($fileTime).ToLocalTime()
+                if ($loaded -ge $read.Since) { continue }
+                $user = $names[$sid]
+                if (-not $user) {
+                    $account = @(Get-CimInstance -CimSession $cim -ClassName Win32_UserAccount -Filter "LocalAccount = TRUE AND SID = '$sid'")
+                    if ($account) { $user = "$($account[0].Domain)\$($account[0].Name)" }
+                    else {
+                        try { $user = ([Security.Principal.SecurityIdentifier]$sid).Translate([Security.Principal.NTAccount]).Value }
+                        catch { $user = Split-Path -Leaf "$((Invoke-CimMethod @registry -MethodName GetExpandedStringValue -Arguments @{ hDefKey = $hklm; sSubKeyName = $key; sValueName = 'ProfileImagePath' }).sValue)".TrimEnd('\') }
+                    }
+                }
+                [pscustomobject]@{ Sid = $sid; User = $user; Loaded = $loaded }
+            })
+        }
+    }
+    catch { $read.Error = $_.Exception.Message.Trim() }
+    finally { if ($cim) { Remove-CimSession -CimSession $cim } }
+    $read.Seconds = $watch.Elapsed.TotalSeconds
+    $read
+}
+
+# Each person, as Recent Sign-ins sums them up from the events up to $Until: the most recently seen first, then the
+# profile loads the logs don't cover.
+function Get-SignInPeople($Read, [datetime]$Until) {
+    $events = @($Read.Events | Where-Object { $_.Time -le $Until })
+    $people = @(@(foreach ($group in $events | Group-Object User) {
+        $mine = @($group.Group | Sort-Object Time)
+        $signIns = @($mine | Where-Object SignIn)
+        $remote = @($mine | Where-Object { $_.Address -and $_.Address -ne 'LOCAL' })
+        $addresses = @($remote | Where-Object { $_.Address -ne '-' } | Group-Object Address | Sort-Object { @($_.Group | Sort-Object Time)[-1].Time } -Descending | ForEach-Object Name)
+        $user = $mine[-1].User
+        [pscustomobject]@{
+            User = $user; Local = (Test-SignInLocal $Read.Device $user); Keyboard = [bool]@($mine | Where-Object { $_.Address -eq 'LOCAL' }).Count; Remote = [bool]$remote.Count
+            Addresses = ($addresses -join ', '); SignIns = $signIns.Count; LastSignIn = $(if ($signIns) { $signIns[-1].Time } else { $null }); LastSeen = $mine[-1].Time
+            DaysActive = @($mine | ForEach-Object { $_.Time.Date } | Sort-Object -Unique).Count; Source = (@($mine | ForEach-Object Log | Sort-Object -Unique) -join ', '); ProfileLoaded = $null
+        }
+    }) | Sort-Object LastSeen -Descending)
+    $named = New-Object System.Collections.Generic.List[string]
+    foreach ($person in $people) { $named.Add($person.User) }
+    $profiles = @(foreach ($profile in $Read.Profiles) {
+        if (-not (Test-SignInPerson $profile.User) -or @($named | Where-Object { $_ -eq $profile.User }).Count) { continue }
+        $named.Add($profile.User)
+        [pscustomobject]@{ User = $profile.User; Local = (Test-SignInLocal $Read.Device $profile.User); Keyboard = $false; Remote = $false; Addresses = ''; SignIns = 0; LastSignIn = $null; LastSeen = $null; DaysActive = 0; Source = 'Profile'; ProfileLoaded = $profile.Loaded }
+    })
+    @($people) + @($profiles)
+}
+
+# SignInReader's labels: the name with "(local account)", how they came in, and the name tagged for the Others column.
+function Get-SignInLabel($Person) { if ($Person.Local) { "$($Person.User) (local account)" } else { $Person.User } }
+function Get-SignInHow($Person) {
+    if ($Person.ProfileLoaded) { return 'Profile loaded ' + $Person.ProfileLoaded.ToString('g') }
+    $how = ''
+    if ($Person.Keyboard -and $Person.Remote) { $how = 'Keyboard and Remote Desktop' } elseif ($Person.Keyboard) { $how = 'Keyboard' } elseif ($Person.Remote) { $how = 'Remote Desktop' }
+    if ($how -and $Person.Addresses) { "$how from $($Person.Addresses)" } else { $how }
+}
+function Get-SignInTagged($Person) {
+    $tags = @()
+    if ($Person.Local) { $tags += 'local account' }
+    if ($Person.ProfileLoaded) { $tags += 'profile loaded ' + $Person.ProfileLoaded.ToString('d') }
+    if ($tags) { "$($Person.User) ($($tags -join ', '))" } else { $Person.User }
+}
+# ClientActions.Summarize: five, then how many more.
+function Join-Shown([string[]]$Items) {
+    if ($Items.Count -le 5) { return $Items -join ', ' }
+    ($Items[0..4] -join ', ') + " (+$($Items.Count - 5) more)"
+}
+function Format-SignInDate($Value) { if ($Value) { $Value.ToString('g') } else { '' } }
+
+# Recent Sign-ins' columns on one device against this script's read of it.
+function Test-SignInColumns([string]$Check, $Call, $Read) {
+    if ($Call.State -ne 'Completed') { Add-Result FAIL $Check "expected 'Online' and its columns, got '$($Call.Text)'"; return }
+    $cell = @{}
+    foreach ($entry in $Call.Cells) { $cell[$entry.Column] = $entry }
+    $wrong = New-Object System.Collections.Generic.List[string]
+    if ($Call.Text -cne 'Online') { $wrong.Add("Status '$($Call.Text)', not 'Online'") }
+    foreach ($column in 'Last person', 'Last seen', 'How', 'Others', 'Since', 'Source') { if (-not $cell.ContainsKey($column)) { $wrong.Add("no $column column") } }
+    if ($wrong.Count) { Add-Result FAIL $Check ($wrong -join '; '); return }
+
+    $people = @(Get-SignInPeople $Read $Call.Finished)
+    # The last person is the one seen last; a profile load has no "last seen" and comes after everyone the logs have.
+    $last = $null
+    $others = $people
+    if ($people.Count -and $people[0].LastSeen) { $last = $people[0]; $others = @($people | Select-Object -Skip 1) }
+    $want = [ordered]@{
+        'Last person' = $(if ($last) { Get-SignInLabel $last } else { 'Nobody' })
+        'Last seen'   = $(if ($last) { $last.LastSeen.ToString('g') } else { '' })
+        'How'         = $(if ($last) { Get-SignInHow $last } else { '' })
+        'Others'      = (Join-Shown @($others | ForEach-Object { Get-SignInTagged $_ }))
+    }
+    foreach ($column in $want.Keys) { if ("$($cell[$column].Text)" -ne $want[$column]) { $wrong.Add("$column '$($cell[$column].Text)', the script reads '$($want[$column])'") } }
+    $seenKey = $cell['Last seen'].Key
+    if ($last -and $seenKey -is [datetime] -and $seenKey.ToString('yyyy-MM-dd HH:mm:ss') -ne $last.LastSeen.ToString('yyyy-MM-dd HH:mm:ss')) { $wrong.Add(("Last seen {0:yyyy-MM-dd HH:mm:ss}, the script reads {1:yyyy-MM-dd HH:mm:ss}" -f $seenKey, $last.LastSeen)) }
+    # Since: to the second through the event log service. Over WMI the site server's Security log loses its oldest
+    # events all the time (it reached 3 days, Nov 30), so this script's read, a little later, may start a little later.
+    $sinceKey = $cell['Since'].Key
+    if ($Read.Since -and $sinceKey -is [datetime]) {
+        $apart = ($Read.Since - $sinceKey).TotalSeconds
+        $fits = [Math]::Abs($apart) -lt 1 -or ($Read.Route -eq 'Device (WMI)' -and $apart -ge 0 -and $apart -le 900)
+        if (-not $fits) { $wrong.Add(("Since {0:yyyy-MM-dd HH:mm:ss}, the script reads {1:yyyy-MM-dd HH:mm:ss}" -f $sinceKey, $Read.Since)) }
+    }
+    elseif ([bool]$Read.Since -ne ($sinceKey -is [datetime])) { $wrong.Add("Since '$($cell['Since'].Text)', the script reads '$(Format-SignInDate $Read.Since)'") }
+    $source = "$($cell['Source'].Text)"
+    if ($Read.Route -eq 'Device' -and $source -cne 'Device') { $wrong.Add("Source '$source', expected 'Device': this script read both logs through the event log service") }
+    if ($Read.Route -eq 'Device (WMI)' -and -not $source.StartsWith('Device (WMI); the event log service didn''t answer', [StringComparison]::Ordinal)) { $wrong.Add("Source '$source', expected the WMI route: the event log service didn't answer this script either") }
+    if ($wrong.Count) { Add-Result FAIL $Check ($wrong -join '; ') } else { Add-Result PASS $Check $Call.Summary }
+}
+
+# System Information's Sign-ins tab on one device against this script's read of it, row for row.
+function Test-SignInTab([string]$Check, $Tab, $Read) {
+    if ($Tab.Error) { Add-Result FAIL $Check "it couldn't read the device: $($Tab.Error)"; return }
+    $people = @(Get-SignInPeople $Read $Tab.Finished)
+    $want = @(foreach ($person in $people) {
+        $counted = -not $person.ProfileLoaded
+        @((Get-SignInLabel $person), (Get-SignInHow $person), (Format-SignInDate $person.LastSignIn), (Format-SignInDate $person.LastSeen),
+            $(if ($counted) { "$($person.SignIns)" } else { '' }), $(if ($counted) { "$($person.DaysActive)" } else { '' }), $person.Addresses, $person.Source) -join "`t"
+    })
+    $got = @($Tab.Rows)
+    $wrong = New-Object System.Collections.Generic.List[string]
+    if ($got.Count -ne $want.Count) { $wrong.Add("$($got.Count) rows, the script reads $($want.Count) people") }
+    for ($i = 0; $i -lt [Math]::Max($got.Count, $want.Count); $i++) {
+        $have = $(if ($i -lt $got.Count) { $got[$i] } else { '(none)' })
+        $should = $(if ($i -lt $want.Count) { $want[$i] } else { '(none)' })
+        if ($have -ne $should) { $wrong.Add("row $($i + 1) '$($have -replace "`t", ' | ')', the script reads '$($should -replace "`t", ' | ')'") }
+    }
+    $note = $(if ($Read.Since) { "back to $($Read.Since.ToString('g')), as far as the device's logs reach" } else { "the device's logs are empty" })
+    if (-not "$($Tab.Note)".StartsWith($note, [StringComparison]::Ordinal)) { $wrong.Add("status line '$($Tab.Note)', expected '$note'") }
+    if ($wrong.Count) { Add-Result FAIL $Check (($wrong | Select-Object -First 4) -join '; ') } else { Add-Result PASS $Check ('{0} rows; {1}' -f $want.Count, $Tab.Note) }
+}
+
+# The offline path: a name that isn't in DNS with a real client's ResourceID, against the site's record of that client.
+function Test-SignInOffline($Offline) {
+    $check = "Recent Sign-ins on an offline device ($($Offline.Name), with $($Offline.Lender)'s site record)"
+    $inDns = $true
+    try { [void][Net.Dns]::GetHostAddresses($Offline.Name) } catch { $inDns = $false }
+    if ($inDns) { Add-Result SKIP $check "$($Offline.Name) is in DNS, so it isn't an offline device"; return }
+    if ($Offline.Error) { Add-Result FAIL $check "it threw: $($Offline.Error)"; return }
+    $site = Get-Site
+    $id = [int]$Offline.ResourceId
+    $last = $null
+    $asOf = $null
+    foreach ($row in Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT UserName, UserDomainName, LastLogonUser, LastDDR FROM SMS_CombinedDeviceResources WHERE ResourceID = $id") {
+        $asOf = ConvertFrom-SiteTime $row.LastDDR
+        $name = $(if ("$($row.LastLogonUser)".Trim()) { "$($row.LastLogonUser)".Trim() } else { "$($row.UserName)".Trim() })
+        if ($name) { $last = $(if ("$($row.UserDomainName)".Trim() -and $name -notlike '*\*') { "$("$($row.UserDomainName)".Trim())\$name" } else { $name }) }
+    }
+    $others = @(foreach ($user in @(Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT UniqueUserName FROM SMS_UserMachineRelationship WHERE ResourceID = $id AND IsActive = 1" | ForEach-Object UniqueUserName)) {
+        if (-not $user -or ($last -and $user -eq $last)) { continue }
+        if ($user -like '*\local_users') { 'Local accounts (user device affinity)' } else { "$user (user device affinity)" }
+    })
+    # A local account is told by the device's name, and this one is made up: so no "(local account)" here.
+    $want = [ordered]@{
+        'Last person' = $(if (-not $last) { 'Nobody' } elseif (Test-SignInLocal $Offline.Name $last) { "$last (local account)" } else { $last })
+        'Last seen'   = ''
+        'How'         = $(if ($last) { 'Keyboard (the site can''t see Remote Desktop)' } else { '' })
+        'Others'      = (Join-Shown $others)
+        'Since'       = ''
+        'Source'      = $(if ($asOf) { 'Site as of ' + $asOf.ToLocalTime().ToString('g') } else { 'Site' })
+    }
+    $cell = @{}
+    foreach ($entry in $Offline.Cells) { $cell[$entry.Column] = "$($entry.Text)" }
+    $wrong = New-Object System.Collections.Generic.List[string]
+    if (-not $Offline.Status -or $Offline.Status -eq 'Online') { $wrong.Add("Status '$($Offline.Status)', expected why it's offline") }
+    foreach ($column in $want.Keys) { if ($cell[$column] -ne $want[$column]) { $wrong.Add("$column '$($cell[$column])', the site has '$($want[$column])'") } }
+    if ($wrong.Count) { Add-Result FAIL $check ($wrong -join '; ') }
+    else { Add-Result PASS $check ('{0:0.0} s: {1}; {2}' -f $Offline.Seconds, $Offline.Status, (@(foreach ($column in $want.Keys) { if ($want[$column]) { "${column}: $($want[$column])" } }) -join '; ')) }
+}
+
 # A tool's answer against the text it should be. $Normalize takes out what changes from one read to the next.
 function Test-Answer([string]$Check, [string]$Expected, $Call, [scriptblock]$Normalize) {
     $got = [string]$Call.Text
@@ -2581,6 +3198,11 @@ function Test-ToolAnswer([string]$Tool, $Row, $Call, [string]$Check, $Reads) {
             if (-not $read -or $read.Error) { Add-Result INFO $Check "answered '$($Call.Text)'; this script couldn't read the client's updates: $($read.Error)"; return }
             Test-Answer $Check $read.Text $Call
         }
+        'RecentSignIns' {
+            $read = $Reads.SignIns[$Row.Device]
+            if (-not $read -or $read.Error) { Add-Result INFO $Check "answered '$($Call.Summary)'; this script couldn't read the device's sign-ins: $($read.Error)"; return }
+            Test-SignInColumns $Check $Call $read
+        }
         default { Add-Result WARN $Check "this script doesn't know what $Tool should answer: '$($Call.Text)'" }
     }
 }
@@ -2594,9 +3216,9 @@ function Test-Tools {
     $running = $script:toolJob
     if (-not $running) { Add-Result FAIL 'The tool run' 'the 32-bit job didn''t start'; return }
 
-    # The reads the Devices section doesn't make: the site's management points, for Client Info, and each client's
-    # missing updates, for List Missing Updates.
-    $reads = [pscustomobject]@{ SiteCode = $script:expected.SiteCode; ManagementPoints = @(); Updates = @{} }
+    # The reads the Devices section doesn't make: the site's management points, for Client Info, each client's
+    # missing updates, for List Missing Updates, and each device's sign-ins, for Recent Sign-ins.
+    $reads = [pscustomobject]@{ SiteCode = $script:expected.SiteCode; ManagementPoints = @(); Updates = @{}; SignIns = @{} }
     try {
         # The provider refuses NetworkOSPath in a select list ("Generic failure"); ServerRemoteName is the server's FQDN.
         $reads.ManagementPoints = @(Get-WmiObject -ComputerName $script:expected.Server -Namespace "root\sms\site_$($script:expected.SiteCode)" -Query "SELECT ServerRemoteName FROM SMS_SystemResourceList WHERE RoleName = 'SMS Management Point'" |
@@ -2607,12 +3229,26 @@ function Test-Tools {
         try { $reads.Updates[$row.Device] = [pscustomobject]@{ Text = (Get-MissingUpdatesText $row.Device); Error = $null } }
         catch { $reads.Updates[$row.Device] = [pscustomobject]@{ Text = $null; Error = $_.Exception.Message.Trim() } }
     }
+    # Each device's sign-ins, while the job runs: on a device whose event log service doesn't answer, this read waits
+    # for it too, then reads the Security log over WMI, about as long as Layer8 takes (45 s on the site server).
+    $signInDevices = @($script:expected.Rows | Where-Object State -eq 'Checked' | ForEach-Object Device)
+    if ($tools -contains 'RecentSignIns') { foreach ($name in $signInDevices) { $reads.SignIns[$name] = Read-SignIns $name } }
 
     $waited = [Diagnostics.Stopwatch]::StartNew()
     $answer = @(Receive-Job -Job $running.Job -Wait -AutoRemoveJob) | Where-Object { $_.PSObject.Properties['Calls'] } | Select-Object -Last 1
     $script:toolJob = $null
     if (-not $answer) { Add-Result FAIL 'The tool run' 'the 32-bit job gave nothing back'; return }
     if ($answer.Error) { Add-Result FAIL 'The tool run stopped' $answer.Error; return }
+    # Through the event log service a read takes a second, so those devices are read again now: the job read the
+    # Sign-ins tab after the columns, and this read has to cover both. Each comparison then leaves out what came after.
+    foreach ($name in $signInDevices) {
+        if ($reads.SignIns[$name] -and $reads.SignIns[$name].Route -eq 'Device') { $reads.SignIns[$name] = Read-SignIns $name }
+        $read = $reads.SignIns[$name]
+        if ($read) {
+            $detail = $(if ($read.Error) { "couldn't: $($read.Error)" } else { '{0}: {1} events, {2} profile loads before {3}' -f $read.Route, $read.Events.Count, @($read.Profiles).Count, (Format-SignInDate $read.Since) })
+            Add-Result INFO "Sign-ins read by this script on $name" ('{0}, {1:0.0} s' -f $detail, $read.Seconds)
+        }
+    }
     $calls = @($answer.Calls)
     $script:toolCalls = $calls
     $devices = @($calls | Group-Object Device)
@@ -2643,6 +3279,13 @@ function Test-Tools {
             if (-not $call) { Add-Result FAIL $check 'the collection record the console gets has no such device'; continue }
             if ($call.State -eq 'Unfinished') { Add-Result FAIL $check "still running after $toolTimeoutSeconds s"; continue }
             if ($call.State -eq 'Skipped') { Add-Result FAIL $check 'skipped as not a computer name'; continue }
+            if ($tool -eq 'RecentSignIns' -and $row.State -eq 'Offline') {
+                # An offline device gets the site's answer, labelled as the site's, not just "Offline".
+                $source = "$(@($call.Cells | Where-Object Column -eq 'Source' | ForEach-Object Text) -join '')"
+                if ($call.State -eq 'Completed' -and $call.Text -ne 'Online' -and $source -like 'Site*') { Add-Result PASS $check "$($call.Text); $source" }
+                else { Add-Result FAIL $check "expected why it's offline and the site's answer, got '$($call.Text)', Source '$source'" }
+                continue
+            }
             if ($row.State -eq 'Offline') {
                 if ($call.State -eq 'Offline') { Add-Result PASS $check $call.Text } else { Add-Result FAIL $check "expected it offline, got '$($call.Text)'" }
                 continue
@@ -2651,6 +3294,27 @@ function Test-Tools {
             Test-ToolAnswer $tool $row $call $check $reads
         }
     }
+
+    # Recent Sign-ins: System Information's tab where the job read it, and the offline path.
+    foreach ($tab in $answer.SignInTabs) {
+        $check = "System Information's Sign-ins tab on $($tab.Device)"
+        $read = $reads.SignIns[$tab.Device]
+        if (-not $read -or $read.Error) { Add-Result INFO $check "this script couldn't read the device's sign-ins: $($read.Error)"; continue }
+        Test-SignInTab $check $tab $read
+    }
+    if ($answer.SignInOffline) { Test-SignInOffline $answer.SignInOffline }
+    elseif ($tools -contains 'RecentSignIns') { Add-Result WARN 'Recent Sign-ins on an offline device' 'not run: the collection has no client to lend its site record' }
+    if ($answer.SignInOverlap) {
+        $overlap = $answer.SignInOverlap
+        $first = $overlap.BlockedResult -split '\|', 2
+        $second = $overlap.OpenResult -split '\|', 2
+        $check = "Recent Sign-ins on $($overlap.Open) while $($overlap.Blocked)'s event log port is blocked"
+        $context = "started 3 s into $($overlap.Blocked)'s, which took $($first[0]) s$(if ($first[1]) { " ($($first[1]))" })"
+        if ($second[1]) { Add-Result FAIL $check "it threw: $($second[1]); $context" }
+        elseif ([double]$second[0] -lt 5) { Add-Result PASS $check "$($second[0]) s, $context" }
+        else { Add-Result FAIL $check "$($second[0]) s, $context`: it waited behind $($overlap.Blocked)'s event log connection, as every device in a collection run would" }
+    }
+    elseif ($tools -contains 'RecentSignIns') { Add-Result INFO "Recent Sign-ins next to a blocked event log port" 'not run: the collection has no device on each route' }
 
     # The keys Check Pending Restart looks under for Windows' own restart flags: does its HasSubKey see what Windows has?
     foreach ($group in $answer.Registry | Group-Object Device) {
@@ -2683,8 +3347,13 @@ function Test-Tools {
         else { Add-Result FAIL $check "$($read.Method) reads $layer8Text where Windows has $windowsText. It's reading another registry view (the 32-bit one, from the 32-bit console), so $($read.Means)" }
     }
 
-    # Time per device, and any call the dashboard would call slow.
-    foreach ($call in $calls | Where-Object { $_.Seconds -ge $slowSeconds }) { Add-Result WARN "Slow: $($clientTools[$call.Tool]) on $($call.Device)" ("{0:0.0} s" -f $call.Seconds) }
+    # Time per device, and any call the dashboard would call slow. Recent Sign-ins over WMI is always slow: it waits out
+    # an event log service that doesn't answer, then reads the whole Security log (a known limit, STATUS.md).
+    foreach ($call in $calls | Where-Object { $_.Seconds -ge $slowSeconds }) {
+        $source = "$(@($call.Cells | Where-Object Column -eq 'Source' | ForEach-Object Text) -join '')"
+        if ($call.Tool -eq 'RecentSignIns' -and $source -like 'Device (WMI)*') { Add-Result INFO "Slow: $($clientTools[$call.Tool]) on $($call.Device)" ("{0:0.0} s: its event log service doesn't answer from here, so it came over WMI (a known limit)" -f $call.Seconds); continue }
+        Add-Result WARN "Slow: $($clientTools[$call.Tool]) on $($call.Device)" ("{0:0.0} s" -f $call.Seconds)
+    }
     foreach ($group in $devices | Where-Object { @($_.Group | Where-Object State -ne 'Skipped').Count }) {
         $slowest = $group.Group | Sort-Object Seconds -Descending | Select-Object -First 1
         Add-Result INFO "Time on $($group.Name)" ("{0:0.0} s for the {1} tools; the longest {2}, {3:0.0} s" -f ($group.Group | Measure-Object Seconds -Sum).Sum, $group.Count, $clientTools[$slowest.Tool], $slowest.Seconds)
@@ -3184,10 +3853,23 @@ function Test-Log {
     }
     if ($warnings.Count -gt 15) { Add-Result INFO 'More warnings' "$($warnings.Count - 15) more in the log" }
 
-    # A step over 10 seconds is logged at Info with its time, whatever the log level.
+    # A step over 10 seconds is logged at Info with its time, whatever the log level. Recent Sign-ins on a device whose
+    # event log service doesn't answer from here (the site server) logs two every time: about 21 s waiting for that
+    # service ("Session log"), then about 24 s reading the Security log over WMI. A known limit (STATUS.md), told by the
+    # line saying the service didn't answer, logged between the two. Any other slow step is a warning.
     $slow = @($entries | Where-Object { $_.Text -match ' took [0-9.]+ seconds$' })
-    if ($slow) { foreach ($entry in $slow) { Add-Result WARN ("Slow step at {0:T}" -f $entry.Time) $entry.Text } }
-    else { Add-Result PASS 'No step took 10 seconds or more' '' }
+    $blocked = @(foreach ($entry in $entries) { if ($entry.Text -match '^Recent sign-ins on (\S+): the event log service didn''t answer') { [pscustomobject]@{ Device = $Matches[1]; Time = $entry.Time } } })
+    $slowWarned = 0
+    foreach ($entry in $slow) {
+        $known = $false
+        if ($entry.Text -match '^Recent sign-ins on (\S+): (Session log|Security log over WMI) took ') {
+            $name = $Matches[1]
+            $known = [bool]@($blocked | Where-Object { $_.Device -eq $name -and [Math]::Abs(($_.Time - $entry.Time).TotalSeconds) -le 120 }).Count
+        }
+        if ($known) { Add-Result INFO ("Slow step at {0:T}" -f $entry.Time) "$($entry.Text) (its event log service doesn't answer from here: a known limit)" }
+        else { Add-Result WARN ("Slow step at {0:T}" -f $entry.Time) $entry.Text; $slowWarned++ }
+    }
+    if (-not $slowWarned) { Add-Result PASS 'No step took 10 seconds or more' $(if ($slow) { 'apart from the known ones above' } else { '' }) }
 
     foreach ($entry in $entries | Where-Object { $_.Text -like '*settings saved*' }) { Add-Result INFO ("Settings saved at {0:T}" -f $entry.Time) $entry.Text }
 
