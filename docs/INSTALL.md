@@ -232,7 +232,7 @@ Layer8 goes only where the console is. Nothing is installed on the devices: Laye
 | Restart SMS Agent Host Service, Browse C$, Client Logs, Browse ccmcache, Collect Client Logs, Client Log in CMTrace | File and Printer Sharing (port 445 and the admin shares) |
 | Online Status | File and Printer Sharing: the Echo Request rules for ping; otherwise it falls back to port 445 |
 | Computer Management, Event Viewer, Services | Remote Event Log Management, Remote Service Management, COM+ Network Access |
-| Recent Sign-ins | Remote Event Log Management, for its quick route: under a second a device. Without it, Recent Sign-ins finds the event log service's port closed (it asks over WMI) and reads the Security log over WMI instead: 12 to 25 s a device, and only as far back as that log reaches. Unlocks need logon auditing, which is on by default |
+| Recent Sign-ins | Remote Event Log Management, for its quick route: under a second a device. Without it, Recent Sign-ins finds the event log service's port closed (it asks over WMI) and reads the Security log's last 14 days over WMI instead: 8 to 25 s a device, depending on how busy its log is, and no further back than that log reaches. Unlocks need logon auditing, which is on by default |
 | Remote Desktop | Remote Desktop, and Remote Desktop turned on |
 | PowerShell Session | Windows Remote Management (WinRM turned on) |
 | Remote Assistance | Remote Assistance, and the **Configure Offer Remote Assistance** policy |

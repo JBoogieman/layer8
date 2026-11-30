@@ -72,7 +72,7 @@ Every client action opens a window like these, with one answer per device: done,
 
 ![Quick Status for a collection: two devices online, one with LAB\Administrator signed in, with uptime, free space, IP address and client version](images/tour/quick-status.png)
 
-**Recent Sign-ins**: who was on each device lately, not just who's on it now. It shows the last person seen and how they came in (at the keyboard, or over Remote Desktop and from which address), and everyone else. It also says how far back the device's logs reach, and where the answer came from. It reads the device's own logs, and changes nothing. An offline device gets the site's record instead, labelled as the site's: it only knows the last name typed at the keyboard's sign-in box, as of the device's last heartbeat.
+**Recent Sign-ins**: who was on each device lately, not just who's on it now. It shows the last person seen and how they came in (at the keyboard, or over Remote Desktop and from which address), and everyone else. It also says how far back the device's logs reach, and where the answer came from. It reads the device's own logs, and changes nothing. A device whose firewall blocks its event log service from the console gets its Security log's last 14 days over WMI instead, which takes longer. Days active counts calendar days in the console's time zone, so for a device in another time zone, activity near midnight can count on the day before or after. An offline device gets the site's record instead, labelled as the site's: it only knows the last name typed at the keyboard's sign-in box, as of the device's last heartbeat.
 
 **Check Pending Restart**
 
@@ -132,7 +132,7 @@ Monitoring > Deployments, right-click a deployment, **Layer8**: Retry Failed Dev
 
 ## Driver packages
 
-Software Library > Driver Packages, **Layer8** on the ribbon: the Driver Package Importer and the Dell, HP and Lenovo driver packs.
+Software Library > Driver Packages, **Layer8** on the ribbon: the Driver Package Importer and the Dell, HP and Lenovo driver packs. A pack's download (0.5 to 2 GB) is deleted once its drivers are in the source folder; a pack that fails keeps its download, so trying again doesn't download it again.
 
 ![The Layer8 ribbon menu on Driver Packages: Driver Package Importer, Dell Driver Pack, HP Driver Pack, Lenovo Driver Pack](images/tour/driver-packages-menu.png)
 

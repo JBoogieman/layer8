@@ -203,6 +203,7 @@ The test data comes from `tools\New-Layer8LabTestData.ps1`. Retry uses summarize
 - [ ] **Changes something:** Retry Failed Devices on the Required and the Available app deployment, with a client in Error.
 - [ ] **Changes something** (the site): Monitoring > Deployments > Delete on a throwaway app deployment.
 - [ ] **Changes something** (the site): Redistribute Failed Content on Layer8 Broken Package. It stays in Error, because its source share doesn't exist.
+- [ ] **Icons:** right-click an app deployment in Monitoring > Deployments, then a package in Monitoring > Distribution Status > Content Status, > Layer8: every item has the L8 icon, like the Layer8 menu itself.
 
 ### K. Collection membership
 
@@ -254,6 +255,7 @@ The script checks Lenovo's catalog signature, the signature check on downloads, 
 
 - [ ] **Dell:** the catalog downloads, and lists Windows 11 and 10. An .exe pack (most current models, such as the Dell Pro Micro QCM1255), ticked and run, is listed under failed to import ("Dell ships this pack as an .exe, which Layer8 can't unpack yet"), with nothing downloaded and nothing written to the source folder.
 - [ ] **HP:** the catalog downloads, and lists Windows 11.
+- [ ] **Changes something (disk): a pack's download goes after its import.** HP VR Backpack G2 (sp113140, 510 MB) through the HP Driver Pack: its drivers land in the source folder, sp113140.exe is gone from the download folder (Options; `%TEMP%` by default), and Layer8.log says how many MB it freed ("deleted the download"). A pack that fails keeps its download for a retry; the Library section checks that rule.
 - [ ] **Driver Compliance tab** on the second client: lists its non-Microsoft drivers and its make and model. With a driver package picked with Browse, Refresh compares against it without an error (the box shows the package's name and version; the lookup uses its package ID).
 - [ ] **Lenovo Driver Pack:**
   - Releases are listed newest first, with Windows 11 IoT after Windows 11, and IoT 25H2 lists its 8 packs.
@@ -358,7 +360,7 @@ What the tools don't see, measured with throwaway samples on November 25, 2026. 
 
 Files: `Layer8.Device/RecentSignIns.cs`, `Layer8.Device/ClientActions.cs`, `Layer8.Device/DeviceProgressDialog*`, `Layer8.Device/SystemInfo.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
-It only reads: the device's session log, Security log and ProfileList, or the site's record when the device is offline. Every build, the script's Library section puts made-up events through its rules (which logons are people, the pairs counted once, a sign-in with no session behind it, each person's figures, the columns and the tab). Its Tools section runs it on every member of the collection, and reads System Information's Sign-ins tab on each device whose event log service answers. It checks each answer against its own read of the device's logs and ProfileList, then the offline path: a name that isn't in DNS with a client's site record, against the site's record. In the lab, DEV01 and DEV02 answer through their event log service in under a second. CM01's firewall drops that service's port, so it takes about 29 s: Recent Sign-ins checks the port first (2 s), then reads the Security log over WMI. The script also starts a read on an open device 3 s into CM01's. Before 1.2.0.36 it waited out CM01's 21 s event log connection, because Windows' event log API makes every remote read in the process wait behind one that hangs.
+It only reads: the device's session log, Security log and ProfileList, or the site's record when the device is offline. Every build, the script's Library section puts made-up events through its rules (which logons are people, the pairs counted once, a sign-in with no session behind it, each person's figures, the columns and the tab). Its Tools section runs it on every member of the collection, and reads System Information's Sign-ins tab on each device whose event log service answers. It checks each answer against its own read of the device's logs and ProfileList, then the offline path: a name that isn't in DNS with a client's site record, against the site's record. In the lab, DEV01 and DEV02 answer through their event log service in under a second. CM01's firewall drops that service's port, so it takes about 29 s: Recent Sign-ins checks the port first (2 s), then reads the Security log's last 14 days over WMI. The script also starts a read on an open device 3 s into CM01's. Before 1.2.0.36 it waited out CM01's 21 s event log connection, because Windows' event log API makes every remote read in the process wait behind one that hangs.
 
 - [ ] **Menus:** right-click a device > Layer8 > Status, and All Systems > Layer8 > Status: Recent Sign-ins right after Quick Status.
 - [ ] **All Systems:** the four placeholder records are skipped by name. DEV01 and DEV02 finish in a second, CM01 in about 30 s.
