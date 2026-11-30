@@ -12,7 +12,7 @@ Where Layer8 might go next. These are ideas, not promises: Layer8 is built in sp
 
 ## Next up
 
-**Recent sign-ins**: who was on a device, not just who is on it now, and where each answer comes from. Read-only, and being designed now.
+**Recent sign-ins** is built and tested, for the next release: who was on a device, not just who is on it now, and where each answer comes from. Read-only.
 
 Everything that was here before shipped in [1.2.0](https://github.com/JBoogieman/layer8/releases/tag/v1.2.0): fixes from the Health Dashboard's tiles, security scanning in every build, the AD Cleanup Report and its fixes.
 

@@ -1,6 +1,6 @@
 # Layer8 regression run
 
-Every test build re-runs the old tests, not only the new one: everything in [STATUS.md](STATUS.md)'s tested table that the change could touch, and a Health Dashboard run on All Systems every time. This is that list. `tools\Test-Layer8Regression.ps1` checks what doesn't need the console (the build, the security scans of the code and the scripts, the cab, the installed copy, Customize-Layer8Cab.ps1, Error Lookup's text, the signature checks, what each device should show on the dashboard, the tile each computer gets on the AD Cleanup Report, and what Online Status, Quick Status, Client Info, Check Pending Restart, BitLocker Status, Defender Status and List Missing Updates answer on each device, run in 32-bit PowerShell as the console runs them); the steps below are the rest.
+Every test build re-runs the old tests, not only the new one: everything in [STATUS.md](STATUS.md)'s tested table that the change could touch, and a Health Dashboard run on All Systems every time. This is that list. `tools\Test-Layer8Regression.ps1` checks what doesn't need the console (the build, the security scans of the code and the scripts, the cab, the installed copy, Customize-Layer8Cab.ps1, Error Lookup's text, the signature checks, what each device should show on the dashboard, the tile each computer gets on the AD Cleanup Report, and what Online Status, Quick Status, Client Info, Check Pending Restart, BitLocker Status, Defender Status, List Missing Updates and Recent Sign-ins answer on each device, run in 32-bit PowerShell as the console runs them); the steps below are the rest.
 
 Written for the lab STATUS.md describes: a site server, the client the console runs on, a second client, the Layer8 Dev collection, and the test data from `tools\New-Layer8LabTestData.ps1`.
 
@@ -352,6 +352,24 @@ What the tools don't see, measured with throwaway samples on November 25, 2026. 
   - Throwaway samples outside the repo, compiled in through `CustomAfterMicrosoftCommonTargets`: an MD5 call stops the build, so does `BinaryFormatter.Deserialize` (off by default), and an MD5 call with a `SuppressMessage` and a `Justification` doesn't.
   - Built deterministically before and after at the same version, every file in `Build\Release` is byte for byte the same.
 - [ ] **Another PSScriptAnalyzer or InjectionHunter version** (the two versions in `tools\Test-Layer8Regression.ps1`): the section's rule counts change only as the release notes say, and a sample with `Invoke-Expression` on a parameter is flagged by both.
+
+### T. Recent Sign-ins
+
+Files: `Layer8.Device/RecentSignIns.cs`, `Layer8.Device/ClientActions.cs`, `Layer8.Device/DeviceProgressDialog*`, `Layer8.Device/SystemInfo.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
+
+It only reads: the device's session log, Security log and ProfileList, or the site's record when the device is offline. Every build, the script's Library section puts made-up events through its rules (which logons are people, the pairs counted once, a sign-in with no session behind it, each person's figures, the columns and the tab). Its Tools section runs it on every member of the collection, and reads System Information's Sign-ins tab on each device whose event log service answers. It checks each answer against its own read of the device's logs and ProfileList, then the offline path: a name that isn't in DNS with a client's site record, against the site's record. In the lab, DEV01 and DEV02 answer through their event log service in under a second. CM01's firewall drops that service's port, so it takes about 29 s: Recent Sign-ins checks the port first (2 s), then reads the Security log over WMI. The script also starts a read on an open device 3 s into CM01's. Before 1.2.0.36 it waited out CM01's 21 s event log connection, because Windows' event log API makes every remote read in the process wait behind one that hangs.
+
+- [ ] **Menus:** right-click a device > Layer8 > Status, and All Systems > Layer8 > Status: Recent Sign-ins right after Quick Status.
+- [ ] **All Systems:** the four placeholder records are skipped by name. DEV01 and DEV02 finish in a second, CM01 in about 30 s.
+  - Each row's Last person, Last seen, How, Others, Since and Source are what the script's "Recent Sign-ins on" lines say.
+  - CM01's Source starts "Device (WMI); the event log service didn't answer".
+- [ ] **Sorting and Export:** Last seen and Since sort as dates both ways, blanks last. Export writes every column in the sorted order.
+- [ ] **System Information on DEV01:** a Sign-ins tab after Profiles, with the rows the script's "Sign-ins tab on DEV01" line checked. The status line says how far back the logs reach. Sign-ins and Days active sort as numbers.
+- [ ] **Changes something (a device), for the release checks:** with DEV02 switched off, Recent Sign-ins on Layer8 Dev.
+  - DEV02's Status says why it's offline, and its Source says "Site as of" a date.
+  - Its last person is the site's last keyboard user, with "Keyboard (the site can't see Remote Desktop)".
+  - The script's offline line covers this path every build, with a made-up name.
+- [ ] **The log, with -Since:** CM01's two slow steps listed as known (INFO), no other slow step, no warnings.
 
 ### Z. Shared code: run every section
 
