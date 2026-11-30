@@ -407,7 +407,7 @@ namespace Layer8.Device
         }
 
         /// <summary>A key's subkeys (empty when it has none), or null when the key isn't there.</summary>
-        private static string[] EnumKey(ManagementClass registry, InvokeMethodOptions options, string key)
+        internal static string[] EnumKey(ManagementClass registry, InvokeMethodOptions options, string key)
         {
             using (ManagementBaseObject input = registry.GetMethodParameters("EnumKey"))
             {
@@ -440,7 +440,7 @@ namespace Layer8.Device
         /// An account's name, asked of the device itself so local accounts resolve too ("DEV02\labuser"). Falls back
         /// to the console's own lookup, then the SID.
         /// </summary>
-        private static string DeviceAccountName(string host, string sid)
+        internal static string DeviceAccountName(string host, string sid)
         {
             try
             {

@@ -524,7 +524,7 @@ namespace Layer8.Device
         /// unmarked; read as local time they'd sit hours in the future (west of UTC) and every client would look
         /// "just now". An empty date can come back as year 1 or 1970 instead of null.
         /// </summary>
-        private static DateTime? SiteUtc(IResultObject device, string property)
+        internal static DateTime? SiteUtc(IResultObject device, string property)
         {
             if (device[property].ObjectValue == null) return null;
             DateTime when = device[property].DateTimeValue;
@@ -542,7 +542,7 @@ namespace Layer8.Device
             return when.Year >= 2000 ? DateTime.SpecifyKind(when, DateTimeKind.Local) : (DateTime?)null;
         }
 
-        private static string SiteText(IResultObject row, string property)
+        internal static string SiteText(IResultObject row, string property)
         {
             string text = row[property].ObjectValue == null ? null : row[property].StringValue;
             return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
