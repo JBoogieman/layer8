@@ -4246,7 +4246,10 @@ function Test-Changes {
         foreach ($entry in $hit) { $entry.Files.Add($file) }
     }
     foreach ($entry in $sections | Where-Object { $_.Files.Count -gt 0 }) {
-        Add-Result INFO "Run $($entry.Id). $($entry.Title)" (($entry.Files | Select-Object -First 6) -join ', ')
+        # Six names keep the line readable; the count says the list goes on (1.2.0.37's W hid its seventh file).
+        $shown = ($entry.Files | Select-Object -First 6) -join ', '
+        if ($entry.Files.Count -gt 6) { $shown += " (+$($entry.Files.Count - 6) more)" }
+        Add-Result INFO "Run $($entry.Id). $($entry.Title)" $shown
     }
 }
 
