@@ -138,6 +138,7 @@ namespace Layer8.Device
             { nameof(OnlineStatus), null },
             { nameof(QuickStatus), null },
             { nameof(RecentSignIns), null },
+            { nameof(WhyNotPatched), null },
             { nameof(FindSoftware), null },
             { nameof(MissingUpdates), null },
             { nameof(CheckPendingRestart), null },
@@ -792,6 +793,19 @@ namespace Layer8.Device
             int quickCheckMs = Layer8Settings.CheckReachable ? Layer8Settings.ReachableSeconds * 1000 : 0;
             SignInAnswer answer = SignInReader.Read(host, resultObject.ConnectionManager, ResourceId(resultObject), quickCheckMs);
             return SignInReader.Columns(answer);
+        }
+
+        /// <summary>
+        /// Why each device isn't patched: one verdict, the reason with its evidence, and the menu item to use next, in
+        /// columns that sort and export like Quick Status's. PatchReader has the rules. As for Recent Sign-ins, the
+        /// progress dialog leaves the quick offline check to this tool, so an offline device gets the site's record.
+        /// </summary>
+        public static DeviceColumns WhyNotPatched(IResultObject resultObject)
+        {
+            string host = resultObject["Name"].StringValue;
+            int quickCheckMs = Layer8Settings.CheckReachable ? Layer8Settings.ReachableSeconds * 1000 : 0;
+            PatchAnswer answer = PatchReader.Read(host, resultObject.ConnectionManager, ResourceId(resultObject), quickCheckMs);
+            return PatchReader.Columns(answer);
         }
 
         /// <summary>The record's ResourceID, or 0 when it doesn't carry one.</summary>
