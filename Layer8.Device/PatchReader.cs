@@ -212,8 +212,8 @@ namespace Layer8.Device
         private static readonly HashSet<uint> ContentErrors = new HashSet<uint>
         {
             0x87D00607,   // content not found
-            0x87D01201,   // the cache is smaller than the content
-            0x87D01202,   // not enough free space in the cache
+            0x87D01201,   // the console's catalog: not enough available space in cache, or the disk is full
+            0x87D01202,   // the cache can't hold the content either (not seen in the lab)
             0x80070070,   // the disk is full
         };
 
