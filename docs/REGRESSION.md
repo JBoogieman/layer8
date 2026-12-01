@@ -1,6 +1,6 @@
 # Layer8 regression run
 
-Every test build re-runs the old tests, not only the new one: everything in [STATUS.md](STATUS.md)'s tested table that the change could touch, and a Health Dashboard run on All Systems every time. This is that list. `tools\Test-Layer8Regression.ps1` checks what doesn't need the console (the build, the menus' layout, the security scans of the code and the scripts, the cab, the installed copy, Customize-Layer8Cab.ps1, Error Lookup's text, the signature checks, what each device should show on the dashboard, the tile each computer gets on the AD Cleanup Report, and what Online Status, Quick Status, Client Info, Check Pending Restart, BitLocker Status, Defender Status, List Missing Updates and Recent Sign-ins answer on each device, run in 32-bit PowerShell as the console runs them); the steps below are the rest.
+Every test build re-runs the old tests, not only the new one: everything in [STATUS.md](STATUS.md)'s tested table that the change could touch, and a Health Dashboard run on All Systems every time. This is that list. `tools\Test-Layer8Regression.ps1` checks what doesn't need the console (the build, the menus' layout, the security scans of the code and the scripts, the cab, the installed copy, Customize-Layer8Cab.ps1, Error Lookup's text, the signature checks, what each device should show on the dashboard, the tile each computer gets on the AD Cleanup Report, and what Online Status, Quick Status, Client Info, Check Pending Restart, BitLocker Status, Defender Status, List Missing Updates, Why Isn't It Patched? and Recent Sign-ins answer on each device, run in 32-bit PowerShell as the console runs them); the steps below are the rest.
 
 Written for the lab STATUS.md describes: a site server, the client the console runs on, a second client, the Layer8 Dev collection, and the test data from `tools\New-Layer8LabTestData.ps1`.
 
@@ -118,7 +118,7 @@ Open it from a collection's Client Actions menu. Every change below is set back 
 Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/ClientActionProgressBar.cs`, `Layer8.Device/ResultClientHealthControl*`, `Layer8.Device/ResultSoftwareUpdatesControl*`, `Layer8.Device/ResultSUComplianceControl*`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
 - [ ] **Evaluation cycles:** Machine Policy and App Deployment Evaluation fire on both clients.
-- [ ] **List Missing Updates on a client that has scanned:** lists the deployed and the needed updates, not "No update scan yet".
+- [ ] **List Missing Updates on a client that has scanned:** lists the deployed and the needed updates, not "No update scan yet". An update its scan calls missing that a deployment targets is "Deployed, missing", even when the client's own list leaves it out (DEV01's KB5132061 since 1.2.0.40).
 - [ ] **Tools on both clients:** Quick Status, Find Software, List Missing Updates, Check Pending Restart, policy and Group Policy refresh, Client Health Check, Client Info, BitLocker Status and Defender Status all complete. On the site server they say "No ConfigMgr client found".
 - [ ] **Against the script:** Client Info's version, Check Pending Restart and List Missing Updates agree with the script's Client, Restart and Updates columns. An up-to-date client says "No missing updates".
 - [ ] **Find Software:** finds the 64-bit Teams Meeting Add-in on the second client.
@@ -384,6 +384,22 @@ Every build, the script's Menus section checks the device and collection menus i
 - [ ] **Both menus:** right-click a device > Layer8, then All Systems > Layer8. They match the script's layout: Status has Online Status (Ping), Fix has Client Cache Settings, Remote Tools has Continuous Ping and Driver Grabber, and the device menu's top has Copy Device Info, Copy Names, Error Lookup and System Information, with nothing nameless at the end. The ribbon's Layer8 drop-down on Devices shows the same groups.
 - [ ] **From their new places, on DEV02:** Online Status answers as the script's Online line says, Continuous Ping opens a `ping -t` window to DEV02, Driver Grabber opens and cancels, and Client Cache Settings opens the Client Cache window and cancels.
 - [ ] **Renamed, on a collection:** Add Devices from a List and Remove Devices from a List open their windows (Add Resources to Collection, Remove Resources from Collection) and cancel.
+
+### V. Why Isn't It Patched?
+
+Files: `Layer8.Device/PatchReader.cs`, `Layer8.Device/ClientActions.cs`, `Layer8.Device/DeviceProgressDialog*`, `Layer8.Device/ResultSUComplianceControl*`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
+
+It only reads: the client's update agent, scan history, update store, deployments, service windows and restart flags, Windows' hotfix list when something is missing, and the site's details of the updates named; the site's record when the device is offline. Every build, the script's Library section puts made-up devices through all 15 verdicts and their order, the KB merge, the device's clock and the site's answer. Its Tools section runs the tool on every member of the collection and checks each verdict where the device's own state settles it (no client, updates off, not scanning, a restart, a scan Windows disagrees with, nothing missing), and the offline path with a made-up name. The verdicts that hang on a deployment's state (failed, windows, content, deadlines) are the Library's: the lab has no required deployment.
+
+Keep DEV01 as it is: its KB5132061 has been installed since November 14, but its November 28 scan calls it missing, the case Scan disagrees with Windows is for. A Software Updates Scan Cycle on DEV01 (by hand, or from the dashboard's Not scanning tile) would likely end it.
+
+- [ ] **Menus:** right-click a device > Layer8 > Status, and All Systems > Layer8 > Status: Why Isn't It Patched? last, after Recent Sign-ins.
+- [ ] **All Systems:** the four placeholder records are skipped by name. Each row's Verdict and Why are what the script's "Why Isn't It Patched? on" lines say (November 30: DEV01 Scan disagrees with Windows, KB5132061; DEV02 Patched; CM01 No client). DEV01 takes about 2 s (Windows' hotfix list), the others under a second.
+- [ ] **Sorting and Export:** Verdict sorts in the verdicts' order, not alphabetically; Last scan and Deadline (device time) as dates, blanks last. Export writes every column in the sorted order.
+- [ ] **List Missing Updates on DEV01:** "Deployed, missing: KB5132061. Nothing else needed".
+- [ ] **DEV01's Properties > Software Updates Compliance:** right-click DEV01 > Properties (the console's own item, not Layer8 > System Information), then the Software Updates Compliance tab Layer8 adds, and its Refresh button (it reads nothing until then). It lists Layer8 test - KB5132061 (available), with its compliance, and the scan's CAB source, version and time.
+- [ ] **Changes something (a device), for the release checks:** with DEV02 switched off, Why Isn't It Patched? on Layer8 Dev. DEV02's Status says why it's offline, its Verdict is Can't reach, Why starts "The site's last word", and Source says "Site as of" a date. The script's offline line covers this path every build, with a made-up name.
+- [ ] **The log, with -Since:** no warnings and no slow step from this tool.
 
 ### Z. Shared code: run every section
 
