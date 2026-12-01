@@ -27,6 +27,7 @@ namespace Layer8.DriverManager
         private bool extractQueueFinished = false;
         private readonly Dictionary<string, string> error = new Dictionary<string, string>();
         private readonly List<string> successful = new List<string>();
+        private readonly DriverPackDownloads downloads = new DriverPackDownloads();
         private int totalPacks;
         private int downloadedPacks = 0;
         private readonly int extracted = 1;
@@ -106,6 +107,9 @@ namespace Layer8.DriverManager
                 {
                     Thread.Sleep(500);
                 } while (extractQueueFinished == false);
+
+                // Only now: several models can share one download.
+                downloads.DeleteImported(tempFolderPath);
 
                 PrepareCompletion(successful, error);
                 base.PostApply(worker, e);
@@ -468,14 +472,16 @@ namespace Layer8.DriverManager
                 {
                     error.Add(package.Model, "Cannot extract driver pack: " + ex.Message);
                     Utility.DeleteTempFolder(Path.Combine(tempFolderPath, "extract"), tempFolder);
+                    downloads.Failed(data.Value, currentModel);
 
                     CheckExtractQueueCompleted();
 
                     return;
                 }
 
-                // Its drivers are in the source folder now; a failed pack keeps its download for a retry.
-                DriverPackDownload.DeleteAfterImport(tempFolderPath, data.Value, currentModel);
+                // Its drivers are in the source folder now. The download goes when the run is done, unless a pack that
+                // failed used it too: that one keeps it for a retry.
+                downloads.Imported(data.Value, currentModel);
                 successful.Add(currentModel);
 
                 CheckExtractQueueCompleted();
