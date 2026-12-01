@@ -2022,6 +2022,10 @@ $libraryChecks = {
         $deployment = { param($deadline, $start = $null, $override = $false) $fields = @{ Id = $dep1; Name = 'Patch Tuesday'; OverrideWindows = [bool]$override }; if ($deadline) { $fields.Deadline = [datetime]$deadline }; if ($start) { $fields.Start = [datetime]$start }; $fields }
 
         [void](Test-Patch 'no client' @{ NoClient = $true } 'No client' @('No ConfigMgr client'))
+        [void](Test-Patch 'client service stopped' @{ ClientService = 'Stopped'; ClientServiceStart = 'Auto' } 'No client' @('(SMS Agent Host) is stopped', 'Fix > Restart SMS Agent Host Service', 'starts late on purpose'))
+        [void](Test-Patch 'client service stopped and disabled' @{ ClientService = 'Stopped'; ClientServiceStart = 'Disabled' } 'No client' @('stopped and disabled', 'Automatic (Delayed Start)'))
+        [void](Test-Patch 'client service still starting' @{ ClientService = 'Start Pending'; ClientServiceStart = 'Auto' } 'No client' @('still starting'))
+        [void](Test-Patch 'client service paused: no fix it would ignore' @{ ClientService = 'Paused'; ClientServiceStart = 'Auto' } 'No client' @("isn't running (Paused)"))
         [void](Test-Patch 'software updates turned off' @{ UpdatesOff = $true } 'Updates turned off' @('turn software updates off'))
         [void](Test-Patch 'never scanned' @{ LastScan = $null } 'Not scanning' @('never finished', 'Software Updates Scan Cycle'))
         [void](Test-Patch 'last scan 20 days ago, at 14' @{ LastScan = $patchNow.AddDays(-20) } 'Not scanning' @('20 days ago'))
@@ -3550,6 +3554,10 @@ function Read-PatchState([string]$Name, [string]$Restart) {
     $session = $null
     try {
         $session = New-CimSession -ComputerName $Name -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60
+        # The service first, as Layer8 reads it: a stopped CcmExec leaves the client's classes in place (DEV02, December 1).
+        $service = @(Get-CimInstance -CimSession $session -ClassName Win32_Service -Filter "Name = 'CcmExec'")
+        if (-not $service.Count) { $state.Expected = 'No client'; $state.Why = 'no CcmExec service'; return $state }
+        if ($service[0].State -ne 'Running') { $state.Expected = 'No client'; $state.Why = "CcmExec $($service[0].State), start mode $($service[0].StartMode)"; return $state }
         try {
             $config = @(Get-CimInstance -CimSession $session -Namespace 'root\ccm\Policy\Machine\ActualConfig' -Query 'SELECT Enabled FROM CCM_SoftwareUpdatesClientConfig')
             $scans = @(Get-CimInstance -CimSession $session -Namespace 'root\ccm\ScanAgent' -Query 'SELECT LastCompletionTime FROM CCM_ScanUpdateSourceHistory' |
