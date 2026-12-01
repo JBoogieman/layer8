@@ -498,9 +498,10 @@ namespace Layer8.Device
 
         /// <summary>
         /// A device's missing software updates by KB number, in two lists: updates deployed to it that it hasn't
-        /// installed (the client SDK's CCM_SoftwareUpdate, ComplianceState 0), and updates its last scan says it
-        /// needs that no deployment covers (the update store's CCM_UpdateStatus, Status Missing, minus the
-        /// deployed ones). The second list only knows the products and classifications the site synchronizes.
+        /// installed (the client SDK's CCM_SoftwareUpdate, ComplianceState 0, and any its last scan calls missing that
+        /// a deployment targets, CCM_TargetedUpdateEx1), and updates its last scan says it needs that no deployment
+        /// covers (the update store's CCM_UpdateStatus, Status Missing, minus the deployed ones). The second list only
+        /// knows the products and classifications the site synchronizes.
         /// </summary>
         public static string MissingUpdates(IResultObject resultObject)
         {
@@ -532,6 +533,18 @@ namespace Layer8.Device
                 }
                 else
                 {
+                    // Every update a deployment targets, installed or not. CCM_SoftwareUpdate leaves out one the agent
+                    // has finished with: on Nov 30 DEV01's scan called its deployed KB5132061 missing, CCM_SoftwareUpdate
+                    // was empty, and this list said "Needed, not deployed".
+                    HashSet<string> targetedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (ManagementObject targeted in Utility.SearchWMIToList(Utility.GetWMIScope(host, @"ccm\SoftwareUpdates\DeploymentAgent"), "SELECT UpdateId FROM CCM_TargetedUpdateEx1"))
+                    {
+                        using (targeted)
+                        {
+                            string id = UpdateGuid(targeted["UpdateId"] as string);
+                            if (id != null) targetedIds.Add(id);
+                        }
+                    }
                     ManagementScope store = Utility.GetWMIScope(host, @"ccm\SoftwareUpdates\UpdatesStore");
                     foreach (ManagementObject update in Utility.SearchWMIToList(store, "SELECT Article, Title, UniqueId FROM CCM_UpdateStatus WHERE Status = 'Missing'"))
                     {
@@ -539,8 +552,14 @@ namespace Layer8.Device
                         {
                             string key = UpdateKey(update["Article"] as string, update["Title"] as string);
                             string id = UpdateGuid(update["UniqueId"] as string);
-                            if (deployed.Contains(key) || (id != null && deployedIds.Contains(id)) || needed.Contains(key)) continue;
-                            needed.Add(key);
+                            if (deployed.Contains(key) || (id != null && deployedIds.Contains(id))) continue;
+                            if (id != null && targetedIds.Contains(id))
+                            {
+                                deployed.Add(key);
+                                needed.Remove(key);   // the store can list one KB under two IDs, the other one not targeted
+                                continue;
+                            }
+                            if (!needed.Contains(key)) needed.Add(key);
                         }
                     }
                 }
