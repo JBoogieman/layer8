@@ -1208,6 +1208,31 @@ $libraryChecks = {
         if ($null -eq $kept -and $callArgs[2] -eq -1) { Add-Check PASS 'Download cleanup: a download already gone is fine' 'nothing to delete' }
         else { Add-Check FAIL 'Download cleanup: a download already gone is fine' "kept: '$kept', MB: $($callArgs[2])" }
 
+        # Two models can share one download (Lenovo's M70a, M90a and M90a Pro Gen 6 are one 2 GB file): it stays until
+        # the run is done, then goes once, unless a pack that used it failed (1.2.0.39). Deletable decides and logs
+        # nothing, so no made-up models reach the Layer8 log; the checks above cover the delete itself.
+        $instance = [Reflection.BindingFlags]'Instance, Public, NonPublic'
+        $runType = $driver.GetType('Layer8.DriverManager.DriverPackDownloads', $true)
+        $run = [Activator]::CreateInstance($runType, $true)
+        $imported = $runType.GetMethod('Imported', $instance)
+        $failed = $runType.GetMethod('Failed', $instance)
+        [string]$shared = Join-Path $downloads 'tc_m90a_gen6-m90a_pro_gen6-m70a_gen6_w11_24_25_202603.exe'
+        [string]$retry = Join-Path $downloads 'Latitude-5x40-win11-A05.cab'
+        [string]$own = Join-Path $downloads 'OptiPlex-7010-win11-A01.cab'
+        [IO.File]::WriteAllText($shared, 'pack')
+        [void]$imported.Invoke($run, [object[]]@($shared, 'M70a Gen 6'))
+        if (Test-Path -LiteralPath $shared) { Add-Check PASS 'Shared download: still there after the first model''s import' $shared }
+        else { Add-Check FAIL 'Shared download: still there after the first model''s import' "$shared was deleted" }
+        [void]$imported.Invoke($run, [object[]]@($shared, 'M90a Gen 6'))
+        [void]$imported.Invoke($run, [object[]]@($retry, 'Latitude 5440'))
+        [void]$failed.Invoke($run, [object[]]@($retry, 'Latitude 5540'))
+        [void]$imported.Invoke($run, [object[]]@($own, 'OptiPlex 7010'))
+        $deletable = @($runType.GetMethod('Deletable', $instance).Invoke($run, $null))
+        Test-Same 'Shared download: goes once, for both models' 'M70a Gen 6, M90a Gen 6' (@($deletable | Where-Object { $_.Key -eq $shared } | ForEach-Object { $_.Value }) -join ' | ')
+        Test-Same 'Shared download: kept when a pack that used it failed' '' (@($deletable | Where-Object { $_.Key -eq $retry } | ForEach-Object { $_.Value }) -join ' | ')
+        Test-Same 'Shared download: a download of its own still goes' 'OptiPlex 7010' (@($deletable | Where-Object { $_.Key -eq $own } | ForEach-Object { $_.Value }) -join ' | ')
+        Remove-Item -LiteralPath $shared
+
         $csvField = Get-Method ($device.GetType('Layer8.Device.DeviceProgressDialog', $true)) 'CsvField'
         foreach ($case in @(
                 @('=1+2', "'=1+2", 'a formula becomes text'),
