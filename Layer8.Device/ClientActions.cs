@@ -138,6 +138,7 @@ namespace Layer8.Device
             { nameof(OnlineStatus), null },
             { nameof(QuickStatus), null },
             { nameof(RecentSignIns), null },
+            { nameof(WhyNotPatched), null },
             { nameof(FindSoftware), null },
             { nameof(MissingUpdates), null },
             { nameof(CheckPendingRestart), null },
@@ -497,9 +498,10 @@ namespace Layer8.Device
 
         /// <summary>
         /// A device's missing software updates by KB number, in two lists: updates deployed to it that it hasn't
-        /// installed (the client SDK's CCM_SoftwareUpdate, ComplianceState 0), and updates its last scan says it
-        /// needs that no deployment covers (the update store's CCM_UpdateStatus, Status Missing, minus the
-        /// deployed ones). The second list only knows the products and classifications the site synchronizes.
+        /// installed (the client SDK's CCM_SoftwareUpdate, ComplianceState 0, and any its last scan calls missing that
+        /// a deployment targets, CCM_TargetedUpdateEx1), and updates its last scan says it needs that no deployment
+        /// covers (the update store's CCM_UpdateStatus, Status Missing, minus the deployed ones). The second list only
+        /// knows the products and classifications the site synchronizes.
         /// </summary>
         public static string MissingUpdates(IResultObject resultObject)
         {
@@ -531,6 +533,18 @@ namespace Layer8.Device
                 }
                 else
                 {
+                    // Every update a deployment targets, installed or not. CCM_SoftwareUpdate leaves out one the agent
+                    // has finished with: on Nov 30 DEV01's scan called its deployed KB5132061 missing, CCM_SoftwareUpdate
+                    // was empty, and this list said "Needed, not deployed".
+                    HashSet<string> targetedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (ManagementObject targeted in Utility.SearchWMIToList(Utility.GetWMIScope(host, @"ccm\SoftwareUpdates\DeploymentAgent"), "SELECT UpdateId FROM CCM_TargetedUpdateEx1"))
+                    {
+                        using (targeted)
+                        {
+                            string id = UpdateGuid(targeted["UpdateId"] as string);
+                            if (id != null) targetedIds.Add(id);
+                        }
+                    }
                     ManagementScope store = Utility.GetWMIScope(host, @"ccm\SoftwareUpdates\UpdatesStore");
                     foreach (ManagementObject update in Utility.SearchWMIToList(store, "SELECT Article, Title, UniqueId FROM CCM_UpdateStatus WHERE Status = 'Missing'"))
                     {
@@ -538,8 +552,14 @@ namespace Layer8.Device
                         {
                             string key = UpdateKey(update["Article"] as string, update["Title"] as string);
                             string id = UpdateGuid(update["UniqueId"] as string);
-                            if (deployed.Contains(key) || (id != null && deployedIds.Contains(id)) || needed.Contains(key)) continue;
-                            needed.Add(key);
+                            if (deployed.Contains(key) || (id != null && deployedIds.Contains(id))) continue;
+                            if (id != null && targetedIds.Contains(id))
+                            {
+                                deployed.Add(key);
+                                needed.Remove(key);   // the store can list one KB under two IDs, the other one not targeted
+                                continue;
+                            }
+                            if (!needed.Contains(key)) needed.Add(key);
                         }
                     }
                 }
@@ -565,7 +585,7 @@ namespace Layer8.Device
         }
 
         // The update's GUID, lower case, from an ID that may carry a prefix (such as "Site_.../SUM_<guid>").
-        private static string UpdateGuid(string id)
+        internal static string UpdateGuid(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
             System.Text.RegularExpressions.MatchCollection guids = System.Text.RegularExpressions.Regex.Matches(id, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
@@ -792,6 +812,19 @@ namespace Layer8.Device
             int quickCheckMs = Layer8Settings.CheckReachable ? Layer8Settings.ReachableSeconds * 1000 : 0;
             SignInAnswer answer = SignInReader.Read(host, resultObject.ConnectionManager, ResourceId(resultObject), quickCheckMs);
             return SignInReader.Columns(answer);
+        }
+
+        /// <summary>
+        /// Why each device isn't patched: one verdict, the reason with its evidence, and the menu item to use next, in
+        /// columns that sort and export like Quick Status's. PatchReader has the rules. As for Recent Sign-ins, the
+        /// progress dialog leaves the quick offline check to this tool, so an offline device gets the site's record.
+        /// </summary>
+        public static DeviceColumns WhyNotPatched(IResultObject resultObject)
+        {
+            string host = resultObject["Name"].StringValue;
+            int quickCheckMs = Layer8Settings.CheckReachable ? Layer8Settings.ReachableSeconds * 1000 : 0;
+            PatchAnswer answer = PatchReader.Read(host, resultObject.ConnectionManager, ResourceId(resultObject), quickCheckMs);
+            return PatchReader.Columns(answer);
         }
 
         /// <summary>The record's ResourceID, or 0 when it doesn't carry one.</summary>

@@ -158,6 +158,18 @@
           </ActionAssembly>
           <DialogId>RecentSignIns</DialogId>
         </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Why Isn't It Patched?" MnemonicDisplayName="Why Isn't It Patched?" Description="One verdict per device on why its software updates aren't installed, with the reason, the evidence and what to do next (scan, restart, deployments, maintenance windows, content), from each device (the site's record when it's offline), in columns you can sort and export">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ClientActions</Type>
+            <Method>RunClientTool</Method>
+          </ActionAssembly>
+          <DialogId>WhyNotPatched</DialogId>
+        </ActionDescription>
       </ActionGroups>
     </ActionDescription>
     <ActionDescription Class="Group" DisplayName="Client Cycles" MnemonicDisplayName="Client Cycles" Description="Start a ConfigMgr client cycle on every device in the collection" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">

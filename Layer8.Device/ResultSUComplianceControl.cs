@@ -75,24 +75,33 @@ namespace Layer8.Device.PropertiesDialog
                 // it is faster to run two separate queries than one. SELECT SMS_AuthorizationList.LocalizedDisplayName FROM SMS_UpdateGroupAssignment JOIN SMS_AuthorizationList ON SMS_AuthorizationList.CI_ID = SMS_UpdateGroupAssignment.AssignedUpdateGroup WHERE SMS_UpdateGroupAssignment.AssignmentUniqueID =          
                 List<IResultObject> assignments = Utility.SearchWMIToList(ConnectionManager, "SELECT * FROM SMS_UpdateGroupAssignment");
                 List<IResultObject> updateGroups = Utility.SearchWMIToList(ConnectionManager, "SELECT * FROM SMS_AuthorizationList");
+                // Updates deployed on their own, without a group, are SMS_UpdatesAssignment: LAB's only update
+                // deployment on Nov 30 was one, and this tab listed nothing for it.
+                List<IResultObject> singleUpdates = Utility.SearchWMIToList(ConnectionManager, "SELECT AssignmentUniqueID, AssignmentName FROM SMS_UpdatesAssignment");
 
                 foreach (ManagementObject item in compliance)
                 {
-                    var assignment = assignments.Where(x => x.Properties["AssignmentUniqueID"].StringValue.Equals(item.Properties["AssignmentId"].Value)).FirstOrDefault();
+                    string id = item.Properties["AssignmentId"].Value as string;
+                    string name = null;
+                    var assignment = assignments.FirstOrDefault(x => string.Equals(x.Properties["AssignmentUniqueID"].StringValue, id, StringComparison.OrdinalIgnoreCase));
                     if (assignment != null)
                     {
-                        var updateGroup = updateGroups.Where(x => x.Properties["CI_ID"].IntegerValue.Equals(assignment.Properties["AssignedUpdateGroup"].IntegerValue)).FirstOrDefault();
-                        if (updateGroup != null)
-                        {
-                            data.Rows.Add(new ListViewItem()
-                            {
-                                Text = updateGroup["LocalizedDisplayName"].StringValue,
-                                SubItems = {
-                                    ((bool)item.Properties["IsCompliant"].Value ? "Compliant" : "Non-Compliant")
-                                }
-                            });
-                        }
+                        var updateGroup = updateGroups.FirstOrDefault(x => x.Properties["CI_ID"].IntegerValue.Equals(assignment.Properties["AssignedUpdateGroup"].IntegerValue));
+                        if (updateGroup != null) name = updateGroup["LocalizedDisplayName"].StringValue;
                     }
+                    if (name == null)
+                    {
+                        var single = singleUpdates.FirstOrDefault(x => string.Equals(x.Properties["AssignmentUniqueID"].StringValue, id, StringComparison.OrdinalIgnoreCase));
+                        if (single != null) name = single["AssignmentName"].StringValue;
+                    }
+                    // A deployment the client still has a policy for but the site doesn't (deleted since) is shown by its ID.
+                    data.Rows.Add(new ListViewItem()
+                    {
+                        Text = name ?? id + " (not on the site)",
+                        SubItems = {
+                            ((bool)item.Properties["IsCompliant"].Value ? "Compliant" : "Non-Compliant")
+                        }
+                    });
                 }
 
                 // A client that has never scanned has neither of these yet. These overloads return null when nothing

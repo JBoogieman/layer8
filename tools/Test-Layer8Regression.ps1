@@ -42,14 +42,18 @@
                  objects no fix touches, the second read's rules, the questions and the typed count, AD's refusals
                  in words, and protection from accidental deletion. Recent Sign-ins' rules on made-up events: a
                  4624's fields at both versions, which logons are people, the unlock and split-token pairs counted
-                 once, a sign-in with no session, each person's figures, and its columns and tab.
+                 once, a sign-in with no session, each person's figures, and its columns and tab. Why Isn't It
+                 Patched?'s verdicts on made-up devices: every one, their order, one KB under two IDs, the device's
+                 clock, a scan's error code, and the site's answer for an offline device.
       Settings   Layer8 Settings at their defaults (HKCU\SOFTWARE\Layer8).
       Devices    That the SMS Provider reads names escaped the way Layer8 escapes them. Every member of the
                  collection, read from the same places the Health Dashboard reads: what each column should show,
                  each device's issues and the tile counts.
       Tools      In 32-bit PowerShell, as the console runs them: Online Status, Quick Status, Client Info, Check
-                 Pending Restart, BitLocker Status, Defender Status, List Missing Updates and Recent Sign-ins on
-                 every member of the collection, through the code the Client Tools menu and its progress window use.
+                 Pending Restart, BitLocker Status, Defender Status, List Missing Updates, Why Isn't It Patched? and
+                 Recent Sign-ins on every member of the collection, through the code the Client Tools menu and its
+                 progress window use. Why Isn't It Patched?'s verdict is checked where the device's own state settles
+                 it, and its offline path like Recent Sign-ins'.
                  Each answer is checked against the Devices section's reading of that device, and the registry view
                  Check Pending Restart reads against Windows' own. Recent Sign-ins, and System Information's
                  Sign-ins tab, are checked against this script's own read of each device's logs and ProfileList
@@ -682,6 +686,7 @@ Status > List Missing Updates
 Status > Online Status (Ping)
 Status > Quick Status
 Status > Recent Sign-ins
+Status > Why Isn't It Patched?
 Client Cycles
 Client Cycles > Application Deployment Evaluation Cycle
 Client Cycles > Discovery Data Collection Cycle
@@ -749,6 +754,7 @@ Status > List Missing Updates
 Status > Online Status (Ping)
 Status > Quick Status
 Status > Recent Sign-ins
+Status > Why Isn't It Patched?
 Client Cycles
 Client Cycles > Application Deployment Evaluation Cycle
 Client Cycles > Discovery Data Collection Cycle
@@ -1186,27 +1192,52 @@ $libraryChecks = {
         # use. DriverPackDownload.Delete is the part that logs nothing, so these leave no warnings for the Log section.
         $deleteDownload = Get-Method ($driver.GetType('Layer8.DriverManager.DriverPackDownload', $true)) 'Delete'
         [string]$downloads = Join-Path $Work 'downloads'
-        [string]$pack = Join-Path $downloads 'Latitude-3300-win11-A00.cab'
+        [string]$packFile = Join-Path $downloads 'Latitude-3300-win11-A00.cab'
         [string]$elsewhere = Join-Path $outside 'Latitude-3300-win11-A00.cab'
         New-Item -ItemType Directory -Path $downloads | Out-Null
-        [IO.File]::WriteAllBytes($pack, (New-Object byte[] (2MB + 1)))
+        [IO.File]::WriteAllBytes($packFile, (New-Object byte[] (2MB + 1)))
         [IO.File]::WriteAllText($elsewhere, 'pack')
         $callArgs = [object[]]@($downloads, $elsewhere, [long]0)
         $kept = $deleteDownload.Invoke($null, $callArgs)
         if ($kept -and (Test-Path -LiteralPath $elsewhere)) { Add-Check PASS 'Download cleanup: a file outside the download folder stays' $kept }
         else { Add-Check FAIL 'Download cleanup: a file outside the download folder stays' "kept: '$kept', still there: $(Test-Path -LiteralPath $elsewhere)" }
-        $lock = [IO.File]::Open($pack, 'Open', 'Read', 'None')
-        try { $callArgs = [object[]]@($downloads, $pack, [long]0); $kept = $deleteDownload.Invoke($null, $callArgs) } finally { $lock.Dispose() }
-        if ($kept -and (Test-Path -LiteralPath $pack)) { Add-Check PASS 'Download cleanup: a download in use is kept, with the reason' $kept }
-        else { Add-Check FAIL 'Download cleanup: a download in use is kept, with the reason' "kept: '$kept', still there: $(Test-Path -LiteralPath $pack)" }
-        $callArgs = [object[]]@($downloads, $pack, [long]0)
+        $lock = [IO.File]::Open($packFile, 'Open', 'Read', 'None')
+        try { $callArgs = [object[]]@($downloads, $packFile, [long]0); $kept = $deleteDownload.Invoke($null, $callArgs) } finally { $lock.Dispose() }
+        if ($kept -and (Test-Path -LiteralPath $packFile)) { Add-Check PASS 'Download cleanup: a download in use is kept, with the reason' $kept }
+        else { Add-Check FAIL 'Download cleanup: a download in use is kept, with the reason' "kept: '$kept', still there: $(Test-Path -LiteralPath $packFile)" }
+        $callArgs = [object[]]@($downloads, $packFile, [long]0)
         $kept = $deleteDownload.Invoke($null, $callArgs)
-        if ($null -eq $kept -and -not (Test-Path -LiteralPath $pack) -and $callArgs[2] -eq 2) { Add-Check PASS 'Download cleanup: a finished pack''s download goes' "$($callArgs[2]) MB freed" }
-        else { Add-Check FAIL 'Download cleanup: a finished pack''s download goes' "kept: '$kept', still there: $(Test-Path -LiteralPath $pack), MB: $($callArgs[2])" }
-        $callArgs = [object[]]@($downloads, $pack, [long]0)
+        if ($null -eq $kept -and -not (Test-Path -LiteralPath $packFile) -and $callArgs[2] -eq 2) { Add-Check PASS 'Download cleanup: a finished pack''s download goes' "$($callArgs[2]) MB freed" }
+        else { Add-Check FAIL 'Download cleanup: a finished pack''s download goes' "kept: '$kept', still there: $(Test-Path -LiteralPath $packFile), MB: $($callArgs[2])" }
+        $callArgs = [object[]]@($downloads, $packFile, [long]0)
         $kept = $deleteDownload.Invoke($null, $callArgs)
         if ($null -eq $kept -and $callArgs[2] -eq -1) { Add-Check PASS 'Download cleanup: a download already gone is fine' 'nothing to delete' }
         else { Add-Check FAIL 'Download cleanup: a download already gone is fine' "kept: '$kept', MB: $($callArgs[2])" }
+
+        # Two models can share one download (Lenovo's M70a, M90a and M90a Pro Gen 6 are one 2 GB file): it stays until
+        # the run is done, then goes once, unless a pack that used it failed (1.2.0.39). Deletable decides and logs
+        # nothing, so no made-up models reach the Layer8 log; the checks above cover the delete itself.
+        $instance = [Reflection.BindingFlags]'Instance, Public, NonPublic'
+        $runType = $driver.GetType('Layer8.DriverManager.DriverPackDownloads', $true)
+        $run = [Activator]::CreateInstance($runType, $true)
+        $imported = $runType.GetMethod('Imported', $instance)
+        $failed = $runType.GetMethod('Failed', $instance)
+        [string]$shared = Join-Path $downloads 'tc_m90a_gen6-m90a_pro_gen6-m70a_gen6_w11_24_25_202603.exe'
+        [string]$retry = Join-Path $downloads 'Latitude-5x40-win11-A05.cab'
+        [string]$own = Join-Path $downloads 'OptiPlex-7010-win11-A01.cab'
+        [IO.File]::WriteAllText($shared, 'pack')
+        [void]$imported.Invoke($run, [object[]]@($shared, 'M70a Gen 6'))
+        if (Test-Path -LiteralPath $shared) { Add-Check PASS 'Shared download: still there after the first model''s import' $shared }
+        else { Add-Check FAIL 'Shared download: still there after the first model''s import' "$shared was deleted" }
+        [void]$imported.Invoke($run, [object[]]@($shared, 'M90a Gen 6'))
+        [void]$imported.Invoke($run, [object[]]@($retry, 'Latitude 5440'))
+        [void]$failed.Invoke($run, [object[]]@($retry, 'Latitude 5540'))
+        [void]$imported.Invoke($run, [object[]]@($own, 'OptiPlex 7010'))
+        $deletable = @($runType.GetMethod('Deletable', $instance).Invoke($run, $null))
+        Test-Same 'Shared download: goes once, for both models' 'M70a Gen 6, M90a Gen 6' (@($deletable | Where-Object { $_.Key -eq $shared } | ForEach-Object { $_.Value }) -join ' | ')
+        Test-Same 'Shared download: kept when a pack that used it failed' '' (@($deletable | Where-Object { $_.Key -eq $retry } | ForEach-Object { $_.Value }) -join ' | ')
+        Test-Same 'Shared download: a download of its own still goes' 'OptiPlex 7010' (@($deletable | Where-Object { $_.Key -eq $own } | ForEach-Object { $_.Value }) -join ' | ')
+        Remove-Item -LiteralPath $shared
 
         $csvField = Get-Method ($device.GetType('Layer8.Device.DeviceProgressDialog', $true)) 'CsvField'
         foreach ($case in @(
@@ -1916,6 +1947,155 @@ $libraryChecks = {
         Test-Same 'Recent sign-ins: tab, the site''s status line' ("Not found in DNS. Site as of {0}, which sees the keyboard only" -f $asOf.ToString('g')) $siteTable.Note
         Test-Same 'Recent sign-ins: tab, empty logs, and what couldn''t be read' 'the device''s logs are empty; profile list: access denied' ($tableMethod.Invoke($null, [object[]]@((New-SignInAnswer @{ Source = 'Device' } @() @('profile list: access denied'))))).Note
 
+        # Why Isn't It Patched?'s rules (PatchReader.Judge and JudgeSite, 1.2.0.40), on made-up devices: every verdict
+        # and their order, "(+N more)", one KB under two IDs, the device's clock, a scan's error, and the site's answer.
+        $patchReader = $device.GetType('Layer8.Device.PatchReader', $true)
+        $judge = Get-Method $patchReader 'Judge'
+        $judgeSite = Get-Method $patchReader 'JudgeSite'
+        $patchColumns = Get-Method $patchReader 'Columns'
+        # The comma keeps a list a list: PowerShell unrolls one a function returns, and an empty one comes back as nothing.
+        function Get-PatchField($Object, [string]$Name) { $Object = $Object.PSObject.BaseObject; , $Object.GetType().GetField($Name).GetValue($Object) }
+        function New-PatchObject([string]$TypeName, [hashtable]$Fields) {
+            $type = $device.GetType("Layer8.Device.$TypeName", $true)
+            $object = [Activator]::CreateInstance($type, $true)
+            # BaseObject: a value that came out of a PowerShell function can be wrapped, and reflection wants the value.
+            foreach ($name in $Fields.Keys) { $value = $Fields[$name]; if ($null -ne $value) { $value = $value.PSObject.BaseObject }; $type.GetField($name).SetValue($object, $value) }
+            $object
+        }
+        function ConvertTo-Code([string]$Hex) { [Convert]::ToUInt32($Hex, 16) }
+        $patchNow = [datetime]'2026-11-30 12:00'
+        $id1 = '00000000-0000-4000-8000-000000000001'
+        $id2 = '00000000-0000-4000-8000-000000000002'
+        $id3 = '00000000-0000-4000-8000-000000000003'
+        $dep1 = '00000000-0000-4000-8000-0000000000d1'
+        # One made-up device. Missing: @(id, KB) pairs; Agent: hashtables of AgentUpdate's fields plus Assignments;
+        # Deployments: hashtables of Deployment's; Windows: @(start, end) pairs; Site: id to SiteUpdate's fields.
+        function New-PatchFacts([hashtable]$Spec) {
+            # BaseObject: the function's output comes back wrapped, and SetValue on the wrapper fails ("Object does not match target type").
+            $facts = (New-PatchObject 'PatchFacts' @{ Now = $patchNow; DeviceNow = $patchNow; LastScan = $patchNow.AddDays(-1); NotScanningDays = [int]14; LowDiskGB = [int]10 }).PSObject.BaseObject
+            foreach ($key in $Spec.Keys) {
+                $value = $Spec[$key]
+                switch ($key) {
+                    'Missing' { foreach ($pair in $value) { (Get-PatchField $facts 'Missing').Add((New-PatchObject 'NeededUpdate' @{ Id = $pair[0]; Kb = $pair[1] })) } }
+                    'Agent' {
+                        foreach ($fields in $value) {
+                            $copy = @{} + $fields
+                            $assignments = $copy['Assignments']; $copy.Remove('Assignments')
+                            $agent = (New-PatchObject 'AgentUpdate' $copy).PSObject.BaseObject
+                            foreach ($assignment in @($assignments)) { if ($assignment) { (Get-PatchField $agent 'Assignments').Add($assignment) } }
+                            (Get-PatchField $facts 'Agent').Add($fields.Id, $agent)
+                        }
+                    }
+                    'Deployments' { foreach ($fields in $value) { (Get-PatchField $facts 'Deployments').Add($fields.Id, (New-PatchObject 'Deployment' $fields)) } }
+                    'Windows' { foreach ($pair in $value) { (Get-PatchField $facts 'Windows').Add((New-PatchObject 'ServiceWindow' @{ Start = $pair[0]; End = $pair[1] })) } }
+                    'Site' { foreach ($siteId in $value.Keys) { (Get-PatchField $facts 'Site').Add($siteId, (New-PatchObject 'SiteUpdate' $value[$siteId])) } }
+                    'InstalledKbs' {
+                        $kbs = New-Object 'System.Collections.Generic.Dictionary[string,string]' ([StringComparer]::OrdinalIgnoreCase)
+                        foreach ($kb in $value.Keys) { $kbs.Add($kb, $value[$kb]) }
+                        $facts.GetType().GetField('InstalledKbs').SetValue($facts, $kbs)
+                    }
+                    default { if ($null -ne $value) { $value = $value.PSObject.BaseObject }; $facts.GetType().GetField($key).SetValue($facts, $value) }
+                }
+            }
+            $facts
+        }
+        # The answer's verdict, Why and Missing column for one made-up device, against what they should be.
+        function Test-Patch([string]$Check, [hashtable]$Spec, [string]$Verdict, [string[]]$WhyHas, [string]$Missing) {
+            try {
+                $facts = New-PatchFacts $Spec
+                $answer = $judge.Invoke($null, [object[]]@($facts.PSObject.BaseObject))
+                $columns = $patchColumns.Invoke($null, [object[]]@($answer.PSObject.BaseObject))
+                $why = [string](Get-PatchField $answer 'Why')
+                $name = [string](Get-PatchField $answer 'VerdictName')
+                $missingText = "$(@($columns.Cells | Where-Object Column -eq 'Missing' | ForEach-Object Text))"
+                $wrong = New-Object System.Collections.Generic.List[string]
+                if ($name -cne $Verdict) { $wrong.Add("verdict '$name', expected '$Verdict'") }
+                foreach ($part in $WhyHas) { if (-not $why.Contains($part)) { $wrong.Add("Why doesn't say '$part'") } }
+                if ($Missing -and $missingText -cne $Missing) { $wrong.Add("Missing '$missingText', expected '$Missing'") }
+                if ($wrong.Count) { Add-Check FAIL "Why isn't it patched: $Check" (($wrong -join '; ') + " (Why: $why)") }
+                else { Add-Check PASS "Why isn't it patched: $Check" "$name`: $why" }
+                $answer
+            }
+            catch { Add-Check FAIL "Why isn't it patched: $Check" "it threw: $(Get-Message $_.Exception)" }
+        }
+        $required = { param($state, [uint32]$code = 0, $percent = 0) @{ Id = $id1; Kb = 'KB1000001'; Missing = $true; State = [int]$state; Error = $code; Percent = [int]$percent; Assignments = @($dep1) } }
+        $deployment = { param($deadline, $start = $null, $override = $false) $fields = @{ Id = $dep1; Name = 'Patch Tuesday'; OverrideWindows = [bool]$override }; if ($deadline) { $fields.Deadline = [datetime]$deadline }; if ($start) { $fields.Start = [datetime]$start }; $fields }
+
+        [void](Test-Patch 'no client' @{ NoClient = $true } 'No client' @('No ConfigMgr client'))
+        [void](Test-Patch 'software updates turned off' @{ UpdatesOff = $true } 'Updates turned off' @('turn software updates off'))
+        [void](Test-Patch 'never scanned' @{ LastScan = $null } 'Not scanning' @('never finished', 'Software Updates Scan Cycle'))
+        [void](Test-Patch 'last scan 20 days ago, at 14' @{ LastScan = $patchNow.AddDays(-20) } 'Not scanning' @('20 days ago'))
+        [void](Test-Patch 'last scan failed, with its code' @{ ScanState = [int]5; ScanStateTime = $patchNow.AddHours(-1); ScanError = (ConvertTo-Code '80244022') } 'Not scanning' @('failed', '0x80244022', 'WUAHandler.log'))
+        [void](Test-Patch 'a failure older than the last scan doesn''t count' @{ ScanState = [int]5; ScanStateTime = $patchNow.AddDays(-3) } 'Patched' @('found nothing'))
+        [void](Test-Patch 'restart pending, over a not deployed update' @{ Restart = 'ConfigMgr'; Missing = @(, @($id1, 'KB1000001')) } 'Restart pending' @('ConfigMgr', 'Restart Computer', 'also: Not deployed'))
+        [void](Test-Patch 'scan disagrees: Windows has the KB' @{ Missing = @(, @($id1, 'KB1000001')); InstalledKbs = @{ 'KB1000001' = '11/14/2026' } } 'Scan disagrees with Windows' @('KB1000001', 'installed on 11/14/2026'))
+        [void](Test-Patch 'scan disagrees: the agent installed it' @{ Missing = @(, @($id1, 'KB1000001')); Agent = @((& $required 12)) } 'Scan disagrees with Windows' @('the client installed it'))
+        [void](Test-Patch 'install failed, with its code' @{ Agent = @((& $required 13 (ConvertTo-Code '80070643'))) } 'Install failed' @('KB1000001', '0x80070643'))
+        [void](Test-Patch 'failed and retrying' @{ Agent = @((& $required 21 (ConvertTo-Code '80070643'))) } 'Install failed' @('will retry'))
+        [void](Test-Patch 'content not found is Content, not a failure' @{ Agent = @((& $required 13 (ConvertTo-Code '87D00607'))) } 'Content' @('0x87D00607'))
+        [void](Test-Patch 'cache too small is Content' @{ Agent = @((& $required 13 (ConvertTo-Code '87D01201'))) } 'Content' @('0x87D01201'))
+        [void](Test-Patch 'waiting for a maintenance window (client state)' @{ Agent = @((& $required 14)); Windows = @(, @($patchNow.AddHours(10), $patchNow.AddHours(12))) } 'Waiting for a maintenance window' @('next window'))
+        [void](Test-Patch 'past its deadline, outside every window' @{ Agent = @((& $required 0)); Deployments = @((& $deployment $patchNow.AddDays(-1))); Windows = @(, @($patchNow.AddHours(10), $patchNow.AddHours(12))) } 'Waiting for a maintenance window' @('deadline passed', 'next window'))
+        [void](Test-Patch 'past its deadline, inside a window: overdue' @{ Agent = @((& $required 0)); Deployments = @((& $deployment $patchNow.AddDays(-1))); Windows = @(, @($patchNow.AddHours(-1), $patchNow.AddHours(1))) } 'Overdue, not started' @('Deployment Evaluation Cycle'))
+        [void](Test-Patch 'a deployment that overrides windows: overdue' @{ Agent = @((& $required 0)); Deployments = @((& $deployment $patchNow.AddDays(-1) $null $true)); Windows = @(, @($patchNow.AddHours(10), $patchNow.AddHours(12))) } 'Overdue, not started' @('deadline passed'))
+        [void](Test-Patch 'past its deadline, no windows: overdue' @{ Agent = @((& $required 0)); Deployments = @((& $deployment $patchNow.AddDays(-1))) } 'Overdue, not started' @('hasn''t started it'))
+        [void](Test-Patch 'downloading' @{ Agent = @((& $required 5 0 40)) } 'Content' @('downloading, 40%'))
+        [void](Test-Patch 'content in no package' @{ Agent = @((& $required 0)); Deployments = @((& $deployment $patchNow.AddDays(-1))); Site = @{ $id1 = @{ Kb = 'KB1000001'; ContentProvisioned = $false } } } 'Content' @('isn''t in any deployment package'))
+        $lowDisk = Test-Patch 'downloading with C: below low disk' @{ Agent = @((& $required 5 0 10)); FreeGB = [double]2 } 'Content' @('(+1 more)')
+        if ($lowDisk) { Test-Text 'Why isn''t it patched: low disk named among the reasons' (@(foreach ($reason in (Get-PatchField $lowDisk 'Reasons')) { Get-PatchField $reason 'Text' }) -join ' | ') 'C: has 2.0 GB free' }
+        [void](Test-Patch 'installing' @{ Agent = @((& $required 7)) } 'In progress' @('installing'))
+        [void](Test-Patch 'waiting for the user to sign off' @{ Agent = @((& $required 16)) } 'In progress' @('sign off'))
+        [void](Test-Patch 'deadline ahead' @{ Agent = @((& $required 0)); Deployments = @((& $deployment $patchNow.AddDays(2))) } 'Not due yet' @('deadline', 'device time'))
+        [void](Test-Patch 'deployment not started yet' @{ Agent = @((& $required 0)); Deployments = @((& $deployment $null $patchNow.AddDays(1))) } 'Not due yet' @('starts'))
+        [void](Test-Patch 'available, no deadline' @{ Agent = @((& $required 0)); Deployments = @((& $deployment $null)) } 'Available only' @('Software Center'))
+        [void](Test-Patch 'needed, not deployed' @{ Missing = @(, @($id1, 'KB1000001')) } 'Not deployed' @('no deployment targets it') '0 deployed, 1 not deployed')
+        [void](Test-Patch 'superseded and not deployed: left out' @{ Missing = @(, @($id1, 'KB1000001')); Site = @{ $id1 = @{ Kb = 'KB1000001'; Superseded = $true; ContentProvisioned = $true } } } 'Patched' @() 'None (+1 superseded or expired, left out)')
+        [void](Test-Patch 'nothing missing' @{} 'Patched' @('found nothing') 'None')
+        [void](Test-Patch 'the order: failed beats not due and not deployed' @{ Missing = @(@($id2, 'KB1000002'), @($id3, 'KB1000003')); Agent = @((& $required 13 (ConvertTo-Code '80070643')), @{ Id = $id2; Kb = 'KB1000002'; Missing = $true; State = [int]0; Assignments = @($dep1) }); Deployments = @((& $deployment $patchNow.AddDays(2))) } 'Install failed' @('KB1000001', 'also: Not due yet, Not deployed') '2 deployed, 1 not deployed')
+        [void](Test-Patch 'two of one verdict' @{ Missing = @(@($id1, 'KB1000001'), @($id2, 'KB1000002')) } 'Not deployed' @('(+1 more)') '0 deployed, 2 not deployed')
+        [void](Test-Patch 'one KB under two IDs counts once, as deployed' @{ Missing = @(@($id1, 'KB5132061'), @($id2, 'KB5132061')); Agent = @(@{ Id = $id1; Kb = 'KB5132061'; State = [int]0; Assignments = @($dep1) }); Deployments = @((& $deployment $null)) } 'Available only' @('KB5132061') '1 deployed, 0 not deployed')
+
+        $clock = Get-Method $patchReader 'DeviceClock'
+        Test-Same 'Why isn''t it patched: a client time marked +000 is the device''s clock' '2026-11-30 22:00' ($clock.Invoke($null, [object[]]@('20261130220000.000000+000'))).ToString('yyyy-MM-dd HH:mm')
+        Test-Same 'Why isn''t it patched: a client time marked +*** too' '2026-11-14 14:38' ($clock.Invoke($null, [object[]]@('20261114143800.000000+***'))).ToString('yyyy-MM-dd HH:mm')
+        Test-Same 'Why isn''t it patched: the agent''s "no deadline" is none' $null $clock.Invoke($null, [object[]]@('19691231180000.000000+000'))
+        $scanError = Get-Method $patchReader 'ScanErrorIn'
+        Test-Same 'Why isn''t it patched: a completed scan''s parameters carry no error' '0' $scanError.Invoke($null, [object[]]@(, [string[]]@('1', 'http://CM01.lab.internal:8530')))
+        Test-Same 'Why isn''t it patched: a scan error in hex' ((ConvertTo-Code '80244022').ToString()) $scanError.Invoke($null, [object[]]@(, [string[]]@('0x80244022', 'x')))
+        Test-Same 'Why isn''t it patched: a scan error as a negative number' ((ConvertTo-Code '80244022').ToString()) $scanError.Invoke($null, [object[]]@('-2145107934'))
+        $missingText = Get-Method $patchReader 'MissingText'
+        Test-Same 'Why isn''t it patched: Missing, every part' '1 deployed, 2 not deployed (+3 superseded or expired, left out)' $missingText.Invoke($null, [object[]]@([int]1, [int]2, [int]3))
+
+        # The site's answer for an offline device: always Can't reach, with the site's best reason in Why.
+        function Test-PatchSite([string]$Check, [hashtable]$Fields, $Required, [string[]]$WhyHas) {
+            try {
+                $all = @{ Found = $true; IsClient = $true; Now = $patchNow; LastPolicyRequest = $patchNow.AddHours(-3) }
+                foreach ($key in $Fields.Keys) { $all[$key] = $Fields[$key] }
+                $facts = (New-PatchObject 'SitePatchFacts' $all).PSObject.BaseObject
+                foreach ($fields in @($Required)) { if ($fields) { (Get-PatchField $facts 'Required').Add((New-PatchObject 'SiteRequired' $fields).PSObject.BaseObject) } }
+                $answer = $judgeSite.Invoke($null, [object[]]@($facts.PSObject.BaseObject))
+                $columns = $patchColumns.Invoke($null, [object[]]@($answer.PSObject.BaseObject))
+                $cells = @{}
+                foreach ($cell in $columns.Cells) { $cells[$cell.Column] = $cell.Text }
+                $wrong = New-Object System.Collections.Generic.List[string]
+                if ($cells['Verdict'] -cne "Can't reach") { $wrong.Add("verdict '$($cells['Verdict'])'") }
+                foreach ($part in $WhyHas) { if (-not $cells['Why'].Contains($part)) { $wrong.Add("Why doesn't say '$part'") } }
+                if ($cells['Last scan'] -cne 'Unknown (offline)') { $wrong.Add("Last scan '$($cells['Last scan'])'") }
+                if ($cells['Source'] -cne ('Site as of ' + $patchNow.AddHours(-3).ToString('g'))) { $wrong.Add("Source '$($cells['Source'])'") }
+                if ($wrong.Count) { Add-Check FAIL "Why isn't it patched, offline: $Check" (($wrong -join '; ') + " (Why: $($cells['Why']))") }
+                else { Add-Check PASS "Why isn't it patched, offline: $Check" $cells['Why'] }
+            }
+            catch { Add-Check FAIL "Why isn't it patched, offline: $Check" "it threw: $(Get-Message $_.Exception)" }
+        }
+        Test-PatchSite 'no client record' @{ IsClient = $false } $null @("The site's last word", 'No client')
+        Test-PatchSite 'its client check failed' @{ CheckPass = [int]2 } $null @('Client check failed')
+        Test-PatchSite 'nothing required' @{} $null @('Patched')
+        Test-PatchSite 'failed to install, with the deployment''s code' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Enforcement = [int]11; Error = (ConvertTo-Code '80070643'); Deployed = $true } @('Install failed', 'KB1000001', '0x80070643')
+        Test-PatchSite 'installed, but required: as DEV01' @{} @{ CiId = [int]1; Kb = 'KB5132061'; Enforcement = [int]10; Deployed = $true } @('Scan disagrees with Windows', 'KB5132061')
+        Test-PatchSite 'waiting for content' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Enforcement = [int]2; Deployed = $true } @('Content', 'waiting for its content')
+        Test-PatchSite 'past its deadline, nothing started' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Deployed = $true; Deadline = $patchNow.AddDays(-2); ContentProvisioned = $true } @('Overdue, not started')
+        Test-PatchSite 'required, superseded and not deployed: left out' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Superseded = $true } @('Patched')
+
         # Ctrl+C in a list, and a failure with no message.
         Add-Type -AssemblyName System.Windows.Forms
         $list = New-Object Windows.Forms.ListView
@@ -2573,6 +2753,7 @@ $clientTools = [ordered]@{
     BitLockerStatus     = 'BitLocker Status'
     DefenderStatus      = 'Defender Status'
     MissingUpdates      = 'List Missing Updates'
+    WhyNotPatched       = 'Why Isn''t It Patched?'
     QuickStatus         = 'Quick Status'
     RecentSignIns       = 'Recent Sign-ins'
 }
@@ -2650,7 +2831,7 @@ public static class Layer8ToolRunner
                 for (int t = 0; t < tools.Length; t++)
                 {
                     // As DeviceProgressDialog's constructor decides it.
-                    RunOne(calls[device * tools.Length + t], records[device], runs[t], checkReachable && tools[t] != "OnlineStatus" && tools[t] != "RecentSignIns", reachableMs,
+                    RunOne(calls[device * tools.Length + t], records[device], runs[t], checkReachable && tools[t] != "OnlineStatus" && tools[t] != "RecentSignIns" && tools[t] != "WhyNotPatched", reachableMs,
                         isComputerName, ensureReachable, waitForResult, describeFailure, unwrap);
                 }
             }));
@@ -2741,7 +2922,7 @@ $toolChecks = {
     param([string]$BuildDir, [string]$ConsoleBin, [string]$Server, [string]$CollectionId, [string[]]$Tools, [int]$TimeoutSeconds, [string]$ResolverSource, [string]$RunnerSource, [string]$OfflineName)
     $ErrorActionPreference = 'Stop'
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $answer = [pscustomobject]@{ Calls = @(); Registry = @(); Values = @(); SignInTabs = @(); SignInOffline = $null; SignInOverlap = $null; Error = $null; ReadySeconds = 0; Seconds = 0; Reachable = '' }
+    $answer = [pscustomobject]@{ Calls = @(); Registry = @(); Values = @(); SignInTabs = @(); SignInOffline = $null; SignInOverlap = $null; PatchOffline = $null; Error = $null; ReadySeconds = 0; Seconds = 0; Reachable = '' }
     function Get-Message($Exception) {
         while ($Exception.InnerException -and ($Exception -is [Management.Automation.MethodInvocationException] -or $Exception -is [Reflection.TargetInvocationException])) { $Exception = $Exception.InnerException }
         $Exception.Message
@@ -2820,6 +3001,22 @@ $toolChecks = {
                 catch { $offline.Error = Get-Message $_.Exception }
                 $offline.Seconds = $offlineWatch.Elapsed.TotalSeconds
                 $answer.SignInOffline = $offline
+            }
+            # Why Isn't It Patched?'s offline path, the same way: PatchReader.Read with the quick check, the site answering.
+            if ($Tools -contains 'WhyNotPatched' -and $lender) {
+                $patchReader = $device.GetType('Layer8.Device.PatchReader', $true)
+                $offlineWatch = [Diagnostics.Stopwatch]::StartNew()
+                $offline = [pscustomobject]@{ Name = $OfflineName; Lender = $lender.Name; ResourceId = $lender.ResourceId; Status = $null; Cells = @(); Seconds = 0; Error = $null }
+                try {
+                    $quickCheckMs = $(if ($checkReachable) { $reachableMs } else { 0 })
+                    $siteAnswer = (Get-Method $patchReader 'Read').Invoke($null, [object[]]@($OfflineName, $connection.PSObject.BaseObject, [int]$lender.ResourceId, [int]$quickCheckMs))
+                    $siteColumns = (Get-Method $patchReader 'Columns').Invoke($null, [object[]]@($siteAnswer))
+                    $offline.Status = $siteColumns.Status
+                    $offline.Cells = @(foreach ($cell in $siteColumns.Cells) { [pscustomobject]@{ Column = $cell.Column; Text = $cell.Text } })
+                }
+                catch { $offline.Error = Get-Message $_.Exception }
+                $offline.Seconds = $offlineWatch.Elapsed.TotalSeconds
+                $answer.PatchOffline = $offline
             }
         }
         finally {
@@ -2990,11 +3187,19 @@ function Get-MissingUpdatesText([string]$Name) {
                 Where-Object { $_.LastCompletionTime -is [datetime] -and $_.LastCompletionTime.Year -gt 2000 })
             if (-not $scans) { $note = 'No update scan yet' }
             else {
+                # What a deployment targets (1.2.0.40): a scanned-missing update in it is deployed, even when
+                # CCM_SoftwareUpdate leaves it out, as DEV01's KB5132061 on Nov 30.
+                $targeted = New-Object 'System.Collections.Generic.HashSet[string]'
+                foreach ($update in Get-CimInstance -CimSession $session -Namespace 'root\ccm\SoftwareUpdates\DeploymentAgent' -Query 'SELECT UpdateId FROM CCM_TargetedUpdateEx1') {
+                    $id = & $guidOf $update.UpdateId
+                    if ($id) { [void]$targeted.Add($id) }
+                }
                 foreach ($update in Get-CimInstance -CimSession $session -Namespace 'root\ccm\SoftwareUpdates\UpdatesStore' -Query "SELECT Article, Title, UniqueId FROM CCM_UpdateStatus WHERE Status = 'Missing'") {
                     $updateKey = & $keyOf $update.Article $update.Title
                     $id = & $guidOf $update.UniqueId
-                    if ($deployed.Contains($updateKey) -or ($id -and $deployedIds.Contains($id)) -or $needed.Contains($updateKey)) { continue }
-                    $needed.Add($updateKey)
+                    if ($deployed.Contains($updateKey) -or ($id -and $deployedIds.Contains($id))) { continue }
+                    if ($id -and $targeted.Contains($id)) { $deployed.Add($updateKey); [void]$needed.Remove($updateKey); continue }
+                    if (-not $needed.Contains($updateKey)) { $needed.Add($updateKey) }
                 }
             }
         }
@@ -3337,6 +3542,97 @@ function Test-SignInOffline($Offline) {
     else { Add-Result PASS $check ('{0:0.0} s: {1}; {2}' -f $Offline.Seconds, $Offline.Status, (@(foreach ($column in $want.Keys) { if ($want[$column]) { "${column}: $($want[$column])" } }) -join '; ')) }
 }
 
+# Why Isn't It Patched?, read again by this script from the client's own classes: enough to say the verdict when the
+# device's state settles it (no client, updates off, not scanning, a restart, a scan Windows disagrees with, nothing
+# missing). The verdicts that hang on a deployment's state (failed, windows, content, deadlines) are the Library's.
+function Read-PatchState([string]$Name, [string]$Restart) {
+    $state = [pscustomobject]@{ Expected = $null; Why = $null; LastScan = $null; Missing = 0; Error = $null }
+    $session = $null
+    try {
+        $session = New-CimSession -ComputerName $Name -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60
+        try {
+            $config = @(Get-CimInstance -CimSession $session -Namespace 'root\ccm\Policy\Machine\ActualConfig' -Query 'SELECT Enabled FROM CCM_SoftwareUpdatesClientConfig')
+            $scans = @(Get-CimInstance -CimSession $session -Namespace 'root\ccm\ScanAgent' -Query 'SELECT LastCompletionTime FROM CCM_ScanUpdateSourceHistory' |
+                Where-Object { $_.LastCompletionTime -is [datetime] -and $_.LastCompletionTime.Year -gt 2000 })
+        }
+        catch {
+            if (Test-CimError $_ 'InvalidNamespace', 'InvalidClass') { $state.Expected = 'No client'; $state.Why = 'no client classes'; return $state }
+            throw
+        }
+        if ($config.Count -and $config[0].Enabled -eq $false) { $state.Expected = 'Updates turned off'; $state.Why = 'Enabled false'; return $state }
+        if ($scans) { $state.LastScan = ($scans | Sort-Object LastCompletionTime -Descending | Select-Object -First 1).LastCompletionTime }
+        $days = 14
+        $setting = Get-ItemProperty -LiteralPath 'HKCU:\SOFTWARE\Layer8' -Name NotScanningDays -ErrorAction SilentlyContinue
+        if ($setting -and $setting.NotScanningDays -is [int]) { $days = $setting.NotScanningDays }
+        $guidOf = { param($id) $found = [regex]::Matches([string]$id, '[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}'); if ($found.Count) { $found[$found.Count - 1].Value.ToLowerInvariant() } }
+        $missing = @{}
+        foreach ($update in Get-CimInstance -CimSession $session -Namespace 'root\ccm\SoftwareUpdates\UpdatesStore' -Query "SELECT Article, UniqueId FROM CCM_UpdateStatus WHERE Status = 'Missing'") {
+            $missing[(& $guidOf $update.UniqueId)] = "KB$($update.Article)"
+        }
+        $finished = @{}
+        foreach ($update in Get-CimInstance -CimSession $session -Namespace 'root\ccm\SoftwareUpdates\DeploymentAgent' -Query 'SELECT UpdateId, UpdateStatus FROM CCM_TargetedUpdateEx1') {
+            if ([int]$update.UpdateStatus -eq 12) { $finished[(& $guidOf $update.UpdateId)] = $true }
+        }
+        foreach ($update in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -Query 'SELECT UpdateID, ArticleID FROM CCM_SoftwareUpdate WHERE ComplianceState = 0') {
+            $id = & $guidOf $update.UpdateID
+            if (-not $missing.ContainsKey($id)) { $missing[$id] = "KB$($update.ArticleID)" }
+        }
+        $state.Missing = @($missing.Values | Sort-Object -Unique).Count
+        if (-not $state.LastScan) { $state.Expected = 'Not scanning'; $state.Why = 'no finished scan'; return $state }
+        if (((Get-Date) - $state.LastScan).TotalDays -ge $days) { $state.Expected = 'Not scanning'; $state.Why = "last scan over $days days ago"; return $state }
+        if ($Restart -and $Restart -ne 'No') { $state.Expected = 'Restart pending'; $state.Why = $Restart; return $state }
+        if ($missing.Count -eq 0) { $state.Expected = 'Patched'; $state.Why = 'nothing missing'; return $state }
+        $installed = @(Get-CimInstance -CimSession $session -Namespace 'root\cimv2' -Query 'SELECT HotFixID FROM Win32_QuickFixEngineering' | ForEach-Object { "$($_.HotFixID)".Trim() })
+        $behind = @($missing.Keys | Where-Object { $finished.ContainsKey($_) -or $installed -contains $missing[$_] } | ForEach-Object { $missing[$_] } | Sort-Object -Unique)
+        if ($behind) { $state.Expected = "Scan disagrees with Windows"; $state.Why = "$($behind -join ', ') missing per the scan, installed per Windows or the agent" }
+        else { $state.Why = "$($missing.Count) missing, verdict hangs on deployment states (the Library's)" }
+    }
+    catch { $state.Error = $_.Exception.Message.Trim() }
+    finally { if ($session) { Remove-CimSession -CimSession $session -ErrorAction SilentlyContinue } }
+    $state
+}
+
+# Why Isn't It Patched?'s columns on one device against this script's read of it.
+function Test-PatchColumns([string]$Check, $Call, $Read) {
+    if ($Call.State -ne 'Completed') { Add-Result FAIL $Check "expected a verdict, got '$($Call.Text)'"; return }
+    $cell = @{}
+    foreach ($entry in $Call.Cells) { $cell[$entry.Column] = "$($entry.Text)" }
+    $wrong = New-Object System.Collections.Generic.List[string]
+    foreach ($column in 'Verdict', 'Why', 'Missing', 'Deadline (device time)', 'Last scan', 'Source') { if (-not $cell.ContainsKey($column)) { $wrong.Add("no $column column") } }
+    if ($Read.Expected -and $cell['Verdict'] -cne $Read.Expected) { $wrong.Add("Verdict '$($cell['Verdict'])', the script expects '$($Read.Expected)' ($($Read.Why))") }
+    if ($Read.LastScan -and $cell['Last scan'] -cne $Read.LastScan.ToString('g')) { $wrong.Add("Last scan '$($cell['Last scan'])', the script reads '$($Read.LastScan.ToString('g'))'") }
+    if ($Read.Expected -eq 'Patched' -and $cell['Missing'] -cne 'None') { $wrong.Add("Missing '$($cell['Missing'])', the script finds none") }
+    if ($cell['Source'] -notlike 'Device*') { $wrong.Add("Source '$($cell['Source'])', expected the device") }
+    if ($wrong.Count) { Add-Result FAIL $Check ($wrong -join '; ') }
+    elseif (-not $Read.Expected) { Add-Result INFO $Check "$($cell['Verdict']): $($cell['Why']) (this script: $($Read.Why))" }
+    else { Add-Result PASS $Check "$($cell['Verdict']): $($cell['Why'])" }
+}
+
+# The offline path: a name that isn't in DNS with a real client's ResourceID. The site answers, labelled as the site's,
+# and Why names one of the updates the site's last report calls required (or says nothing is).
+function Test-PatchOffline($Offline) {
+    $check = "Why Isn't It Patched? on an offline device ($($Offline.Name), with $($Offline.Lender)'s site record)"
+    $inDns = $true
+    try { [void][Net.Dns]::GetHostAddresses($Offline.Name) } catch { $inDns = $false }
+    if ($inDns) { Add-Result SKIP $check "$($Offline.Name) is in DNS, so it isn't an offline device"; return }
+    if ($Offline.Error) { Add-Result FAIL $check "it threw: $($Offline.Error)"; return }
+    $site = Get-Site
+    $required = @(Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT CI_ID, ArticleID FROM SMS_UpdateComplianceStatus WHERE MachineID = $([int]$Offline.ResourceId) AND Status = 2" |
+        ForEach-Object { if ($_.ArticleID) { "KB$($_.ArticleID)" } else { "CI $($_.CI_ID)" } })
+    $cell = @{}
+    foreach ($entry in $Offline.Cells) { $cell[$entry.Column] = "$($entry.Text)" }
+    $wrong = New-Object System.Collections.Generic.List[string]
+    if (-not $Offline.Status -or $Offline.Status -eq 'Online') { $wrong.Add("Status '$($Offline.Status)', expected why it's offline") }
+    if ($cell['Verdict'] -cne "Can't reach") { $wrong.Add("Verdict '$($cell['Verdict'])', expected Can't reach") }
+    if ($cell['Why'] -notlike "The site's last word*") { $wrong.Add("Why '$($cell['Why'])', expected the site's last word") }
+    if ($required -and -not @($required | Where-Object { $cell['Why'].Contains($_) }).Count) { $wrong.Add("Why names none of the site's required updates ($($required -join ', '))") }
+    if (-not $required -and $cell['Why'] -notlike '*Patched*') { $wrong.Add("Why '$($cell['Why'])', the site has nothing required") }
+    if ($cell['Last scan'] -cne 'Unknown (offline)') { $wrong.Add("Last scan '$($cell['Last scan'])', expected Unknown (offline)") }
+    if ($cell['Source'] -notlike 'Site*') { $wrong.Add("Source '$($cell['Source'])', expected the site") }
+    if ($wrong.Count) { Add-Result FAIL $check ($wrong -join '; ') }
+    else { Add-Result PASS $check ('{0:0.0} s: {1}; {2}; Missing: {3}' -f $Offline.Seconds, $Offline.Status, $cell['Why'], $cell['Missing']) }
+}
+
 # A tool's answer against the text it should be. $Normalize takes out what changes from one read to the next.
 function Test-Answer([string]$Check, [string]$Expected, $Call, [scriptblock]$Normalize) {
     $got = [string]$Call.Text
@@ -3446,6 +3742,11 @@ function Test-ToolAnswer([string]$Tool, $Row, $Call, [string]$Check, $Reads) {
             if (-not $read -or $read.Error) { Add-Result INFO $Check "answered '$($Call.Summary)'; this script couldn't read the device's sign-ins: $($read.Error)"; return }
             Test-SignInColumns $Check $Call $read
         }
+        'WhyNotPatched' {
+            $read = $Reads.Patch[$Row.Device]
+            if (-not $read -or $read.Error) { Add-Result INFO $Check "answered '$($Call.Summary)'; this script couldn't read the client's updates: $($read.Error)"; return }
+            Test-PatchColumns $Check $Call $read
+        }
         default { Add-Result WARN $Check "this script doesn't know what $Tool should answer: '$($Call.Text)'" }
     }
 }
@@ -3461,7 +3762,7 @@ function Test-Tools {
 
     # The reads the Devices section doesn't make: the site's management points, for Client Info, each client's
     # missing updates, for List Missing Updates, and each device's sign-ins, for Recent Sign-ins.
-    $reads = [pscustomobject]@{ SiteCode = $script:expected.SiteCode; ManagementPoints = @(); Updates = @{}; SignIns = @{} }
+    $reads = [pscustomobject]@{ SiteCode = $script:expected.SiteCode; ManagementPoints = @(); Updates = @{}; SignIns = @{}; Patch = @{} }
     try {
         # The provider refuses NetworkOSPath in a select list ("Generic failure"); ServerRemoteName is the server's FQDN.
         $reads.ManagementPoints = @(Get-WmiObject -ComputerName $script:expected.Server -Namespace "root\sms\site_$($script:expected.SiteCode)" -Query "SELECT ServerRemoteName FROM SMS_SystemResourceList WHERE RoleName = 'SMS Management Point'" |
@@ -3471,6 +3772,9 @@ function Test-Tools {
     foreach ($row in $script:expected.Rows | Where-Object { $_.State -eq 'Checked' -and $_.Raw.ClientSdk }) {
         try { $reads.Updates[$row.Device] = [pscustomobject]@{ Text = (Get-MissingUpdatesText $row.Device); Error = $null } }
         catch { $reads.Updates[$row.Device] = [pscustomobject]@{ Text = $null; Error = $_.Exception.Message.Trim() } }
+    }
+    if ($tools -contains 'WhyNotPatched') {
+        foreach ($row in $script:expected.Rows | Where-Object State -eq 'Checked') { $reads.Patch[$row.Device] = Read-PatchState $row.Device $row.Restart }
     }
     # Each device's sign-ins, while the job runs: on a device whose event log service doesn't answer, this read waits
     # for it too, then reads the Security log over WMI, about as long as Layer8 takes (45 s on the site server).
@@ -3522,7 +3826,7 @@ function Test-Tools {
             if (-not $call) { Add-Result FAIL $check 'the collection record the console gets has no such device'; continue }
             if ($call.State -eq 'Unfinished') { Add-Result FAIL $check "still running after $toolTimeoutSeconds s"; continue }
             if ($call.State -eq 'Skipped') { Add-Result FAIL $check 'skipped as not a computer name'; continue }
-            if ($tool -eq 'RecentSignIns' -and $row.State -eq 'Offline') {
+            if (($tool -eq 'RecentSignIns' -or $tool -eq 'WhyNotPatched') -and $row.State -eq 'Offline') {
                 # An offline device gets the site's answer, labelled as the site's, not just "Offline".
                 $source = "$(@($call.Cells | Where-Object Column -eq 'Source' | ForEach-Object Text) -join '')"
                 if ($call.State -eq 'Completed' -and $call.Text -ne 'Online' -and $source -like 'Site*') { Add-Result PASS $check "$($call.Text); $source" }
@@ -3547,6 +3851,8 @@ function Test-Tools {
     }
     if ($answer.SignInOffline) { Test-SignInOffline $answer.SignInOffline }
     elseif ($tools -contains 'RecentSignIns') { Add-Result WARN 'Recent Sign-ins on an offline device' 'not run: the collection has no client to lend its site record' }
+    if ($answer.PatchOffline) { Test-PatchOffline $answer.PatchOffline }
+    elseif ($tools -contains 'WhyNotPatched') { Add-Result WARN 'Why Isn''t It Patched? on an offline device' 'not run: the collection has no client to lend its site record' }
     if ($answer.SignInOverlap) {
         $overlap = $answer.SignInOverlap
         $first = $overlap.BlockedResult -split '\|', 2
