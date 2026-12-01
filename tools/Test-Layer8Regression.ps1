@@ -1186,24 +1186,24 @@ $libraryChecks = {
         # use. DriverPackDownload.Delete is the part that logs nothing, so these leave no warnings for the Log section.
         $deleteDownload = Get-Method ($driver.GetType('Layer8.DriverManager.DriverPackDownload', $true)) 'Delete'
         [string]$downloads = Join-Path $Work 'downloads'
-        [string]$pack = Join-Path $downloads 'Latitude-3300-win11-A00.cab'
+        [string]$packFile = Join-Path $downloads 'Latitude-3300-win11-A00.cab'
         [string]$elsewhere = Join-Path $outside 'Latitude-3300-win11-A00.cab'
         New-Item -ItemType Directory -Path $downloads | Out-Null
-        [IO.File]::WriteAllBytes($pack, (New-Object byte[] (2MB + 1)))
+        [IO.File]::WriteAllBytes($packFile, (New-Object byte[] (2MB + 1)))
         [IO.File]::WriteAllText($elsewhere, 'pack')
         $callArgs = [object[]]@($downloads, $elsewhere, [long]0)
         $kept = $deleteDownload.Invoke($null, $callArgs)
         if ($kept -and (Test-Path -LiteralPath $elsewhere)) { Add-Check PASS 'Download cleanup: a file outside the download folder stays' $kept }
         else { Add-Check FAIL 'Download cleanup: a file outside the download folder stays' "kept: '$kept', still there: $(Test-Path -LiteralPath $elsewhere)" }
-        $lock = [IO.File]::Open($pack, 'Open', 'Read', 'None')
-        try { $callArgs = [object[]]@($downloads, $pack, [long]0); $kept = $deleteDownload.Invoke($null, $callArgs) } finally { $lock.Dispose() }
-        if ($kept -and (Test-Path -LiteralPath $pack)) { Add-Check PASS 'Download cleanup: a download in use is kept, with the reason' $kept }
-        else { Add-Check FAIL 'Download cleanup: a download in use is kept, with the reason' "kept: '$kept', still there: $(Test-Path -LiteralPath $pack)" }
-        $callArgs = [object[]]@($downloads, $pack, [long]0)
+        $lock = [IO.File]::Open($packFile, 'Open', 'Read', 'None')
+        try { $callArgs = [object[]]@($downloads, $packFile, [long]0); $kept = $deleteDownload.Invoke($null, $callArgs) } finally { $lock.Dispose() }
+        if ($kept -and (Test-Path -LiteralPath $packFile)) { Add-Check PASS 'Download cleanup: a download in use is kept, with the reason' $kept }
+        else { Add-Check FAIL 'Download cleanup: a download in use is kept, with the reason' "kept: '$kept', still there: $(Test-Path -LiteralPath $packFile)" }
+        $callArgs = [object[]]@($downloads, $packFile, [long]0)
         $kept = $deleteDownload.Invoke($null, $callArgs)
-        if ($null -eq $kept -and -not (Test-Path -LiteralPath $pack) -and $callArgs[2] -eq 2) { Add-Check PASS 'Download cleanup: a finished pack''s download goes' "$($callArgs[2]) MB freed" }
-        else { Add-Check FAIL 'Download cleanup: a finished pack''s download goes' "kept: '$kept', still there: $(Test-Path -LiteralPath $pack), MB: $($callArgs[2])" }
-        $callArgs = [object[]]@($downloads, $pack, [long]0)
+        if ($null -eq $kept -and -not (Test-Path -LiteralPath $packFile) -and $callArgs[2] -eq 2) { Add-Check PASS 'Download cleanup: a finished pack''s download goes' "$($callArgs[2]) MB freed" }
+        else { Add-Check FAIL 'Download cleanup: a finished pack''s download goes' "kept: '$kept', still there: $(Test-Path -LiteralPath $packFile), MB: $($callArgs[2])" }
+        $callArgs = [object[]]@($downloads, $packFile, [long]0)
         $kept = $deleteDownload.Invoke($null, $callArgs)
         if ($null -eq $kept -and $callArgs[2] -eq -1) { Add-Check PASS 'Download cleanup: a download already gone is fine' 'nothing to delete' }
         else { Add-Check FAIL 'Download cleanup: a download already gone is fine' "kept: '$kept', MB: $($callArgs[2])" }
