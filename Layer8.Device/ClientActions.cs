@@ -565,7 +565,7 @@ namespace Layer8.Device
         }
 
         // The update's GUID, lower case, from an ID that may carry a prefix (such as "Site_.../SUM_<guid>").
-        private static string UpdateGuid(string id)
+        internal static string UpdateGuid(string id)
         {
             if (string.IsNullOrEmpty(id)) return null;
             System.Text.RegularExpressions.MatchCollection guids = System.Text.RegularExpressions.Regex.Matches(id, @"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");
