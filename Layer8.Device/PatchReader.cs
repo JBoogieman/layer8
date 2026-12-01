@@ -88,6 +88,10 @@ namespace Layer8.Device
     internal sealed class PatchFacts
     {
         public bool NoClient;
+        /// <summary>The client service's state (CcmExec's Win32_Service State: "Stopped", "Start Pending", ...) when it isn't running; null when it is.</summary>
+        public string ClientService;
+        /// <summary>Its start mode when it isn't running ("Auto", "Manual", "Disabled").</summary>
+        public string ClientServiceStart;
         public bool UpdatesOff;
         /// <summary>The last finished scan, local time (ClientActions.LastUpdateScan).</summary>
         public DateTime? LastScan;
@@ -203,6 +207,7 @@ namespace Layer8.Device
         private const string ScanCycle = "Client Cycles > Software Updates Scan Cycle";
         private const string EvaluationCycle = "Client Cycles > Software Updates Deployment Evaluation Cycle";
         private const string Restart = "Power and Users > Restart Computer";
+        private const string RestartService = "Fix > Restart SMS Agent Host Service";
 
         private static readonly Regex GuidText = new Regex(@"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex Guids = new Regex(@"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -265,6 +270,23 @@ namespace Layer8.Device
             bool bothWindowTypes = false;
             try
             {
+                // The service first, as the dashboard's Client column does: with CcmExec stopped, its WMI classes are still
+                // there, so the reads below pass and the first method call fails. DEV02 on December 1: Windows started at
+                // 06:22:52, its CcmExec (automatic, delayed start) at 06:25:00, and a run at 06:23:58 ended in
+                // UnauthorizedAccessException from DetermineIfRebootPending, not a verdict.
+                Timed(host, "Client service", () =>
+                {
+                    using (ManagementObject service = Utility.GetFirstWMIInstance(Utility.GetWMIScope(host, "cimv2"), "SELECT State, StartMode FROM Win32_Service WHERE Name = 'CcmExec'"))
+                    {
+                        if (service == null) facts.NoClient = true;
+                        else if (!string.Equals(service["State"] as string, "Running", StringComparison.OrdinalIgnoreCase))
+                        {
+                            facts.ClientService = service["State"] as string ?? "Unknown";
+                            facts.ClientServiceStart = service["StartMode"] as string;
+                        }
+                    }
+                });
+                if (facts.NoClient || facts.ClientService != null) return facts;
                 Timed(host, "Client settings", () =>
                 {
                     using (ManagementObject config = Utility.GetFirstWMIInstance(Utility.GetWMIScope(host, @"ccm\Policy\Machine\ActualConfig"),
@@ -547,6 +569,11 @@ namespace Layer8.Device
             if (facts.NoClient)
             {
                 answer.Reasons.Add(Reason(PatchVerdict.NoClient, "No ConfigMgr client (or no software updates agent) answers on the device"));
+                return Finish(answer);
+            }
+            if (facts.ClientService != null)
+            {
+                answer.Reasons.Add(Reason(PatchVerdict.NoClient, ClientServiceText(facts.ClientService, facts.ClientServiceStart)));
                 return Finish(answer);
             }
             if (facts.UpdatesOff)
@@ -1015,6 +1042,25 @@ namespace Layer8.Device
         }
 
         private static PatchReason Reason(PatchVerdict verdict, string text) => new PatchReason { Verdict = verdict, Name = Name(verdict), Text = text };
+
+        /// <summary>
+        /// A client whose service isn't running, and what to do. Restart SMS Agent Host Service starts a stopped service
+        /// and leaves any other state alone (ClientActions.RestartServiceAsync), so only a stopped one is pointed at it.
+        /// CcmExec starts late on purpose (automatic, delayed start): DEV02's came up 2 minutes after Windows (December 1).
+        /// </summary>
+        internal static string ClientServiceText(string state, string startMode)
+        {
+            const string service = "Its ConfigMgr client service (SMS Agent Host) ";
+            if (string.Equals(state, "Stopped", StringComparison.OrdinalIgnoreCase))
+            {
+                if (string.Equals(startMode, "Disabled", StringComparison.OrdinalIgnoreCase))
+                    return service + "is stopped and disabled, so nothing starts it: set it back to Automatic (Delayed Start), then " + RestartService;
+                return service + "is stopped, so it can't scan or install: " + RestartService + " (or, if Windows has just started, ask again in a few minutes: it starts late on purpose)";
+            }
+            if (string.Equals(state, "Start Pending", StringComparison.OrdinalIgnoreCase)) return service + "is still starting: ask again in a minute";
+            if (string.Equals(state, "Stop Pending", StringComparison.OrdinalIgnoreCase)) return service + "is stopping: ask again in a minute";
+            return service + "isn't running (" + state + ")";
+        }
 
         /// <summary>
         /// A client time as the device's clock shows it: the digits, whatever the marker. The client marks its policy's
