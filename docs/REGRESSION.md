@@ -215,7 +215,7 @@ Files: `Layer8/AddResourcesListDialog*`, `Layer8/RemoveResourcesListDialog*`, `E
 
 Files: `Layer8.Device/SystemInfo.cs`, `Extensions/Actions/*/Layer8Devices.xml`
 
-- [ ] **Both clients:** all seven tabs load.
+- [ ] **Both clients:** all eight tabs load, Sign-ins among them (since 1.2.0.36).
 - [ ] **Overview against the script:** its build, C: and client version match the script's columns. Its uptime is read from the counter first, so on the second client it can differ from the dashboard by about 10 minutes, because that client's clock was set after it booted.
 - [ ] **Programs:** lists the 64-bit programs once each, the ConfigMgr client and the Teams Meeting Add-in among them.
 - [ ] **Filter, sorting and Export:** filtering works, sorting goes both ways with an arrow, and Export writes the filtered rows in sorted order.

@@ -12,13 +12,9 @@ Where Layer8 might go next. These are ideas, not promises: Layer8 is built in sp
 
 ## Next up
 
-**Recent sign-ins** is built and tested, for the next release: who was on a device, not just who is on it now, and where each answer comes from. Read-only.
+Nothing is picked for the next release yet: the ideas below are the candidates.
 
-**Why isn't it patched?** is built and tested, for the next release: one verdict per device on why its updates aren't installed, with the reason, the evidence and what to do next, in place of opening Missing Updates, Pending Restart, client health, Error Lookup and the update logs one by one. Read-only. List Missing Updates now counts an update a deployment targets as deployed, and the Software Updates Compliance tab names updates deployed without a group.
-
-**Tidier menus**, for the same release: each item where you'd look for it, and the same items on a device and a collection. Online Status moves to Status on devices too, Client Cache Settings joins Fix (on collections as well), Driver Grabber goes into Remote Tools, Ping becomes Continuous Ping, and Add and Remove Resources List become Add and Remove Devices from a List. Three client cycles hardly anyone runs by hand leave the menus: File Collection, Software Metering Usage Report and Windows Installer Source List Update.
-
-Everything that was here before shipped in [1.2.0](https://github.com/JBoogieman/layer8/releases/tag/v1.2.0): fixes from the Health Dashboard's tiles, security scanning in every build, the AD Cleanup Report and its fixes.
+Everything that was here before shipped in [1.3.0](https://github.com/JBoogieman/layer8/releases/tag/v1.3.0): Why Isn't It Patched?, Recent Sign-ins, tidier menus, and List Missing Updates and the Software Updates Compliance tab counting updates deployed without a group.
 
 ## Soon-ish
 
