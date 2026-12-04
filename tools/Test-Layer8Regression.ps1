@@ -2113,6 +2113,29 @@ $libraryChecks = {
         Test-Same 'Why isn''t it patched, offline: a local-time deployment time stays as typed' '2026-12-05 03:00' ($siteTime.Invoke($null, [object[]]@([Nullable[datetime]]$typed, $false))).ToString('yyyy-MM-dd HH:mm')
         Test-Same 'Why isn''t it patched, offline: an empty deployment time (1970) is none' '' ([string]$siteTime.Invoke($null, [object[]]@([Nullable[datetime]][datetime]'1970-01-01', $true)))
 
+        # Share your settings (1.4.0): an export imports back with nothing changed, a value that can't be read and a
+        # name Layer8 doesn't know are left alone, and a file with a DTD is refused. Nothing here changes a setting.
+        $settingsType = $utility.Assembly.GetType('Layer8.Layer8Settings', $true)
+        [string]$settingsFile = Join-Path $Work 'Layer8 Settings.xml'
+        try {
+            [void](Get-Method $settingsType 'Export').Invoke($null, [object[]]@($settingsFile))
+            $import = Get-Method $settingsType 'Import'
+            $lines = @($import.Invoke($null, [object[]]@($settingsFile)))
+            $changed = @($lines | Where-Object { $_ -notmatch ': already ' })
+            if ($lines.Count -lt 12) { Add-Check FAIL 'Settings file: an export imports back unchanged' "only $($lines.Count) settings in it: $($lines -join '; ')" }
+            elseif ($changed) { Add-Check FAIL 'Settings file: an export imports back unchanged' ($changed -join '; ') }
+            else { Add-Check PASS 'Settings file: an export imports back unchanged' "$($lines.Count) settings" }
+            Test-Text 'Settings file: the log level isn''t in it' ([string](-not ([IO.File]::ReadAllText($settingsFile) -match 'LogLevel'))) 'True'
+            [IO.File]::WriteAllText($settingsFile, '<Layer8Settings version="1"><Setting name="WindowsBuild">not a build</Setting><Setting name="MadeUp">1</Setting></Layer8Settings>')
+            $lines = @($import.Invoke($null, [object[]]@($settingsFile)))
+            Test-Text 'Settings file: a value that can''t be read is kept as it was' ($lines -join '; ') 'isn''t a Windows build, kept'
+            Test-Text 'Settings file: a name Layer8 doesn''t know is left out' ($lines -join '; ') 'MadeUp: not a setting this version of Layer8 knows'
+            [IO.File]::WriteAllText($settingsFile, '<!DOCTYPE Layer8Settings [<!ENTITY a "x">]><Layer8Settings version="1"><Setting name="DevicesAtOnce">&a;</Setting></Layer8Settings>')
+            try { [void]$import.Invoke($null, [object[]]@($settingsFile)); $refused = $null } catch { $refused = Get-Message $_.Exception }
+            Test-Text 'Settings file: a DTD is refused' $refused 'DTD'
+        }
+        catch { Add-Check FAIL 'Settings file' "it threw: $(Get-Message $_.Exception)" }
+
         # Ctrl+C in a list, and a failure with no message.
         Add-Type -AssemblyName System.Windows.Forms
         $list = New-Object Windows.Forms.ListView
