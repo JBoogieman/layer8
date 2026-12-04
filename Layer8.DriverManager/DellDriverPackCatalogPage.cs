@@ -407,46 +407,28 @@ namespace Layer8.DriverManager
         }
 
         /// <summary>
-        /// Has a Dell .exe pack unpack itself into folder. It runs Dell's own program, so it runs only after the pack
-        /// matched the SHA-256 in Dell's signed catalog (the caller) and carries a signature Windows trusts from Dell
-        /// (here), with the file locked by the caller from those checks until it has finished. It runs as the console
-        /// does: nothing asks for more rights. It has to leave drivers (.inf files) behind, or it counts as failed:
-        /// an empty folder would be copied in with its .version file and reported as imported.
+        /// Has a Dell .exe pack unpack itself into folder. It runs Dell's own program, so it runs from a copy in a folder
+        /// of its own (Authenticode.RunCopy), and only once that copy matches the SHA-256 in Dell's signed catalog and
+        /// carries a signature Windows trusts from Dell. It runs as the console does: nothing asks for more rights. It
+        /// has to exit 0 and leave drivers (.inf files) behind, or it counts as failed: a partial or empty folder would
+        /// be copied in with its .version file and reported as imported.
         /// </summary>
-        private static void RunDellExtract(string pack, string folder)
+        private static void RunDellExtract(string pack, string catalogHash, string folder)
         {
-            Authenticode.RequireSignedBy(pack, Authenticode.DellSigner, "Dell");
-
             // Emptied first: a run that failed halfway left its files here.
             if (Directory.Exists(folder)) Directory.Delete(folder, true);
             Directory.CreateDirectory(folder);
 
-            int exitCode;
-            using (Process extract = new Process())
+            Stopwatch watch = Stopwatch.StartNew();
+            // Dell's biggest packs are 3 GB: an hour is far past any real unpack, and stops a hung one holding the wizard.
+            int exitCode = Authenticode.RunCopy(pack, copy =>
             {
-                extract.StartInfo.FileName = pack;
-                extract.StartInfo.Arguments = DellDriverPackage.ExtractArguments(folder);
-                extract.StartInfo.UseShellExecute = false;
-                extract.StartInfo.CreateNoWindow = true;
-                extract.StartInfo.WorkingDirectory = Path.GetDirectoryName(pack);
-                try
-                {
-                    extract.Start();
-                }
-                catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 740)
-                {
-                    // ERROR_ELEVATION_REQUIRED: the pack asks for administrator rights, and the console doesn't have them.
-                    throw new InvalidOperationException("Dell's pack needs administrator rights to unpack: run the console as administrator and try again.", ex);
-                }
-                // Dell's biggest packs are 3 GB: an hour is far past any real unpack, and stops a hung one holding the wizard.
-                if (!extract.WaitForExit(60 * 60 * 1000))
-                {
-                    try { extract.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
-                    throw new TimeoutException(string.Format("Dell's pack {0} was still unpacking after an hour, so it was stopped.", Path.GetFileName(pack)));
-                }
-                exitCode = extract.ExitCode;
-            }
-            Layer8.Layer8Log.GetLogger(typeof(DellDriverPackCatalogPage)).InfoFormat("Dell pack {0} unpacked into {1}, exit code {2}", Path.GetFileName(pack), folder, exitCode);
+                Authenticode.RequireHash(copy, catalogHash, "Dell", required: true);
+                Authenticode.RequireSignedBy(copy, Authenticode.DellSigner, "Dell");
+            }, DellDriverPackage.ExtractArguments(folder), elevate: false, timeout: TimeSpan.FromHours(1));
+            Layer8.Layer8Log.GetLogger(typeof(DellDriverPackCatalogPage)).InfoFormat("Dell pack {0} unpacked into {1}, exit code {2}, in {3:0} s", Path.GetFileName(pack), folder, exitCode, watch.Elapsed.TotalSeconds);
+            if (exitCode != 0)
+                throw new IOException(string.Format("Dell's pack exited with code {0}, so what it unpacked may be incomplete and isn't used.", exitCode));
             int drivers = Directory.GetFiles(folder, "*.inf", SearchOption.AllDirectories).Length;
             if (drivers == 0)
                 throw new IOException(string.Format("Dell's pack (exit code {0}) unpacked no drivers (.inf files) into {1}.", exitCode, folder));
@@ -483,7 +465,7 @@ namespace Layer8.DriverManager
                     using (Authenticode.Lock(data.Value))
                     {
                         Authenticode.RequireHash(data.Value, package.CatalogHash, "Dell", required: true);
-                        if (package.IsExe) RunDellExtract(data.Value, tempFolder);
+                        if (package.IsExe) RunDellExtract(data.Value, package.CatalogHash, tempFolder);
                         else Utility.ExtractCab(data.Value, tempFolder, clearDestination: true);
                     }
 

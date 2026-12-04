@@ -1382,6 +1382,29 @@ $libraryChecks = {
         $hpExtract = Get-Method ($driver.GetType('Layer8.DriverManager.HPDriverPackage', $true)) 'ExtractArguments'
         Test-Same 'HP pack: the SoftPaq is told to unpack, silently, into the folder' '/s /e /f "C:\Temp\extract\HP-Made Up G2-Win11-x64"' $hpExtract.Invoke($null, [object[]]@('C:\Temp\extract\HP-Made Up G2-Win11-x64\'))
 
+        # A vendor's pack runs from a copy in a new folder of its own under this user's temp folder (1.4.0), so a DLL
+        # left beside the download can't load with it. The check sees the copy, and the folder is gone afterwards.
+        $runCopy = Get-Method $authenticode 'RunCopy'
+        [string]$plantedFolder = Join-Path $Work 'download'
+        [void](New-Item -ItemType Directory -Path $plantedFolder -Force)
+        [string]$plantedPack = Join-Path $plantedFolder 'pack.exe'
+        Copy-Item -LiteralPath (Join-Path ([Environment]::SystemDirectory) 'hostname.exe') -Destination $plantedPack
+        [IO.File]::WriteAllText((Join-Path $plantedFolder 'version.dll'), 'not a DLL: one planted beside the download')
+        $script:checkedCopy = $null
+        try {
+            $exit = $runCopy.Invoke($null, [object[]]@($plantedPack, [Action[string]]{ param($copy) $script:checkedCopy = $copy }, '', $false, [TimeSpan]::FromMinutes(1)))
+            $copyFolder = Split-Path -Parent $script:checkedCopy
+            Test-Same 'Pack run: it runs from a copy, not the download' $true ($script:checkedCopy -ne $plantedPack -and (Split-Path -Leaf $script:checkedCopy) -eq 'pack.exe')
+            Test-Same 'Pack run: the copy''s folder is new, under this user''s temp folder' $true ($copyFolder.StartsWith([IO.Path]::GetTempPath().TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase) -and (Split-Path -Leaf $copyFolder) -like 'Layer8-run-*')
+            Test-Same 'Pack run: the copy ran (exit code)' 0 $exit
+            Test-Same 'Pack run: its folder is gone afterwards' $false (Test-Path -LiteralPath $copyFolder)
+        }
+        catch { Add-Check FAIL 'Pack run' "it threw: $(Get-Message $_.Exception)" }
+        $script:checkedCopy = $null
+        try { [void]$runCopy.Invoke($null, [object[]]@($plantedPack, [Action[string]]{ param($copy) $script:checkedCopy = $copy; throw 'refused by the check' }, '', $false, [TimeSpan]::FromMinutes(1))); $refused = $null } catch { $refused = Get-Message $_.Exception }
+        Test-Text 'Pack run: a copy that fails its check doesn''t run' $refused 'refused by the check'
+        if ($script:checkedCopy) { Test-Same 'Pack run: a refused copy''s folder is gone too' $false (Test-Path -LiteralPath (Split-Path -Parent $script:checkedCopy)) }
+
         # A pack is locked from its checks until it has run: still readable and runnable, not changeable.
         $lock = Get-Method $authenticode 'Lock'
         [string]$lockedExe = Join-Path $Work 'locked.exe'
