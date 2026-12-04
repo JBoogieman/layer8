@@ -61,6 +61,9 @@ namespace Layer8.DriverManager
 
         public override bool OnNavigating(NavigationType navigationType)
         {
+            // The left pane's page links and the Summary button move on even while Next is greyed out, past this page's
+            // checks (found November 29). Refuse here too, whichever way the wizard is asked to move.
+            if (!nextAllowed) return false;
             if (navigationType != NavigationType.Forward || valiadated)
             {
                 return base.OnNavigating(navigationType);
@@ -102,6 +105,15 @@ namespace Layer8.DriverManager
             return base.OnNavigating(navigationType);
         }
 
+        /// <summary>Whether this page's checks passed: Next's state, kept so OnNavigating can refuse what Next would.</summary>
+        private bool nextAllowed;
+
+        private void AllowNext(bool allowed)
+        {
+            nextAllowed = allowed;
+            ((SmsWizardPage)Parent).WizardForm.EnableButton(ButtonType.Next, allowed);
+        }
+
         public override void OnActivated()
         {
             base.OnActivated();
@@ -135,7 +147,7 @@ namespace Layer8.DriverManager
             }
 
             // enabled disable wizard next button
-            ((SmsWizardPage)Parent).WizardForm.EnableButton(ButtonType.Next, flag);
+            AllowNext(flag);
             labelOptions.Text = sb.ToString();
         }
 
