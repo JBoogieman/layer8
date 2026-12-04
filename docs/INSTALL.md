@@ -1,5 +1,7 @@
 # Installing Layer8
 
+> **The short version.** Download `Layer8-<version>.cab` from [Releases](https://github.com/JBoogieman/layer8/releases). In the console, go to **Administration > Updates and Servicing > Console Extensions > Import Console Extension**, then **Approve Installation**, then **Install**. Right-click a device, and the **Layer8** menu is there. Upgrading is the same steps with the newer cab. The rest of this page covers the details, the MSI, and what to do when something doesn't work.
+
 Layer8 can go into a ConfigMgr console two ways. Both put the same menus and windows in the console; they differ in how the files get there, who has to do what, and which sites allow them.
 
 | | **Approved console extension** (`Layer8-<version>.cab`) | **MSI** (`Layer8.msi`) |
@@ -59,7 +61,7 @@ Two details we found by testing, which Microsoft doesn't document:
 
 ### What you need
 
-- **ConfigMgr current branch 2111 or later.** The Console Extensions node arrived in 2103, and the Import Console Extension wizard in 2111. Tested on 2509 (console 5.2509.1038.1000).
+- **ConfigMgr current branch 2111 or later.** The Console Extensions node arrived in 2103, and the Import Console Extension wizard in 2111. Tested on 2509 and 2609 (console 5.2609.1050.1000).
 - **The administration service (AdminService) working.** Microsoft lists it as a requirement: the console goes through it to import and install extensions.
 - **A ConfigMgr admin account that can import and approve console extensions** for the import and approval (it's done once, by one admin). In the lab that was Full Administrator.
 - **Local administrator rights on each console computer** for the install, because it writes into Program Files. Microsoft calls this out for required extensions, which install themselves when the console starts.
@@ -179,6 +181,29 @@ A newer `Layer8.msi` upgrades an installed one in place. `msiexec /x Layer8.msi 
 
 ---
 
+## Upgrading
+
+| You installed | To upgrade |
+|---|---|
+| The cab | Import the newer cab ([step 2](#steps)). It replaces the old version in the Console Extensions list and resets it to not approved, so **approve it again** (step 3). Then click **Install** on each console (step 5), or let **Enable Notifications** or **Require Extension** do that. |
+| The MSI | Run the newer `Layer8.msi` (or deploy it with MECM). It upgrades the old one in place. |
+
+Customized your cab with `-Exclude` or signed it yourself? Run `Customize-Layer8Cab.ps1` from the new release on the new cab the same way before you import it.
+
+### Switching from the MSI to the cab
+
+Never keep both on one console, because on a site that allows both, every menu shows up twice. On each console that has the MSI:
+
+1. Close the console.
+2. Uninstall the MSI: `msiexec /x Layer8.msi /qn`, Add/Remove Programs, or uninstall the MECM application.
+3. Install the cab on that console ([Way 1](#way-1-approved-console-extension-the-cab), steps 4 and 5).
+
+If you switch the other way, uninstall the cab first (**Uninstall** in the Console Extensions node).
+
+If you're upgrading from the very first MSI (0.1.0), check the `XmlStorage\Extensions\Actions` folder afterwards: uninstalling that version deleted it, and approved extensions don't load without it ([fix](#approved-layer8-installed-but-no-menus)).
+
+---
+
 ## Leaving features out
 
 Some shops don't want every admin to have every tool: LAPS passwords, BitLocker recovery keys, or Restart Computer on a whole collection. You can leave features out of the package, so their menu items aren't there at all.
@@ -294,6 +319,10 @@ Client actions, System Information or Windows Security say **Access denied** for
 
 ConfigMgr's database refused the drivers. `SMSProv.log` on the site server has the database's own error. A known cause is a site database on SQL Server 2022 at compatibility level 160, which ConfigMgr supports only from version 2603: there every driver import fails, the console's own included, and `SMSProv.log` shows `sp_SetupCIContent` with *"Conversion failed when converting the nvarchar value … to data type int"*. Microsoft recommends level 150 for SQL Server 2022 ([supported SQL Server versions](https://learn.microsoft.com/intune/configmgr/core/plan-design/configs/support-for-sql-server-versions)). To check it, run `SELECT name, compatibility_level FROM sys.databases` on the site database server. Changing it is `ALTER DATABASE [CM_<site code>] SET COMPATIBILITY_LEVEL = 150`. A package with refused drivers isn't marked as imported, so the next import offers it again.
 
+### The device properties tabs come from ConfigMgr Quick Tools
+
+Layer8 and ConfigMgr Quick Tools have their own names, IDs and DLLs, so they can sit in the same console. The one overlap: both replace the device properties form, so with both installed, whichever was installed last supplies the extra tabs.
+
 ### Where to look
 
 | Log | What's in it |
@@ -301,6 +330,33 @@ ConfigMgr's database refused the drivers. `SMSProv.log` on the site server has t
 | `%LOCALAPPDATA%\Layer8\Logs\Layer8.log` | Layer8 itself. The first line of each console session shows which Layer8 version loaded. |
 | `AdminConsole\AdminUILog\SmsAdminUI.log` | The console. Lines starting `Detected console extension` show which approved extensions it found. |
 | `AdminConsole\AdminUILog\AdminUI.ExtensionInstaller.log` | Installing approved extensions on this console. |
+
+### Layer8's own log and settings
+
+Layer8 writes a CMTrace-format log to `%LOCALAPPDATA%\Layer8\Logs\Layer8.log`. Each console session starts with a line showing the Layer8, console and .NET versions. The log rolls over to `Layer8.lo_` at 2 MB, the same way ConfigMgr's own logs do.
+
+For more detail, set the log level to `Debug` in Layer8 Settings, or from a prompt (it's picked up within a few seconds, no console restart):
+
+```
+reg add HKCU\SOFTWARE\Layer8 /v LogLevel /d Debug /f
+```
+
+Use `Debug`, `Info` (the default), `Warn` or `Error`.
+
+The other settings are in the same key, and on Layer8 Settings' pages:
+
+| Setting | Default | Registry value |
+|---|---|---|
+| Health Dashboard: low disk | 10 GB | `LowDiskGB` |
+| Health Dashboard: long uptime | 14 days | `LongUptimeDays` |
+| Health Dashboard: not reporting | 7 days | `NotReportingDays` |
+| Health Dashboard: blue screens | 14 days | `BlueScreenDays` |
+| Health Dashboard: not scanning | 14 days | `NotScanningDays` |
+| Health Dashboard: oldest Windows build | 26100 (or a build and update, such as 26100.4652) | `WindowsBuild` |
+| AD Cleanup Report: stale after | 90 days (ConfigMgr's own default for AD System Discovery's logon filter and Delete Aged Discovery Data) | `ADNotSeenDays` |
+| AD Cleanup Report: the OU Move to OU offers first | The last one a move used, or a distinguished name typed there | `ADMoveTo` |
+
+### Verbose console logging
 
 To see in `SmsAdminUI.log` which menus the console builds, set its logging to verbose. In `AdminConsole\bin\Microsoft.ConfigurationManagement.exe.config`, change `switchValue="Error"` to `switchValue="Verbose"` on the `SmsAdminUISnapIn` source. Then restart the console, and change it back afterwards, because the log grows quickly.
 

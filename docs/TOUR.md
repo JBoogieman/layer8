@@ -116,7 +116,9 @@ BitLocker: each drive's protection, encryption, method and kinds of key protecto
 
 ## Deployments
 
-Monitoring > Deployments, right-click a deployment, **Layer8**: Retry Failed Devices re-runs the deployment on every device in error. Copy Failed Devices copies them with their error codes, ready to paste into Excel.
+Monitoring > Deployments, right-click a deployment, **Layer8**: Retry Failed Devices re-runs the deployment on every device in error. Copy Failed Devices copies them with their error codes, ready to paste into Excel. Delete removes the deployment.
+
+Monitoring > Distribution Status: **Redistribute Failed Content** and **Copy Failed Distribution Points**.
 
 ![A deployment's context menu, Layer8 open: Retry Failed Devices, Copy Failed Devices, Re-evaluate Non-compliant Devices, Error Lookup, Layer8 Settings](images/tour/deployment-menu.png)
 
@@ -132,13 +134,21 @@ Monitoring > Deployments, right-click a deployment, **Layer8**: Retry Failed Dev
 
 ![Collection Evaluation Statistics: evaluation start and end, time taken, and the time for each collection](images/tour/collection-evaluation-statistics.png)
 
+## Elsewhere in the console
+
+- **Quick Deployment:** deploy to several collections at once.
+- **Task Sequence Export to XML.**
+- **Clean Software Update Groups** and **Remove Retired Content.**
+- **Incremental Collections:** lists the collections that use incremental updates, and turns them off on the ones you pick.
+- **Show Messages** and extra device properties tabs (update compliance, client health, collection membership) on a device.
+
 ## Driver packages
 
-Software Library > Driver Packages, **Layer8** on the ribbon: the Driver Package Importer and the Dell, HP and Lenovo driver packs. A pack's download (0.5 to 2 GB) is deleted once its drivers are in the source folder; a pack that fails keeps its download, so trying again doesn't download it again.
+Software Library > Driver Packages, **Layer8** on the ribbon: the Driver Package Importer and the Dell, HP and Lenovo driver packs. The Driver Grabber (a device's Remote Tools) copies the drivers off a device. A pack's download (0.5 to 2 GB) is deleted once its drivers are in the source folder; a pack that fails keeps its download, so trying again doesn't download it again.
 
 ![The Layer8 ribbon menu on Driver Packages: Driver Package Importer, Dell Driver Pack, HP Driver Pack, Lenovo Driver Pack](images/tour/driver-packages-menu.png)
 
-**Lenovo Driver Pack**: Lenovo's packs for the Windows release you pick. The models your site has come ticked, packs you already have say Downloaded, and each download is checked against Lenovo's signed catalog.
+**Lenovo Driver Pack**: Lenovo's packs for the Windows release you pick. The models your site has come ticked, packs you already have say Downloaded, and each download is checked against Lenovo's signed catalog. Dell's takes Dell's .cab packs only for now, since it can't unpack the .exe packs most current Dell models get.
 
 ![Lenovo Driver Pack: Lenovo's packs for Windows 11 25H2, one already downloaded and one ticked to download](images/tour/lenovo-driver-pack.png)
 
