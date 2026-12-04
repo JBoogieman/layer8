@@ -4,6 +4,7 @@ using Microsoft.ConfigurationManagement.AdminConsole.Schema;
 using Microsoft.ConfigurationManagement.AdminConsole.DialogFramework;
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Management;
@@ -309,7 +310,7 @@ namespace Layer8.Device
         /// Is the device reachable? Pings it twice, and when ping is blocked (Windows Firewall blocks it by
         /// default) tries port 445, the file-sharing port Browse C$ and the client logs use anyway.
         /// </summary>
-        public static string OnlineStatus(IResultObject resultObject)
+        public static DeviceColumns OnlineStatus(IResultObject resultObject)
         {
             try
             {
@@ -371,10 +372,16 @@ namespace Layer8.Device
             return utc.Year > 2000 ? utc.ToLocalTime() : (DateTime?)null;
         }
 
-        private static string OnlineStatusCore(IResultObject resultObject)
+        /// <summary>
+        /// Online Status in columns that sort and export like Quick Status's (1.4.0): how it answered, the ping time and
+        /// the address. The whole answer, as before, is the log line (Summary).
+        /// </summary>
+        private static DeviceColumns OnlineStatusCore(IResultObject resultObject)
         {
             string host = resultObject["Name"].StringValue;
             IPAddress address = Resolve(host);
+            // Sorts as a number, like Quick Status's; an IPv6 address sorts after every IPv4 one.
+            IComparable addressKey = address.AddressFamily == AddressFamily.InterNetwork ? (IComparable)AddressKey(address.ToString()) : long.MaxValue;
             using (Ping ping = new Ping())
             {
                 for (int attempt = 0; attempt < 2; attempt++)
@@ -382,14 +389,17 @@ namespace Layer8.Device
                     PingReply reply = ping.Send(address, 1000);
                     if (reply.Status == IPStatus.Success)
                     {
-                        return string.Format("Online: ping {0} ms ({1})", reply.RoundtripTime, address);
+                        return new DeviceColumns { Status = "Online", Summary = string.Format("Online: ping {0} ms ({1})", reply.RoundtripTime, address) }
+                            .Add("Answered", "Ping").Add("Ping (ms)", reply.RoundtripTime.ToString(CultureInfo.InvariantCulture), reply.RoundtripTime)
+                            .Add("IP address", address.ToString(), addressKey);
                     }
                 }
             }
 
             if (PortAnswers(address, 445, 1000))
             {
-                return string.Format("Online: ping blocked, port 445 answers ({0})", address);
+                return new DeviceColumns { Status = "Online", Summary = string.Format("Online: ping blocked, port 445 answers ({0})", address) }
+                    .Add("Answered", "Port 445 (ping blocked)").Add("Ping (ms)", null).Add("IP address", address.ToString(), addressKey);
             }
             throw new DeviceOfflineException(string.Format("Offline: no ping reply, port 445 closed ({0})", address));
         }
@@ -1343,24 +1353,42 @@ namespace Layer8.Device
         }
 
         /// <summary>Site, management point, client version and client GUID, straight from the client.</summary>
-        public static string ClientInfo(IResultObject resultObject)
+        /// <summary>Site, management point, client version and client GUID, each in its own column (1.4.0); the log line as before.</summary>
+        public static DeviceColumns ClientInfo(IResultObject resultObject)
         {
             string host = resultObject["Name"].StringValue;
             ManagementScope ccm = Utility.GetWMIScope(host, "ccm");
             List<string> parts = new List<string>();
+            string site = null, managementPoint = null, version = null, clientId = null;
             using (ManagementObject authority = Utility.GetFirstWMIInstance(ccm, "SELECT Name, CurrentManagementPoint FROM SMS_Authority"))
             {
-                if (authority != null) parts.Add(string.Format("site {0} via {1}", (authority["Name"] as string ?? "").Replace("SMS:", ""), authority["CurrentManagementPoint"]));
+                if (authority != null)
+                {
+                    site = (authority["Name"] as string ?? "").Replace("SMS:", "");
+                    managementPoint = authority["CurrentManagementPoint"] as string;
+                    parts.Add(string.Format("site {0} via {1}", site, managementPoint));
+                }
             }
             using (ManagementObject client = Utility.GetFirstWMIInstance(ccm, "SELECT ClientVersion FROM SMS_Client"))
             {
-                if (client != null) parts.Add("client " + client["ClientVersion"]);
+                if (client != null)
+                {
+                    version = client["ClientVersion"] as string;
+                    parts.Add("client " + version);
+                }
             }
             using (ManagementObject identity = Utility.GetFirstWMIInstance(ccm, "SELECT ClientId FROM CCM_Client"))
             {
-                if (identity != null) parts.Add(identity["ClientId"] as string);
+                if (identity != null)
+                {
+                    clientId = identity["ClientId"] as string;
+                    parts.Add(clientId);
+                }
             }
-            return parts.Count == 0 ? "No client details" : string.Join("; ", parts);
+            return new DeviceColumns { Status = parts.Count == 0 ? "No client details" : "Online", Summary = parts.Count == 0 ? "No client details" : string.Join("; ", parts) }
+                .Add("Site", site).Add("Management point", managementPoint)
+                .Add("Client", version, Version.TryParse(version, out Version parsed) ? parsed : null)
+                .Add("Client ID", clientId);
         }
 
         /// <summary>Restarts the device after a 5-minute warning to whoever is signed in.</summary>
@@ -1454,7 +1482,11 @@ namespace Layer8.Device
         }
 
         /// <summary>Microsoft Defender at a glance: antivirus and real-time protection, signature age, last quick scan.</summary>
-        public static string DefenderStatus(IResultObject resultObject)
+        /// <summary>
+        /// Defender's state in columns that sort and export like Quick Status's (1.4.0): antivirus, real-time protection,
+        /// signature age and date, last quick scan and running mode. The whole answer, as before, is the log line.
+        /// </summary>
+        public static DeviceColumns DefenderStatus(IResultObject resultObject)
         {
             DefenderState state;
             try
@@ -1463,18 +1495,28 @@ namespace Layer8.Device
             }
             catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.InvalidNamespace)
             {
-                return "No Microsoft Defender on this device";
+                return DefenderColumns("No Microsoft Defender on this device", "No Defender");
             }
-            if (state == null) return "Defender reports no status (another antivirus may be in charge)";
+            if (state == null) return DefenderColumns("Defender reports no status (another antivirus may be in charge)", "No status");
             List<string> parts = new List<string>
             {
                 state.AntivirusOn ? "AV on" : "AV OFF",
                 state.RealTimeOn ? "real-time on" : "real-time OFF",
             };
             parts.Add(string.Format("signatures {0} day(s) old{1}", state.SignatureAge, state.SignaturesUpdated.HasValue ? " (" + state.SignaturesUpdated.Value.ToString("g") + ")" : ""));
-            parts.Add(state.QuickScanAge >= uint.MaxValue ? "no quick scan yet" : string.Format("last quick scan {0} day(s) ago", state.QuickScanAge));
-            return string.Join(", ", parts);
+            bool scanned = state.QuickScanAge < uint.MaxValue;
+            parts.Add(scanned ? string.Format("last quick scan {0} day(s) ago", state.QuickScanAge) : "no quick scan yet");
+            return new DeviceColumns { Status = "Online", Summary = string.Join(", ", parts) }
+                .Add("Antivirus", state.AntivirusOn ? "On" : "OFF")
+                .Add("Real-time", state.RealTimeOn ? "On" : "OFF")
+                .Add("Signatures (days)", state.SignatureAge?.ToString(CultureInfo.InvariantCulture), state.SignatureAge)
+                .Add("Signatures updated", state.SignaturesUpdated?.ToString("g"), state.SignaturesUpdated)
+                .Add("Quick scan (days ago)", scanned ? state.QuickScanAge.ToString(CultureInfo.InvariantCulture) : "Never", state.QuickScanAge)
+                .Add("Mode", state.RunningMode);
         }
+
+        private static DeviceColumns DefenderColumns(string summary, string antivirus) =>
+            new DeviceColumns { Status = "Online", Summary = summary }.Add("Antivirus", antivirus);
 
         /// <summary>What Microsoft Defender reports about itself (MSFT_MpComputerStatus).</summary>
         internal sealed class DefenderState
@@ -1537,7 +1579,8 @@ namespace Layer8.Device
         private static readonly string[] ConversionStates = { "fully decrypted", "fully encrypted", "encrypting", "decrypting", "encryption paused", "decryption paused" };
 
         /// <summary>Is C: protected, and is it still encrypting? Read-only; never touches recovery passwords.</summary>
-        public static string BitLockerStatus(IResultObject resultObject)
+        /// <summary>C:'s protection and conversion in columns that sort and export (1.4.0); the whole answer, as before, is the log line.</summary>
+        public static DeviceColumns BitLockerStatus(IResultObject resultObject)
         {
             BitLockerState state;
             try
@@ -1549,11 +1592,15 @@ namespace Layer8.Device
                 // No BitLocker on this edition, or a server without the BitLocker feature: the dashboard's "Not
                 // available". Left to the progress window, any missing namespace reads as "No ConfigMgr client found",
                 // which on the lab's site server wasn't what was missing.
-                return "Not available (no BitLocker WMI namespace)";
+                return new DeviceColumns { Status = "Online", Summary = "Not available (no BitLocker WMI namespace)" }.Add("C: protection", "Not available", 3);
             }
-            if (state == null) return "C: isn't an encryptable volume";
+            if (state == null) return new DeviceColumns { Status = "Online", Summary = "C: isn't an encryptable volume" }.Add("C: protection", "Not encryptable", 4);
             string protectedText = state.Protection == 1 ? "protected" : state.Protection == 0 ? "not protected" : "protection unknown";
-            return "C: " + protectedText + (state.Conversion.Length > 0 ? ", " + state.Conversion : "");
+            // Not protected sorts first: the devices to look at.
+            int order = state.Protection == 0 ? 0 : state.Protection == 1 ? 2 : 1;
+            return new DeviceColumns { Status = "Online", Summary = "C: " + protectedText + (state.Conversion.Length > 0 ? ", " + state.Conversion : "") }
+                .Add("C: protection", char.ToUpperInvariant(protectedText[0]) + protectedText.Substring(1), order)
+                .Add("Conversion", state.Conversion);
         }
 
         /// <summary>C:'s BitLocker protection and conversion state. Never touches recovery passwords.</summary>

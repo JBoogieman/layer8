@@ -3668,6 +3668,12 @@ function Test-Answer([string]$Check, [string]$Expected, $Call, [scriptblock]$Nor
 # One tool on one device the Devices section read, against what that reading says the tool should answer.
 function Test-ToolAnswer([string]$Tool, $Row, $Call, [string]$Check, $Reads) {
     $raw = $Row.Raw
+    # Online Status, BitLocker Status, Defender Status and Client Info answer in columns since 1.4.0, like Quick Status:
+    # the whole answer, the text they gave before, is the log line (Summary). A failure has none and keeps its text.
+    if ($Tool -in 'OnlineStatus', 'BitLockerStatus', 'DefenderStatus', 'ClientInfo') {
+        if ($Call.State -eq 'Completed' -and -not $Call.Cells) { Add-Result FAIL $Check "answered '$($Call.Text)' without columns"; return }
+        if ($Call.Summary) { $Call = $Call | Select-Object *; $Call.Text = $Call.Summary }
+    }
     # The progress window's words for a WMI namespace or class that isn't there (DeviceProgressDialog.DescribeFailure).
     $noClient = 'No ConfigMgr client found'
     # A client whose service isn't running (the Devices section's Client says 'Service stopped' and so on): the tools
