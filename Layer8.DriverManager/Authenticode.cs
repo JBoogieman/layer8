@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
@@ -62,6 +63,61 @@ namespace Layer8.DriverManager
             {
                 throw new InvalidOperationException(string.Format(
                     "{0} is signed by \"{1}\", not {2}, so Layer8 won't {3}.", path, name, vendor, refusal));
+            }
+        }
+
+        /// <summary>
+        /// Runs a vendor's pack (Dell's .exe packs, HP's SoftPaqs) from a copy in a new folder of its own, under this
+        /// Windows user's temp folder, and deletes the folder afterwards. A program loads DLLs from its own folder
+        /// first, and the download folder can be one other accounts write to (it's set in Options): a DLL left there
+        /// would run with the pack, after the pack itself passed its checks. The new folder holds only the copy.
+        /// check runs on the copy, which is locked from the check until the pack has finished, so the file that runs
+        /// is the one that was checked. Returns the pack's exit code. Nothing is left behind: no folder, no file.
+        /// </summary>
+        public static int RunCopy(string pack, Action<string> check, string arguments, bool elevate, TimeSpan timeout)
+        {
+            string folder = Path.Combine(Path.GetTempPath(), "Layer8-run-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            try
+            {
+                string copy = Path.Combine(folder, Path.GetFileName(pack));
+                File.Copy(pack, copy);
+                using (Lock(copy))
+                {
+                    check(copy);
+                    using (Process run = new Process())
+                    {
+                        run.StartInfo.FileName = copy;
+                        run.StartInfo.Arguments = arguments;
+                        run.StartInfo.WorkingDirectory = folder;
+                        run.StartInfo.CreateNoWindow = true;
+                        // Elevating needs the shell (HP's SoftPaqs); without it, a pack runs with the console's own rights.
+                        run.StartInfo.UseShellExecute = elevate;
+                        if (elevate) run.StartInfo.Verb = "RunAs";
+                        try
+                        {
+                            run.Start();
+                        }
+                        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 740)
+                        {
+                            // ERROR_ELEVATION_REQUIRED: the pack asks for administrator rights, and the console doesn't have them.
+                            throw new InvalidOperationException(Path.GetFileName(pack) + " needs administrator rights to unpack: run the console as administrator and try again.", ex);
+                        }
+                        if (!run.WaitForExit((int)timeout.TotalMilliseconds))
+                        {
+                            try { run.Kill(); } catch (InvalidOperationException) { } catch (System.ComponentModel.Win32Exception) { }
+                            run.WaitForExit(30000);
+                            throw new TimeoutException(string.Format("{0} was still running after {1:0} minutes, so it was stopped.", Path.GetFileName(pack), timeout.TotalMinutes));
+                        }
+                        return run.ExitCode;
+                    }
+                }
+            }
+            finally
+            {
+                try { Directory.Delete(folder, true); }
+                catch (IOException ex) { Layer8.Layer8Log.GetLogger(typeof(Authenticode)).Warn("Couldn't delete " + folder + ": " + ex.Message); }
+                catch (UnauthorizedAccessException ex) { Layer8.Layer8Log.GetLogger(typeof(Authenticode)).Warn("Couldn't delete " + folder + ": " + ex.Message); }
             }
         }
 

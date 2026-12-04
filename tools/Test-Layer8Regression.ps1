@@ -33,7 +33,7 @@
                  importers' folder hash, Export's formula guard, how a copied LAPS or BitLocker password goes
                  onto the clipboard, WQL escaping, the computer-name check, picking a computer object, XML read
                  without DTDs, the hash and lock on driver packs, a file that isn't a cab refused by the cab
-                 extract, Dell's .exe packs refused before their download, the switches HP's SoftPaqs unpack
+                 extract, Dell's .exe packs and the switches they and HP's SoftPaqs unpack
                  with, Dell's and HP's catalog signatures on
                  the copies their wizards keep (and that every Dell pack has a hash, and how many of each format),
                  the list copy and an empty error, and
@@ -1369,13 +1369,41 @@ $libraryChecks = {
         }
         $unsupported = $dellPackType.GetProperty('Unsupported')
         Test-Same 'Dell pack: a .cab pack is downloaded' $null $unsupported.GetValue((New-DellPack 'cab'))
-        Test-Text 'Dell pack: an .exe pack is refused before its download' $unsupported.GetValue((New-DellPack 'exe')) 'Dell ships this pack as an .exe, which Layer8 can''t unpack yet'
+        # Since 1.4.0 the .exe packs are unpacked too: Dell's /s /e= after the catalog hash and Dell's signature.
+        Test-Same 'Dell pack: an .exe pack is downloaded' $null $unsupported.GetValue((New-DellPack 'exe'))
+        Test-Same 'Dell pack: an .exe pack is told it''s one' $true $dellPackType.GetProperty('IsExe').GetValue((New-DellPack 'exe'))
+        Test-Text 'Dell pack: a pack of another format is refused' $unsupported.GetValue((New-DellPack 'zip')) 'Dell ships this pack as an .zip'
         Test-Text 'Dell pack: a pack with no format is refused' $unsupported.GetValue((New-DellPack '')) 'a file of no stated format'
+        $dellExtract = Get-Method $dellPackType 'ExtractArguments'
+        Test-Same 'Dell pack: the .exe is told to unpack, silently, into the folder' '/s /e="C:\Temp\extract\Dell-Made Up 1-Windows 11"' $dellExtract.Invoke($null, [object[]]@('C:\Temp\extract\Dell-Made Up 1-Windows 11\'))
 
         # HP's SoftPaq Wrapper unpacks with /s /e /f (its own usage text). Given the older -pdf -f -s -e, sp113140
         # and sp152173 ran, unpacked nothing and exited (November 29, 2026; 1.2.0.34).
         $hpExtract = Get-Method ($driver.GetType('Layer8.DriverManager.HPDriverPackage', $true)) 'ExtractArguments'
         Test-Same 'HP pack: the SoftPaq is told to unpack, silently, into the folder' '/s /e /f "C:\Temp\extract\HP-Made Up G2-Win11-x64"' $hpExtract.Invoke($null, [object[]]@('C:\Temp\extract\HP-Made Up G2-Win11-x64\'))
+
+        # A vendor's pack runs from a copy in a new folder of its own under this user's temp folder (1.4.0), so a DLL
+        # left beside the download can't load with it. The check sees the copy, and the folder is gone afterwards.
+        $runCopy = Get-Method $authenticode 'RunCopy'
+        [string]$plantedFolder = Join-Path $Work 'download'
+        [void](New-Item -ItemType Directory -Path $plantedFolder -Force)
+        [string]$plantedPack = Join-Path $plantedFolder 'pack.exe'
+        Copy-Item -LiteralPath (Join-Path ([Environment]::SystemDirectory) 'hostname.exe') -Destination $plantedPack
+        [IO.File]::WriteAllText((Join-Path $plantedFolder 'version.dll'), 'not a DLL: one planted beside the download')
+        $script:checkedCopy = $null
+        try {
+            $exit = $runCopy.Invoke($null, [object[]]@($plantedPack, [Action[string]]{ param($copy) $script:checkedCopy = $copy }, '', $false, [TimeSpan]::FromMinutes(1)))
+            $copyFolder = Split-Path -Parent $script:checkedCopy
+            Test-Same 'Pack run: it runs from a copy, not the download' $true ($script:checkedCopy -ne $plantedPack -and (Split-Path -Leaf $script:checkedCopy) -eq 'pack.exe')
+            Test-Same 'Pack run: the copy''s folder is new, under this user''s temp folder' $true ($copyFolder.StartsWith([IO.Path]::GetTempPath().TrimEnd('\'), [StringComparison]::OrdinalIgnoreCase) -and (Split-Path -Leaf $copyFolder) -like 'Layer8-run-*')
+            Test-Same 'Pack run: the copy ran (exit code)' 0 $exit
+            Test-Same 'Pack run: its folder is gone afterwards' $false (Test-Path -LiteralPath $copyFolder)
+        }
+        catch { Add-Check FAIL 'Pack run' "it threw: $(Get-Message $_.Exception)" }
+        $script:checkedCopy = $null
+        try { [void]$runCopy.Invoke($null, [object[]]@($plantedPack, [Action[string]]{ param($copy) $script:checkedCopy = $copy; throw 'refused by the check' }, '', $false, [TimeSpan]::FromMinutes(1))); $refused = $null } catch { $refused = Get-Message $_.Exception }
+        Test-Text 'Pack run: a copy that fails its check doesn''t run' $refused 'refused by the check'
+        if ($script:checkedCopy) { Test-Same 'Pack run: a refused copy''s folder is gone too' $false (Test-Path -LiteralPath (Split-Path -Parent $script:checkedCopy)) }
 
         # A pack is locked from its checks until it has run: still readable and runnable, not changeable.
         $lock = Get-Method $authenticode 'Lock'
@@ -2099,6 +2127,37 @@ $libraryChecks = {
         Test-PatchSite 'waiting for content' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Enforcement = [int]2; Deployed = $true } @('Content', 'waiting for its content')
         Test-PatchSite 'past its deadline, nothing started' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Deployed = $true; Deadline = $patchNow.AddDays(-2); ContentProvisioned = $true } @('Overdue, not started')
         Test-PatchSite 'required, superseded and not deployed: left out' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Superseded = $true } @('Patched')
+        Test-PatchSite 'a deadline in the device''s local time says so' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Deployed = $true; Deadline = $patchNow.AddDays(2); DeadlineDeviceTime = $true; ContentProvisioned = $true } @('Not due yet', "the device's local time")
+        Test-PatchSite 'a start in the device''s local time says so' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Deployed = $true; Started = $false; StartDeviceTime = $true; ContentProvisioned = $true } @("hasn't started yet", "the device's local time")
+        # A deployment's times from the site (1.4.0): UTC ones onto this computer's clock, local ones as typed.
+        $siteTime = Get-Method $patchReader 'SiteDeploymentTime'
+        $typed = [datetime]::SpecifyKind([datetime]'2026-12-05 03:00', 'Unspecified')
+        Test-Same 'Why isn''t it patched, offline: a UTC deployment time goes onto this computer''s clock' ([datetime]::SpecifyKind($typed, 'Utc').ToLocalTime().ToString('o')) ($siteTime.Invoke($null, [object[]]@([Nullable[datetime]]$typed, $true))).ToString('o')
+        Test-Same 'Why isn''t it patched, offline: a local-time deployment time stays as typed' '2026-12-05 03:00' ($siteTime.Invoke($null, [object[]]@([Nullable[datetime]]$typed, $false))).ToString('yyyy-MM-dd HH:mm')
+        Test-Same 'Why isn''t it patched, offline: an empty deployment time (1970) is none' '' ([string]$siteTime.Invoke($null, [object[]]@([Nullable[datetime]][datetime]'1970-01-01', $true)))
+
+        # Share your settings (1.4.0): an export imports back with nothing changed, a value that can't be read and a
+        # name Layer8 doesn't know are left alone, and a file with a DTD is refused. Nothing here changes a setting.
+        $settingsType = $utility.Assembly.GetType('Layer8.Layer8Settings', $true)
+        [string]$settingsFile = Join-Path $Work 'Layer8 Settings.xml'
+        try {
+            [void](Get-Method $settingsType 'Export').Invoke($null, [object[]]@($settingsFile))
+            $import = Get-Method $settingsType 'Import'
+            $lines = @($import.Invoke($null, [object[]]@($settingsFile)))
+            $changed = @($lines | Where-Object { $_ -notmatch ': already ' })
+            if ($lines.Count -lt 12) { Add-Check FAIL 'Settings file: an export imports back unchanged' "only $($lines.Count) settings in it: $($lines -join '; ')" }
+            elseif ($changed) { Add-Check FAIL 'Settings file: an export imports back unchanged' ($changed -join '; ') }
+            else { Add-Check PASS 'Settings file: an export imports back unchanged' "$($lines.Count) settings" }
+            Test-Text 'Settings file: the log level isn''t in it' ([string](-not ([IO.File]::ReadAllText($settingsFile) -match 'LogLevel'))) 'True'
+            [IO.File]::WriteAllText($settingsFile, '<Layer8Settings version="1"><Setting name="WindowsBuild">not a build</Setting><Setting name="MadeUp">1</Setting></Layer8Settings>')
+            $lines = @($import.Invoke($null, [object[]]@($settingsFile)))
+            Test-Text 'Settings file: a value that can''t be read is kept as it was' ($lines -join '; ') 'isn''t a Windows build, kept'
+            Test-Text 'Settings file: a name Layer8 doesn''t know is left out' ($lines -join '; ') 'MadeUp: not a setting this version of Layer8 knows'
+            [IO.File]::WriteAllText($settingsFile, '<!DOCTYPE Layer8Settings [<!ENTITY a "x">]><Layer8Settings version="1"><Setting name="DevicesAtOnce">&a;</Setting></Layer8Settings>')
+            try { [void]$import.Invoke($null, [object[]]@($settingsFile)); $refused = $null } catch { $refused = Get-Message $_.Exception }
+            Test-Text 'Settings file: a DTD is refused' $refused 'DTD'
+        }
+        catch { Add-Check FAIL 'Settings file' "it threw: $(Get-Message $_.Exception)" }
 
         # Ctrl+C in a list, and a failure with no message.
         Add-Type -AssemblyName System.Windows.Forms
@@ -2473,7 +2532,9 @@ function Read-Device([string]$Name, $Settings) {
                 if ($pending.RebootPending -or $pending.IsHardRebootPending) {
                     $reason = 'ConfigMgr'
                     if ($pending.IsHardRebootPending) { $reason = 'ConfigMgr (hard restart)' }
-                    if ($pending.RebootDeadline -is [datetime] -and $pending.RebootDeadline.Year -gt 2000) { $reason += ', deadline ' + $pending.RebootDeadline.ToString('g') }
+                    # CIM reads the deadline's "+000" as UTC and moves it onto this computer's clock; the digits are the
+                    # device's clock (1.4.0), so move it back to get them.
+                    if ($pending.RebootDeadline -is [datetime] -and $pending.RebootDeadline.ToUniversalTime().Year -gt 2000) { $reason += ', deadline ' + $pending.RebootDeadline.ToUniversalTime().ToString('g') }
                     $reasons.Add($reason)
                 }
             }
@@ -3653,8 +3714,21 @@ function Test-Answer([string]$Check, [string]$Expected, $Call, [scriptblock]$Nor
 # One tool on one device the Devices section read, against what that reading says the tool should answer.
 function Test-ToolAnswer([string]$Tool, $Row, $Call, [string]$Check, $Reads) {
     $raw = $Row.Raw
+    # Online Status, BitLocker Status, Defender Status and Client Info answer in columns since 1.4.0, like Quick Status:
+    # the whole answer, the text they gave before, is the log line (Summary). A failure has none and keeps its text.
+    if ($Tool -in 'OnlineStatus', 'BitLockerStatus', 'DefenderStatus', 'ClientInfo') {
+        if ($Call.State -eq 'Completed' -and -not $Call.Cells) { Add-Result FAIL $Check "answered '$($Call.Text)' without columns"; return }
+        if ($Call.Summary) { $Call = $Call | Select-Object *; $Call.Text = $Call.Summary }
+    }
     # The progress window's words for a WMI namespace or class that isn't there (DeviceProgressDialog.DescribeFailure).
     $noClient = 'No ConfigMgr client found'
+    # A client whose service isn't running (the Devices section's Client says 'Service stopped' and so on): the tools
+    # that need the client say so in Why Isn't It Patched?'s words, not a raw WMI error (DeviceProgressDialog.DescribeFailure).
+    $serviceDown = 'Its ConfigMgr client service (SMS Agent Host) '
+    if ($Tool -in 'CheckPendingRestart', 'MissingUpdates' -and [string]$Row.Client -like 'Service *') {
+        if (([string]$Call.Text).StartsWith($serviceDown)) { Add-Result PASS $Check $Call.Text } else { Add-Result FAIL $Check "the client's service is $(([string]$Row.Client).Substring(8)), expected '$serviceDown...', got '$($Call.Text)'" }
+        return
+    }
     switch ($Tool) {
         'OnlineStatus' {
             # Two pings don't take the same time.
@@ -3695,7 +3769,9 @@ function Test-ToolAnswer([string]$Tool, $Row, $Call, [string]$Check, $Reads) {
             if ($wrong.Count) { Add-Result FAIL $Check ($wrong -join '; ') } else { Add-Result PASS $Check $Call.Summary }
         }
         'ClientInfo' {
-            if (-not $raw.ClientSdk) { Test-Answer $Check $noClient $Call; return }
+            # A stopped client service leaves the client's stored classes readable, so Client Info still answers
+            # (DEV02, December 4): checked against the site like a running one, less the version this script couldn't read.
+            if (-not $raw.ClientSdk -and [string]$Row.Client -notlike 'Service *') { Test-Answer $Check $noClient $Call; return }
             $parts = [regex]::Match([string]$Call.Text, '^site (\S+) via (\S+); client (\S+); (\S+)$')
             if (-not $parts.Success) { Add-Result FAIL $Check "expected 'site <code> via <management point>; client <version>; <GUID>', got '$($Call.Text)'"; return }
             $wrong = New-Object System.Collections.Generic.List[string]
@@ -4271,9 +4347,11 @@ function Test-ADFixReads($Answer, $Mine, $Site, [string]$DomainPath) {
 
 # --- Log ------------------------------------------------------------------------------------------------------------------
 
-# Each Health Dashboard tile's fix, as HealthDashboardDialog wires them: the Fix button runs only these.
+# Each Health Dashboard tile's fix, as HealthDashboardDialog wires them: the Fix button runs only these, and the
+# Why? button (1.4.0) Why Isn't It Patched? on the update tiles.
 $tileFixes = @{
-    'Not scanning'    = @('Software Updates Scan Cycle')
+    'Not scanning'    = @('Software Updates Scan Cycle', 'Why Isn''t It Patched?')
+    'Missing updates' = @('Why Isn''t It Patched?')
     'Client'          = @('Run Client Health Check', 'Repair Client')
     'Restart pending' = @('Restart Computer')
     'BitLocker off'   = @('Windows Security')

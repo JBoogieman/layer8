@@ -119,6 +119,8 @@ namespace Layer8
 
         protected override bool ApplyChanges(out Control errorControl, out bool showError)
         {
+            // Nothing changed on this page: nothing to write, and settings imported on the General page stay as imported.
+            if (!Dirty) return base.ApplyChanges(out errorControl, out showError);
             try
             {
                 Layer8Settings.ADNotSeenDays = (int)numericNotSeenDays.Value;

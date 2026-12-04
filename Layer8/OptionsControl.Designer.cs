@@ -44,7 +44,12 @@
             this.labelLogFile = new System.Windows.Forms.Label();
             this.buttonOpenLogFolder = new System.Windows.Forms.Button();
             this.labelSavedFor = new System.Windows.Forms.Label();
+            this.groupBoxShare = new System.Windows.Forms.GroupBox();
+            this.labelShare = new System.Windows.Forms.Label();
+            this.buttonExport = new System.Windows.Forms.Button();
+            this.buttonImport = new System.Windows.Forms.Button();
             this.groupBoxDevices.SuspendLayout();
+            this.groupBoxShare.SuspendLayout();
             ((System.ComponentModel.ISupportInitialize)(this.numericDevicesAtOnce)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.numericConfirmAbove)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.numericReachableSeconds)).BeginInit();
@@ -217,6 +222,52 @@
             this.labelSavedFor.TabIndex = 2;
             this.labelSavedFor.Text = "Saved for your Windows account. Changes apply to the next action you start. 0 devices means never ask.";
             //
+            // groupBoxShare
+            //
+            this.groupBoxShare.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.groupBoxShare.Controls.Add(this.labelShare);
+            this.groupBoxShare.Controls.Add(this.buttonExport);
+            this.groupBoxShare.Controls.Add(this.buttonImport);
+            this.groupBoxShare.Location = new System.Drawing.Point(10, 390);
+            this.groupBoxShare.Name = "groupBoxShare";
+            this.groupBoxShare.Size = new System.Drawing.Size(360, 90);
+            this.groupBoxShare.TabIndex = 3;
+            this.groupBoxShare.TabStop = false;
+            this.groupBoxShare.Text = "Share your settings";
+            //
+            // labelShare
+            //
+            this.labelShare.Anchor = ((System.Windows.Forms.AnchorStyles)(((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Left)
+            | System.Windows.Forms.AnchorStyles.Right)));
+            this.labelShare.Location = new System.Drawing.Point(12, 20);
+            this.labelShare.Name = "labelShare";
+            this.labelShare.Size = new System.Drawing.Size(336, 30);
+            this.labelShare.TabIndex = 0;
+            this.labelShare.Text = "Every page's settings in one file, so every admin's console matches. Your log level stays your own.";
+            //
+            // buttonExport
+            //
+            this.buttonExport.AutoSize = true;
+            this.buttonExport.Location = new System.Drawing.Point(12, 56);
+            this.buttonExport.Name = "buttonExport";
+            this.buttonExport.Size = new System.Drawing.Size(110, 23);
+            this.buttonExport.TabIndex = 1;
+            this.buttonExport.Text = "Export...";
+            this.buttonExport.UseVisualStyleBackColor = true;
+            this.buttonExport.Click += new System.EventHandler(this.ButtonExport_Click);
+            //
+            // buttonImport
+            //
+            this.buttonImport.AutoSize = true;
+            this.buttonImport.Location = new System.Drawing.Point(128, 56);
+            this.buttonImport.Name = "buttonImport";
+            this.buttonImport.Size = new System.Drawing.Size(110, 23);
+            this.buttonImport.TabIndex = 2;
+            this.buttonImport.Text = "Import...";
+            this.buttonImport.UseVisualStyleBackColor = true;
+            this.buttonImport.Click += new System.EventHandler(this.ButtonImport_Click);
+            //
             // OptionsControl
             //
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
@@ -224,8 +275,9 @@
             this.Controls.Add(this.groupBoxDevices);
             this.Controls.Add(this.groupBoxLogging);
             this.Controls.Add(this.labelSavedFor);
+            this.Controls.Add(this.groupBoxShare);
             this.Name = "OptionsControl";
-            this.Size = new System.Drawing.Size(380, 450);
+            this.Size = new System.Drawing.Size(380, 490);
             this.groupBoxDevices.ResumeLayout(false);
             this.groupBoxDevices.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.numericDevicesAtOnce)).EndInit();
@@ -233,6 +285,8 @@
             ((System.ComponentModel.ISupportInitialize)(this.numericReachableSeconds)).EndInit();
             this.groupBoxLogging.ResumeLayout(false);
             this.groupBoxLogging.PerformLayout();
+            this.groupBoxShare.ResumeLayout(false);
+            this.groupBoxShare.PerformLayout();
             this.ResumeLayout(false);
 
         }
@@ -255,5 +309,9 @@
         private System.Windows.Forms.Label labelLogFile;
         private System.Windows.Forms.Button buttonOpenLogFolder;
         private System.Windows.Forms.Label labelSavedFor;
+        private System.Windows.Forms.GroupBox groupBoxShare;
+        private System.Windows.Forms.Label labelShare;
+        private System.Windows.Forms.Button buttonExport;
+        private System.Windows.Forms.Button buttonImport;
     }
 }

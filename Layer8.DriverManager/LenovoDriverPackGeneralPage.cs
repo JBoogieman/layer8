@@ -64,6 +64,23 @@ namespace Layer8.DriverManager
             label1.Text = "Windows release";
         }
 
+        public override bool OnNavigating(NavigationType navigationType)
+        {
+            // The left pane's page links and the Summary button move on even while Next is greyed out, past this page's
+            // checks (found November 29). Refuse here too, whichever way the wizard is asked to move.
+            if (!nextAllowed) return false;
+            return base.OnNavigating(navigationType);
+        }
+
+        /// <summary>Whether this page's checks passed: Next's state, kept so OnNavigating can refuse what Next would.</summary>
+        private bool nextAllowed;
+
+        private void AllowNext(bool allowed)
+        {
+            nextAllowed = allowed;
+            ((SmsWizardPage)Parent).WizardForm.EnableButton(ButtonType.Next, allowed);
+        }
+
         public override void OnActivated()
         {
             base.OnActivated();
@@ -111,7 +128,7 @@ namespace Layer8.DriverManager
             if (!processedCatalog && catalogProblem != null) sb.AppendLine(catalogProblem);
             if (!processedCatalog && flag == false && sb.Length == 0) sb.AppendLine("Click the Windows release box to download Lenovo's catalog.");
 
-            ((SmsWizardPage)Parent).WizardForm.EnableButton(ButtonType.Next, flag);
+            AllowNext(flag);
             // Longer messages (a catalog that wasn't used) wrap instead of running off the page.
             labelOptions.MaximumSize = new Size(Math.Max(150, ClientSize.Width - labelOptions.Left - 18), 0);
             labelOptions.Text = sb.ToString();

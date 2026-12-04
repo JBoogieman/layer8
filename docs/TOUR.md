@@ -14,7 +14,7 @@ Right-click a device, **Layer8**: **Health Dashboard** first, then everything el
 
 ## Health Dashboard
 
-Right-click a device collection, **Health Dashboard** (or select devices, **Layer8** > **Health Dashboard**): one live pass over every device. The tiles fill in as devices answer. Click one to show just those devices; click it again, or **Devices**, for all of them. Hover over a tile for its rule. The grid sorts on any column, filters as you type, and Copy and Export take what's shown. Double-click a device for System Information. Right-click selected devices to check them again, or to run a client action on them: the console's own (policy and inventory cycles, update scans and installs, Send Message, restarts, client health and repair, Defender quick scan, Find Software), with the same questions before anything that changes a device and the same progress window. The check itself only reads.
+Right-click a device collection, **Health Dashboard** (or select devices, **Layer8** > **Health Dashboard**): one live pass over every device. The tiles fill in as devices answer. Click one to show just those devices; click it again, or **Devices**, for all of them. Hover over a tile for its rule. On Missing updates and Not scanning, **Why?** runs Why Isn't It Patched? on the devices the tile shows, without asking, since it only reads. The grid sorts on any column, filters as you type, and Copy and Export take what's shown. Double-click a device for System Information. Right-click selected devices to check them again, or to run a client action on them: the console's own (policy and inventory cycles, update scans and installs, Send Message, restarts, client health and repair, Defender quick scan, Find Software), with the same questions before anything that changes a device and the same progress window. The check itself only reads.
 
 Each full run on a collection is kept for your Windows account (in `%LOCALAPPDATA%\Layer8\Dashboard`, one small file per collection), so the next run shows what changed: the **Since last run** column says what's new and what's gone on each device, the **Changed** tile counts those devices, and once a run ends each tile shows how its count moved ("+1"), with the last run's count in its hover text. Check Again on a few devices, and a run stopped early, aren't kept. Selected devices, rather than a collection, aren't compared.
 
@@ -68,7 +68,7 @@ Before it asks, a fix reads each object again by SID from the domain controller 
 
 Every client action opens a window like these, with one answer per device: done, offline, blocked, or why it failed. Copy Results pastes into Excel, Export saves a file, and Run Again on Failed retries only the devices that didn't work.
 
-**Quick Status**: who's signed in, uptime, free space on C:, IP address and client version.
+**Quick Status**: who's signed in, uptime, free space on C:, IP address and client version. Online Status, BitLocker Status, Defender Status and Client Info answer in sortable columns the same way.
 
 ![Quick Status for a collection: two devices online, one with LAB\Administrator signed in, with uptime, free space, IP address and client version](images/tour/quick-status.png)
 
@@ -148,12 +148,12 @@ Software Library > Driver Packages, **Layer8** on the ribbon: the Driver Package
 
 ![The Layer8 ribbon menu on Driver Packages: Driver Package Importer, Dell Driver Pack, HP Driver Pack, Lenovo Driver Pack](images/tour/driver-packages-menu.png)
 
-**Lenovo Driver Pack**: Lenovo's packs for the Windows release you pick. The models your site has come ticked, packs you already have say Downloaded, and each download is checked against Lenovo's signed catalog. Dell's takes Dell's .cab packs only for now, since it can't unpack the .exe packs most current Dell models get.
+**Lenovo Driver Pack**: Lenovo's packs for the Windows release you pick. The models your site has come ticked, packs you already have say Downloaded, and each download is checked against Lenovo's signed catalog. Dell's takes both Dell's .cab packs and the .exe packs most current Dell models get: an .exe runs only after it matches the hash in Dell's signed catalog and carries Dell's signature, and it has to leave drivers behind to count as imported.
 
 ![Lenovo Driver Pack: Lenovo's packs for Windows 11 25H2, one already downloaded and one ticked to download](images/tour/lenovo-driver-pack.png)
 
 ## Settings
 
-**Layer8 Settings** (on the Layer8 menus): how many devices to contact at once, when to ask before a big run, the quick check that each device answers, and the log level. A second page sets the Health Dashboard's low disk, long uptime, not reporting, blue screen, not scanning and Windows behind tiles, and a third the AD Cleanup Report's number of days and the OU its Move to OU offers first. They're saved for your Windows account.
+**Layer8 Settings** (on the Layer8 menus): how many devices to contact at once, when to ask before a big run, the quick check that each device answers, and the log level. A second page sets the Health Dashboard's low disk, long uptime, not reporting, blue screen, not scanning and Windows behind tiles, and a third the AD Cleanup Report's number of days and the OU its Move to OU offers first. They're saved for your Windows account. **Export** and **Import** on the General page put every page's settings in one file, so a team's consoles can match; your log level stays your own, and Import asks first and says what it changed.
 
 ![Layer8 Settings: 32 devices at once, ask before more than 100, check that each device answers within 2 seconds, log level Info](images/tour/layer8-settings.png)

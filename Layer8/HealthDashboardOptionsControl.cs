@@ -131,6 +131,8 @@ namespace Layer8
 
         protected override bool ApplyChanges(out Control errorControl, out bool showError)
         {
+            // Nothing changed on this page: nothing to write, and settings imported on the General page stay as imported.
+            if (!Dirty) return base.ApplyChanges(out errorControl, out showError);
             if (!Layer8Settings.TryParseWindowsBuild(textWindowsBuild.Text, out _))
             {
                 MessageBox.Show(this, WindowsBuildHelp, "Layer8", MessageBoxButtons.OK, MessageBoxIcon.Warning);
