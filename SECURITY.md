@@ -1,6 +1,6 @@
 # Security
 
-Layer8 runs inside the ConfigMgr console as the admin using it, and reaches devices with that admin's rights. A bug in it can do whatever that admin can, so please report anything that looks exploitable privately.
+Layer8 runs inside the ConfigMgr console as the admin using it, and reaches devices with that admin's rights. A bug in it can do whatever that admin can, so please report anything that looks exploitable privately. For anything else, see [SUPPORT.md](SUPPORT.md).
 
 ## Reporting a vulnerability
 

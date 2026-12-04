@@ -1,8 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Question
+  - name: Ask a question
     url: https://github.com/JBoogieman/layer8/discussions/categories/q-a
-    about: How do I install, upgrade or use something? Ask in Discussions.
-  - name: Security problem
+    about: How to install, upgrade or use something. Ask in Discussions.
+  - name: Menus missing or showing twice?
+    url: https://github.com/JBoogieman/layer8/blob/master/docs/INSTALL.md#troubleshooting
+    about: Most install problems are answered in Troubleshooting.
+  - name: Report a security problem
     url: https://github.com/JBoogieman/layer8/security/advisories/new
     about: Please report anything exploitable privately, not in a public issue. See SECURITY.md.

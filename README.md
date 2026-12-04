@@ -54,12 +54,21 @@ Each item links to [the tour](docs/TOUR.md), which has a screenshot and the deta
 | [STATUS.md](docs/STATUS.md) | What's been tested, what hasn't, known rough edges |
 | [ROADMAP.md](docs/ROADMAP.md) | What might come next |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Building from source, the developer install and testing |
+| [SUPPORT.md](SUPPORT.md) | Where to ask, report a bug or request a feature |
 | [SECURITY.md](SECURITY.md) | Report a security problem privately |
 | [layer8-reports](https://github.com/JBoogieman/layer8-reports) | The companion ConfigMgr reports: fleet by model, boot times and crashes, hardware lifecycle and more |
 
+## Get help
+
+- **Question?** Ask in [Discussions](https://github.com/JBoogieman/layer8/discussions/categories/q-a).
+- **Something broken?** [Open a bug report](https://github.com/JBoogieman/layer8/issues/new?template=bug_report.yml).
+- **Security problem?** [Report it privately](https://github.com/JBoogieman/layer8/security/advisories/new), not in an issue.
+
+[SUPPORT.md](SUPPORT.md) has the details, and the answers to the common install problems.
+
 ## A spare-time project
 
-Layer8 is built and tested by one person in spare time. It's free and provided as is, without warranty (see [LICENSE](LICENSE)), and there's no promised support or timeline. Issues and pull requests are welcome and get read. Layer8 acts with your ConfigMgr and Active Directory rights, so try each release in a lab or on a small collection before you roll it out.
+Layer8 is built and tested by one person in spare time. It's free and provided as is, without warranty (see [LICENSE](LICENSE)), and there's no promised support or timeline. Issues, questions and pull requests are welcome and get read. Layer8 acts with your ConfigMgr and Active Directory rights, so try each release in a lab or on a small collection before you roll it out.
 
 ## Credits and license
 
