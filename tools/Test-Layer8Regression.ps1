@@ -3746,7 +3746,9 @@ function Test-ToolAnswer([string]$Tool, $Row, $Call, [string]$Check, $Reads) {
             if ($wrong.Count) { Add-Result FAIL $Check ($wrong -join '; ') } else { Add-Result PASS $Check $Call.Summary }
         }
         'ClientInfo' {
-            if (-not $raw.ClientSdk) { Test-Answer $Check $noClient $Call; return }
+            # A stopped client service leaves the client's stored classes readable, so Client Info still answers
+            # (DEV02, December 4): checked against the site like a running one, less the version this script couldn't read.
+            if (-not $raw.ClientSdk -and [string]$Row.Client -notlike 'Service *') { Test-Answer $Check $noClient $Call; return }
             $parts = [regex]::Match([string]$Call.Text, '^site (\S+) via (\S+); client (\S+); (\S+)$')
             if (-not $parts.Success) { Add-Result FAIL $Check "expected 'site <code> via <management point>; client <version>; <GUID>', got '$($Call.Text)'"; return }
             $wrong = New-Object System.Collections.Generic.List[string]
