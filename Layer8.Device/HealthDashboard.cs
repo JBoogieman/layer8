@@ -193,6 +193,9 @@ namespace Layer8.Device
 
         private static DeviceAction ClientTool(string name, string tool) => new DeviceAction(name, tool, null, false);
 
+        // Why Isn't It Patched?: in the right-click menu, and behind the Why? button on the update tiles.
+        private const string WhyName = "Why Isn't It Patched?";
+
         private static DeviceAction Cycle(string name, string schedule, bool full = false) => new DeviceAction(name, null, schedule, full);
 
         /// <summary>
@@ -240,6 +243,7 @@ namespace Layer8.Device
                 Cycle("Software Updates Scan Cycle", "{00000000-0000-0000-0000-000000000113}"),
                 Cycle("Software Updates Deployment Evaluation Cycle", "{00000000-0000-0000-0000-000000000108}"),
                 ClientTool("List Missing Updates", nameof(ClientActions.MissingUpdates)),
+                ClientTool(WhyName, nameof(ClientActions.WhyNotPatched)),
                 ClientTool("Install Missing Updates", nameof(ClientActions.InstallMissingUpdates)),
             },
             new[]
@@ -316,6 +320,8 @@ namespace Layer8.Device
         private readonly Button runButton;
         // Runs the active tile's fix on the devices the grid shows; hidden on tiles without one.
         private readonly Button fixButton;
+        // Why Isn't It Patched? on the devices the grid shows, beside Fix on the tiles that set OffersWhy. Read-only, so no question first.
+        private readonly Button whyButton;
         private readonly ContextMenuStrip fixMenu = new ContextMenuStrip();
         private readonly Tile clientTile;
         private readonly Tile restartTile;
@@ -392,10 +398,12 @@ namespace Layer8.Device
                 .Fix = TileFix.ForWindowsSecurity();
             AddIssueTile(HealthIssue.BlueScreen, string.Format(
                 "Windows wrote a crash dump (a blue screen) in the last {0}. Read from C:\\Windows\\Minidump: a blue screen whose dump was turned off or cleaned up doesn't show", Count(blueScreenDays, "day")));
-            AddIssueTile(HealthIssue.MissingUpdates, "Deployed software updates the client reports as missing");
-            AddIssueTile(HealthIssue.NotScanning, string.Format(
+            AddIssueTile(HealthIssue.MissingUpdates, "Deployed software updates the client reports as missing")
+                .OffersWhy = true;
+            Tile notScanningTile = AddIssueTile(HealthIssue.NotScanning, string.Format(
                 "The client's last software update scan finished {0} ago or more, or it has never finished one (its scan history, as List Missing Updates reads it). Not counted where client settings turn software updates off", Count(notScanningDays, "day")))
                 .Fix = new TileFix("Run Update Scan", Named("Software Updates Scan Cycle"));
+            notScanningTile.OffersWhy = true;
             AddIssueTile(HealthIssue.WindowsBehind, string.Format(
                 "A workstation on a Windows build older than {0} (set in Layer8 Settings). Servers aren't counted: their builds follow their own line", windowsBuildText));
             clientTile = AddIssueTile(HealthIssue.Client, "No ConfigMgr client, its service (CcmExec) isn't running, or it's in provisioning mode");
@@ -479,6 +487,15 @@ namespace Layer8.Device
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 Visible = false,
             };
+            whyButton = new Button
+            {
+                Location = new Point(174, 10),
+                MinimumSize = new Size(75, 23),
+                Size = new Size(75, 23),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Visible = false,
+            };
             status = new Label
             {
                 Location = new Point(180, 10),
@@ -490,7 +507,7 @@ namespace Layer8.Device
             progress = new ProgressBar { Location = new Point(832, 13), Size = new Size(150, 17), Anchor = AnchorStyles.Top | AnchorStyles.Right, Visible = false };
             runButton = new Button { Text = "Refresh", Location = new Point(992, 10), Size = new Size(75, 23), Anchor = AnchorStyles.Top | AnchorStyles.Right };
             Button close = new Button { Text = "Close", DialogResult = DialogResult.Cancel, Location = new Point(1073, 10), Size = new Size(75, 23), Anchor = AnchorStyles.Top | AnchorStyles.Right };
-            bottom.Controls.AddRange(new Control[] { copy, export, fixButton, status, progress, runButton, close });
+            bottom.Controls.AddRange(new Control[] { copy, export, fixButton, whyButton, status, progress, runButton, close });
 
             filter.TextChanged += (s, e) => ApplyFilter();
             list.ColumnClick += (s, e) => SortBy(e.Column);
@@ -506,6 +523,9 @@ namespace Layer8.Device
             fixButton.Click += (s, e) => SafeAction.Run("Fix", FixClicked);
             fixButton.SizeChanged += (s, e) => PlaceStatus();
             fixButton.VisibleChanged += (s, e) => PlaceStatus();
+            whyButton.Click += (s, e) => SafeAction.Run(WhyName, WhyClicked);
+            whyButton.SizeChanged += (s, e) => PlaceStatus();
+            whyButton.VisibleChanged += (s, e) => PlaceStatus();
             runButton.Click += (s, e) => { if (running) Stop(); else Run(rows); };
             summaryTimer.Tick += (s, e) =>
             {
@@ -1130,6 +1150,7 @@ namespace Layer8.Device
                 ? "Showing all " + Count(rows.Count, "device")
                 : string.Format("Showing {0} of {1}{2}", visible, Count(rows.Count, "device"), activeTile != null ? ": " + activeTile.Caption : string.Empty);
             UpdateFixButton();
+            UpdateWhyButton();
         }
 
         /// <summary>
@@ -1163,10 +1184,47 @@ namespace Layer8.Device
             if (tips.GetToolTip(fixButton) != tip) tips.SetToolTip(fixButton, tip);
         }
 
-        /// <summary>The status line starts after the Fix button when it's there, and where it was before when it isn't.</summary>
+        /// <summary>
+        /// The Why? button follows the active tile too: shown on the update tiles, with how many devices it would read.
+        /// Off while a check runs, like Fix; with none to read it stays clickable, to say why.
+        /// </summary>
+        private void UpdateWhyButton()
+        {
+            bool offers = activeTile != null && activeTile.OffersWhy;
+            whyButton.Visible = offers;
+            if (!offers) return;
+            int count = WhyTargets().Count;
+            string text = string.Format("Why? ({0})...", count.ToString("N0"));
+            string tip = running ? "Wait for the check to finish" : string.Format("{0} on the {1} the grid shows. Only reads: nothing changes on the devices", WhyName, Count(count, "device"));
+            if (whyButton.Text != text) whyButton.Text = text;
+            if (whyButton.Enabled == running) whyButton.Enabled = !running;
+            if (tips.GetToolTip(whyButton) != tip) tips.SetToolTip(whyButton, tip);
+        }
+
+        /// <summary>The devices Why? reads: the rows the grid shows that are computer names. An offline one gets the site's answer.</summary>
+        private List<Row> WhyTargets() => rows.Where(Matches).Where(row => RemoteTools.IsComputerName(row.Host)).ToList();
+
+        private void WhyClicked()
+        {
+            Tile tile = activeTile;
+            if (tile == null || !tile.OffersWhy || running) return;
+            List<Row> targets = WhyTargets();
+            if (targets.Count == 0)
+            {
+                MessageBox.Show(this, "No devices shown to ask about.", WhyName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            RunDeviceAction(Named(WhyName), targets, tile.Caption, ask: false);
+        }
+
+        /// <summary>The status line starts after the last button shown (Fix, Why?), and where it was before when there's none.</summary>
         private void PlaceStatus()
         {
-            int left = fixButton.Visible ? fixButton.Right + LogicalToDeviceUnits(12) : fixButton.Left + LogicalToDeviceUnits(6);
+            // Why? sits after Fix when both are shown, or where Fix would be.
+            int whyLeft = fixButton.Visible ? fixButton.Right + LogicalToDeviceUnits(6) : fixButton.Left;
+            if (whyButton.Left != whyLeft) whyButton.Left = whyLeft;
+            Button last = whyButton.Visible ? whyButton : fixButton;
+            int left = last.Visible ? last.Right + LogicalToDeviceUnits(12) : fixButton.Left + LogicalToDeviceUnits(6);
             status.SetBounds(left, status.Top, Math.Max(0, progress.Left - LogicalToDeviceUnits(12) - left), status.Height);
         }
 
@@ -1334,9 +1392,10 @@ namespace Layer8.Device
         /// Runs a client action on these devices, in the same progress window as the console's Client Actions menu.
         /// From the right-click menu (no tile) it asks what the menus ask. From a tile's Fix button it always asks,
         /// once: what runs, on how many, and which devices were left out and why. The grid doesn't change by itself:
-        /// check the devices again once the action has had time to work.
+        /// check the devices again once the action has had time to work. The Why? button passes ask false: it only
+        /// reads, so it runs straight away, logged like a tile's fix.
         /// </summary>
-        private void RunDeviceAction(DeviceAction chosen, List<Row> targets, string tile = null, string leftOut = null)
+        private void RunDeviceAction(DeviceAction chosen, List<Row> targets, string tile = null, string leftOut = null, bool ask = true)
         {
             if (targets.Count == 0) return;
 
@@ -1363,7 +1422,11 @@ namespace Layer8.Device
             string from = tile == null ? string.Empty : "tile " + tile + ": ";
             string left = leftOut == null ? string.Empty : " (left out: " + leftOut + ")";
             int confirmAbove = Layer8Settings.ConfirmAbove;
-            if (tile != null)
+            if (tile != null && !ask)
+            {
+                // Read-only: nothing to ask.
+            }
+            else if (tile != null)
             {
                 bool restart = chosen.Tool == nameof(ClientActions.RestartComputer);
                 if (restart && targets.Count > RestartCap)
@@ -1515,6 +1578,8 @@ namespace Layer8.Device
             }
 
             public TileFix Fix { get; set; }
+            /// <summary>Shows the Why? button (Why Isn't It Patched? on its devices): the update tiles.</summary>
+            public bool OffersWhy { get; set; }
         }
     }
 }

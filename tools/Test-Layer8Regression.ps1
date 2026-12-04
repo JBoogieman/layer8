@@ -4288,9 +4288,11 @@ function Test-ADFixReads($Answer, $Mine, $Site, [string]$DomainPath) {
 
 # --- Log ------------------------------------------------------------------------------------------------------------------
 
-# Each Health Dashboard tile's fix, as HealthDashboardDialog wires them: the Fix button runs only these.
+# Each Health Dashboard tile's fix, as HealthDashboardDialog wires them: the Fix button runs only these, and the
+# Why? button (1.4.0) Why Isn't It Patched? on the update tiles.
 $tileFixes = @{
-    'Not scanning'    = @('Software Updates Scan Cycle')
+    'Not scanning'    = @('Software Updates Scan Cycle', 'Why Isn''t It Patched?')
+    'Missing updates' = @('Why Isn''t It Patched?')
     'Client'          = @('Run Client Health Check', 'Repair Client')
     'Restart pending' = @('Restart Computer')
     'BitLocker off'   = @('Windows Security')
