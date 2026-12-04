@@ -2099,6 +2099,14 @@ $libraryChecks = {
         Test-PatchSite 'waiting for content' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Enforcement = [int]2; Deployed = $true } @('Content', 'waiting for its content')
         Test-PatchSite 'past its deadline, nothing started' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Deployed = $true; Deadline = $patchNow.AddDays(-2); ContentProvisioned = $true } @('Overdue, not started')
         Test-PatchSite 'required, superseded and not deployed: left out' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Superseded = $true } @('Patched')
+        Test-PatchSite 'a deadline in the device''s local time says so' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Deployed = $true; Deadline = $patchNow.AddDays(2); DeadlineDeviceTime = $true; ContentProvisioned = $true } @('Not due yet', "the device's local time")
+        Test-PatchSite 'a start in the device''s local time says so' @{} @{ CiId = [int]1; Kb = 'KB1000001'; Deployed = $true; Started = $false; StartDeviceTime = $true; ContentProvisioned = $true } @("hasn't started yet", "the device's local time")
+        # A deployment's times from the site (1.4.0): UTC ones onto this computer's clock, local ones as typed.
+        $siteTime = Get-Method $patchReader 'SiteDeploymentTime'
+        $typed = [datetime]::SpecifyKind([datetime]'2026-12-05 03:00', 'Unspecified')
+        Test-Same 'Why isn''t it patched, offline: a UTC deployment time goes onto this computer''s clock' ([datetime]::SpecifyKind($typed, 'Utc').ToLocalTime().ToString('o')) ($siteTime.Invoke($null, [object[]]@([Nullable[datetime]]$typed, $true))).ToString('o')
+        Test-Same 'Why isn''t it patched, offline: a local-time deployment time stays as typed' '2026-12-05 03:00' ($siteTime.Invoke($null, [object[]]@([Nullable[datetime]]$typed, $false))).ToString('yyyy-MM-dd HH:mm')
+        Test-Same 'Why isn''t it patched, offline: an empty deployment time (1970) is none' '' ([string]$siteTime.Invoke($null, [object[]]@([Nullable[datetime]][datetime]'1970-01-01', $true)))
 
         # Ctrl+C in a list, and a failure with no message.
         Add-Type -AssemblyName System.Windows.Forms

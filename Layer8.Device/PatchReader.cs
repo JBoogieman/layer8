@@ -186,6 +186,11 @@ namespace Layer8.Device
         /// <summary>False when every deployment of it starts later.</summary>
         public bool Started = true;
         public DateTime? Deadline;
+        /// <summary>
+        /// True when the deadline, or a start not reached yet, comes from a deployment in the client's local time (not
+        /// UTC): each device runs it on its own clock, and the console can only compare with its own.
+        /// </summary>
+        public bool DeadlineDeviceTime, StartDeviceTime;
         public bool Superseded, Expired;
         public bool? ContentProvisioned;
     }
@@ -235,7 +240,9 @@ namespace Layer8.Device
         {
             public string Collection;
             public int[] Updates;
+            /// <summary>On the console's clock when Utc; otherwise as typed, which each device reads on its own clock.</summary>
             public DateTime? Start, Deadline;
+            public bool Utc;
         }
 
         /// <summary>
@@ -833,8 +840,13 @@ namespace Layer8.Device
                     {
                         bool first = !update.Deployed;
                         update.Deployed = true;
-                        if (deployment.Deadline.HasValue && (!update.Deadline.HasValue || deployment.Deadline.Value < update.Deadline.Value)) update.Deadline = deployment.Deadline;
+                        if (deployment.Deadline.HasValue && (!update.Deadline.HasValue || deployment.Deadline.Value < update.Deadline.Value))
+                        {
+                            update.Deadline = deployment.Deadline;
+                            update.DeadlineDeviceTime = !deployment.Utc;
+                        }
                         bool started = !deployment.Start.HasValue || deployment.Start.Value <= facts.Now;
+                        if (!started && !deployment.Utc) update.StartDeviceTime = true;
                         update.Started = first ? started : update.Started || started;
                     }
                 }
@@ -870,16 +882,18 @@ namespace Layer8.Device
                 foreach (string className in new[] { "SMS_UpdateGroupAssignment", "SMS_UpdatesAssignment" })
                 {
                     using (IResultObject results = connection.QueryProcessor.ExecuteQuery(
-                        "SELECT TargetCollectionID, AssignedCIs, StartTime, EnforcementDeadline FROM " + className))
+                        "SELECT TargetCollectionID, AssignedCIs, StartTime, EnforcementDeadline, UseGMTTimes FROM " + className))
                     {
                         foreach (IResultObject row in results)
                         {
+                            bool utc = Flag(row, "UseGMTTimes");
                             deployments.Add(new SiteDeployment
                             {
                                 Collection = HealthCheck.SiteText(row, "TargetCollectionID"),
                                 Updates = row["AssignedCIs"].ObjectValue == null ? new int[0] : row["AssignedCIs"].IntegerArrayValue,
-                                Start = row["StartTime"].ObjectValue == null ? (DateTime?)null : row["StartTime"].DateTimeValue,
-                                Deadline = row["EnforcementDeadline"].ObjectValue == null ? (DateTime?)null : row["EnforcementDeadline"].DateTimeValue,
+                                Start = SiteDeploymentTime(row["StartTime"].ObjectValue == null ? (DateTime?)null : row["StartTime"].DateTimeValue, utc),
+                                Deadline = SiteDeploymentTime(row["EnforcementDeadline"].ObjectValue == null ? (DateTime?)null : row["EnforcementDeadline"].DateTimeValue, utc),
+                                Utc = utc,
                             });
                         }
                     }
@@ -888,6 +902,17 @@ namespace Layer8.Device
                 siteDeploymentsRead = DateTime.UtcNow;
                 return deployments;
             }
+        }
+
+        /// <summary>
+        /// A deployment's start or deadline as the site hands it back, unmarked. With UTC times (UseGMTTimes) it's UTC, and
+        /// goes onto the console's clock as HealthCheck.SiteUtc's times do: read as local time, it was up to 6 hours off in
+        /// Omaha. Without, it's the time as typed, which every device reads on its own clock: kept as is.
+        /// </summary>
+        internal static DateTime? SiteDeploymentTime(DateTime? raw, bool utc)
+        {
+            if (!raw.HasValue || raw.Value.Year < 2000) return null;
+            return utc ? DateTime.SpecifyKind(raw.Value, DateTimeKind.Utc).ToLocalTime() : DateTime.SpecifyKind(raw.Value, DateTimeKind.Local);
         }
 
         /// <summary>
@@ -932,6 +957,9 @@ namespace Layer8.Device
             return site;
         }
 
+        /// <summary>After a time from a deployment in the client's local time, which the console can only read on its own clock.</summary>
+        internal const string DeviceTimeNote = " (the device's local time; compared with this computer's clock)";
+
         private static PatchReason JudgeSiteUpdate(SitePatchFacts facts, SiteRequired required, PatchUpdate update)
         {
             string kb = required.Kb;
@@ -963,9 +991,9 @@ namespace Layer8.Device
                 case 8: return Reason(PatchVerdict.InProgress, kb + ": " + (required.Enforcement == 8 ? "installing" : required.Enforcement == 7 ? "pending installation" : required.Enforcement == 3 ? "waiting for another installation" : "install started"));
             }
             if (required.ContentProvisioned == false) return Reason(PatchVerdict.Content, kb + ": its content isn't in any deployment package");
-            if (!required.Started) return Reason(PatchVerdict.NotDueYet, kb + ": its deployment hasn't started yet");
+            if (!required.Started) return Reason(PatchVerdict.NotDueYet, kb + ": its deployment hasn't started yet" + (required.StartDeviceTime ? DeviceTimeNote : string.Empty));
             if (!required.Deadline.HasValue) return Reason(PatchVerdict.AvailableOnly, kb + ": deployed as available (no deadline)");
-            string deadline = required.Deadline.Value.ToString("g", CultureInfo.CurrentCulture);
+            string deadline = required.Deadline.Value.ToString("g", CultureInfo.CurrentCulture) + (required.DeadlineDeviceTime ? DeviceTimeNote : string.Empty);
             if (required.Deadline.Value > facts.Now) return Reason(PatchVerdict.NotDueYet, kb + ": deadline " + deadline);
             return Reason(PatchVerdict.Overdue, kb + ": deadline passed " + deadline + ", and no install has started");
         }
