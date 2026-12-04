@@ -117,28 +117,23 @@ Inherited from ConfigMgr Quick Tools and smoke-tested (opened and cancelled, not
 - **Baseline rows in Monitoring > Deployments** don't offer Layer8's baseline actions yet: the console uses a different node for them than the one Layer8's menu is registered on.
 - **Device properties form is shared with Quick Tools.** With both installed, whichever was installed last supplies the tabs.
 - **Approved console extension quirks** (none documented by Microsoft; details in [INSTALL.md](INSTALL.md)): the console only loads approved extensions while `XmlStorage\Extensions\Actions` exists, a signed cab also needs signed DLLs, and the console logs a harmless `Error: …\Forms\..\bin\Layer8` line when a Layer8 window opens.
-- **Times from ConfigMgr** can come with a "+000" that isn't UTC. Install Application's deadlines are fixed; Check Pending Restart's restart deadline goes through the same kind of conversion and hasn't been checked against Software Center.
+- **Times from ConfigMgr** can come with a "+000" that isn't UTC. Install Application's deadlines are fixed, and since 1.4.0 so is Check Pending Restart's restart deadline (read on the device's clock); that one still has to be checked against Software Center's restart countdown in the lab.
 - **Collection Evaluation Statistics** can take a while to read colleval.log from the site server, and OK doesn't close the window until it finishes (the X does).
 - **Skipped records** share the offline color in the progress bar; the counts under it list them as Skipped.
 - **Long results in System Information's status line** are cut off at the window's width. Hover over the line to see all of it (an uninstall's log path is at the end).
 - **Clean Software Updates keeping shared update files** (1.1.1.20) needs synced updates in the lab to see it happen; the lab has none.
 - **Large retries** keep every device record in memory until the window closes. Fine at lab scale; not yet tried on a 1,000-device deployment.
-- **Dell's .exe driver packs aren't unpacked yet:** 486 of the 1,131 model packs in Dell's catalog, and 272 of its 294 Windows 11 x64 ones (November 29, 2026), most current models among them. The Dell Driver Pack lists them, and since 1.2.0 refuses one before its download, saying why. Before 1.2.0 it downloaded one, copied the .exe into the source folder with its .version file and reported success, with no drivers: it unpacks with expand.exe, which copies a file that isn't a cab and exits 0. On the roadmap.
-- **The Driver Legacy Package Importer's first page only greys out Next:** its checks (both folders set, writable, and apart) can be passed by the page links in the wizard's left pane or its Summary button. The import checks each package's folder again before emptying anything (`Package.TargetProblem`): run that way with both folders the same on November 29, it refused every package ("overlap, so emptying it would delete the source"), and nothing was created or deleted. The other Driver Manager wizards' first pages likely have the same gap; their writes check the folder too (`Utility.IsInside`). The legacy importer logs nothing: its results are on its Completion page only.
 - **Recent Sign-ins over WMI is slow and short.** Where a device's firewall drops the event log service's port (Windows Firewall's Remote Event Log Management rules are off by default), it reads the Security log's last 14 days over WMI (since 1.2.0.38; before, the whole log): 8 to 25 s a device, depending on how busy its log is, no session log, and no further back than the Security log reaches (3 days on the lab's site server). Its row says Connecting meanwhile. It no longer holds up the other devices (1.2.0.36).
 - **How far Recent Sign-ins reaches is the logs' doing:** the Security log reaches 2 to 3 weeks at Windows' default 20 MB, less on a busy device; the session log reaches further. Days active undercounts a keyboard session that's never locked, a profile load can be remoting rather than a sign-in, and unlocks need logon auditing (on by default). Days active counts calendar days in the console's time zone, not the device's: for a device in another time zone, activity near midnight can count on the day before or after.
 - **Why Isn't It Patched? on an offline device** knows only what the SMS Provider keeps: each update's last state and install message, with the deployment's error code, as of the device's last policy request. It can't say when the device last scanned or which update an error belongs to: only the site database keeps those (on the roadmap). On an online device, Windows' hotfix list adds about 1.7 s, read only when the scan lists something missing.
-- **A client whose service is stopped:** Why Isn't It Patched? (since 1.3.0.42) and the dashboard's Client column say so, but Check Pending Restart shows "Error: UnauthorizedAccessException" and List Missing Updates "WMI error: Generic failure" (December 1, DEV02 with CcmExec stopped, and in the two minutes after Windows starts, before its delayed-start service does). Older than 1.3.0.
 - **Recent Sign-ins on an offline device** gets the site's record, which knows only the last keyboard sign-in and user device affinity, as of the device's last heartbeat. The progress bar counts it as Completed, its Status says why it's offline, and Run Again on Failed doesn't offer it.
 
 ## Next up
 
-Nothing queued: [ROADMAP.md](ROADMAP.md) lists the candidates.
+1.4.0, on `next`: see [ROADMAP.md](ROADMAP.md). Its rows go in What's been tested once its test build has run.
 
 ## Ideas
 
 | Idea | Why |
 |---|---|
 | Entra-backed LAPS passwords (Microsoft Graph) | Windows LAPS can back up to Entra ID instead of AD |
-| Columns for Online Status, BitLocker Status, Defender Status and Client Info | Quick Status's sortable columns (0.5.0) work for any tool |
-| Export and import Layer8 Settings | Same settings on every admin's console |
