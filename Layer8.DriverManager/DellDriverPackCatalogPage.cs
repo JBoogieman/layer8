@@ -76,7 +76,7 @@ namespace Layer8.DriverManager
 
                 foreach (DellDriverPackage package in packages)
                 {
-                    // Refused before the download, not after it: an .exe pack is 0.5 to 3 GB that Layer8 can't unpack.
+                    // Refused before the download, not after it: a pack is 0.5 to 3 GB, not worth fetching to throw away.
                     if (package.Unsupported != null)
                     {
                         error[package.Model] = package.Unsupported;
@@ -406,6 +406,34 @@ namespace Layer8.DriverManager
             }
         }
 
+        /// <summary>
+        /// Has a Dell .exe pack unpack itself into folder. It runs Dell's own program, so it runs from a copy in a folder
+        /// of its own (Authenticode.RunCopy), and only once that copy matches the SHA-256 in Dell's signed catalog and
+        /// carries a signature Windows trusts from Dell. It runs as the console does: nothing asks for more rights. It
+        /// has to exit 0 and leave drivers (.inf files) behind, or it counts as failed: a partial or empty folder would
+        /// be copied in with its .version file and reported as imported.
+        /// </summary>
+        private static void RunDellExtract(string pack, string catalogHash, string folder)
+        {
+            // Emptied first: a run that failed halfway left its files here.
+            if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            Directory.CreateDirectory(folder);
+
+            Stopwatch watch = Stopwatch.StartNew();
+            // Dell's biggest packs are 3 GB: an hour is far past any real unpack, and stops a hung one holding the wizard.
+            int exitCode = Authenticode.RunCopy(pack, copy =>
+            {
+                Authenticode.RequireHash(copy, catalogHash, "Dell", required: true);
+                Authenticode.RequireSignedBy(copy, Authenticode.DellSigner, "Dell");
+            }, DellDriverPackage.ExtractArguments(folder), elevate: false, timeout: TimeSpan.FromHours(1));
+            Layer8.Layer8Log.GetLogger(typeof(DellDriverPackCatalogPage)).InfoFormat("Dell pack {0} unpacked into {1}, exit code {2}, in {3:0} s", Path.GetFileName(pack), folder, exitCode, watch.Elapsed.TotalSeconds);
+            if (exitCode != 0)
+                throw new IOException(string.Format("Dell's pack exited with code {0}, so what it unpacked may be incomplete and isn't used.", exitCode));
+            int drivers = Directory.GetFiles(folder, "*.inf", SearchOption.AllDirectories).Length;
+            if (drivers == 0)
+                throw new IOException(string.Format("Dell's pack (exit code {0}) unpacked no drivers (.inf files) into {1}.", exitCode, folder));
+        }
+
         private void ExtractFiles()
         {
             if (_extractFiles.Any())
@@ -437,7 +465,8 @@ namespace Layer8.DriverManager
                     using (Authenticode.Lock(data.Value))
                     {
                         Authenticode.RequireHash(data.Value, package.CatalogHash, "Dell", required: true);
-                        Utility.ExtractCab(data.Value, tempFolder, clearDestination: true);
+                        if (package.IsExe) RunDellExtract(data.Value, package.CatalogHash, tempFolder);
+                        else Utility.ExtractCab(data.Value, tempFolder, clearDestination: true);
                     }
 
                     // update my best friend the progress bar

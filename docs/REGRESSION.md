@@ -91,7 +91,8 @@ Files: `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/HealthCheck.cs`, `Laye
 - [ ] **Windows Security:**
   - On BitLocker off or Defender, with two devices shown and none selected, the Fix button says to pick one. With one selected, or only one shown, Windows Security opens for it without asking.
   - Right-click > Windows Security... opens it for the selected device, and is greyed out with two selected.
-- [ ] **The log:** the script's `-Since` run passes each tile fix: the right action for its tile, and a restart on 50 devices at most and never on a server or the console's own computer.
+- [ ] **Why? (1.4.0):** on Missing updates and Not scanning, a **Why? (n)** button sits beside Fix (on Missing updates, where Fix is). It runs Why Isn't It Patched? on the devices the tile shows, straight away with no question, and is off while a check runs. It's gone on the other tiles, and the status line moves over for it. Right-click > Client Actions has Why Isn't It Patched? too, after List Missing Updates.
+- [ ] **The log:** the script's `-Since` run passes each tile fix: the right action for its tile (Why Isn't It Patched? on the two update tiles), and a restart on 50 devices at most and never on a server or the console's own computer.
 - [ ] **Changes something:** with the second client switched off, Offline counts it and its Issues cell says Offline. The long placeholder names don't widen the Device column, and hovering the row shows the full offline reason.
 - [ ] **Step timing:** with Layer8 Settings > General > Log level at Debug, every check on every device logs its time. The script's `-Since` run lists any step over 10 seconds, which is logged at any level.
 
@@ -112,6 +113,7 @@ Open it from a collection's Client Actions menu. Every change below is set back 
 - [ ] **A build of "26300.":** the console's red mark appears beside the box. OK gives the console's own error with the help text and keeps the page open, not "The given key was not present in the dictionary".
 - [ ] **The log:** each save is logged with its values. The script's `-Since` run lists the "settings saved" lines.
 - [ ] **General:** a change is picked up by the next run without restarting the console.
+- [ ] **Export and Import (1.4.0):** General > Export saves `Layer8 Settings.xml` with every page's settings and no log level. Change Long uptime to 20 and apply, then Import that file: it asks first, lists LongUptimeDays "20 to 14" and the rest "already", and after closing and reopening Layer8 Settings the Health Dashboard page shows 14. With a change on General not yet applied, Export says to apply first. The script's Library section checks the file itself every build (a round trip changes nothing, a bad value and an unknown name are left alone, a DTD is refused).
 
 ### C. Client actions and client tools
 
@@ -126,6 +128,8 @@ Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/ClientActionProgressBar.
 - [ ] **Changes something:** Repair Client on the second client. ccmrepair.log ends "Repair complete" after several minutes.
 - [ ] **Changes something:** Restart, then Cancel Restart, on the second client. It doesn't reboot, and its uptime keeps counting.
 - [ ] **Changes something:** Restart SMS Agent Host Service on the second client.
+- [ ] **Changes something (a device), for the release checks: a stopped client service (1.4.0).** Stop DEV02's client service from an elevated prompt (`sc.exe \\DEV02 stop CcmExec`), then Check Pending Restart and List Missing Updates on DEV02: both fail with "Its ConfigMgr client service (SMS Agent Host) is stopped..." and point at Fix > Restart SMS Agent Host Service, not "UnauthorizedAccessException" or "WMI error: Generic failure". The script's Tools section expects that text while the service is down. Start it again with that menu item.
+- [ ] **Check Pending Restart's deadline (1.4.0):** on a client with a ConfigMgr restart pending and a deadline (a required deployment that needs a restart), its deadline matches Software Center's restart countdown on that device, not hours off.
 - [ ] **A second admin account, not run as administrator:** Machine Policy on the console's own computer warns that it needs Run as administrator, not "Access denied" with a stack trace. On a two-client collection, the other client completes.
 
 ### D. Collection runs, Online Status and Quick Status columns
@@ -136,6 +140,7 @@ Files: `Layer8.Device/DeviceProgressDialog*`, `Layer8.Device/DeviceColumns.cs`, 
 - [ ] **Online Status:** on both clients and the site server it reads what the script's Online line says. The site server: "ping blocked, port 445 answers".
 - [ ] **Changes something:** with the second client switched off, Online Status says "no ping reply, port 445 closed", and Quick Status says "ports 135 and 445 don't answer".
 - [ ] **WMI blocked:** with its WMI firewall rules off, the second client reads "Online, but WMI is blocked (RPC server unavailable)". That's a firewall change, so it's yours to make and undo.
+- [ ] **Columns on the other status tools (1.4.0):** Online Status (Answered, Ping (ms), IP address), BitLocker Status (C: protection, Conversion), Defender Status (Antivirus, Real-time, Signatures (days), Signatures updated, Quick scan (days ago), Mode) and Client Info (Site, Management point, Client, Client ID) on All Systems. Each column sorts (Ping and the day counts as numbers, Signatures updated as a date, Client as a version, C: protection with Not protected first), and Export writes them. The script checks each tool's whole answer (the log line) as before, and that the columns are there.
 - [ ] **Quick Status on All Systems:**
   - The Signed in, Up, C: free, C: size, IP address and Client columns are all there.
   - C: free sorts as sizes, not as text, and Up sorts both ways with blanks last. Ties go by name, and there's one sort arrow at a time.
@@ -253,7 +258,7 @@ Files: `Layer8.DriverManager/*`, `Extensions/Actions/0ae7814c-*/*`, `Extensions/
 
 The script checks Lenovo's catalog signature, the signature check on downloads, the lock on a pack while it's checked and run, the Dell pack hash check, Dell's and HP's catalog signatures on the copies their wizards keep (open each wizard once first), and the folder names and path checks the packs, Driver Grabber and the legacy importer use (its Library section).
 
-- [ ] **Dell:** the catalog downloads, and lists Windows 11 and 10. An .exe pack (most current models, such as the Dell Pro Micro QCM1255), ticked and run, is listed under failed to import ("Dell ships this pack as an .exe, which Layer8 can't unpack yet"), with nothing downloaded and nothing written to the source folder.
+- [ ] **Dell:** the catalog downloads, and lists Windows 11 and 10. An .exe pack is downloaded and unpacked since 1.4.0 (X9 runs one).
 - [ ] **HP:** the catalog downloads, and lists Windows 11.
 - [ ] **Changes something (disk): a pack's download goes after its import.** HP VR Backpack G2 (sp113140, 510 MB) through the HP Driver Pack: its drivers land in the source folder, sp113140.exe is gone from the download folder (Options; `%TEMP%` by default), and Layer8.log says how many MB it freed ("deleted the download"). A pack that fails keeps its download for a retry; the Library section checks that rule.
 - [ ] **Changes something (disk, 2 GB download, about 11 GB extracted): two models sharing one download.** Lenovo Driver Pack, Windows 11 25H2, two of ThinkCentre M70a Gen 6, M90a Gen 6 and M90a Pro Gen 6 ticked: Lenovo gives all three the same pack (`tc_m90a_gen6-m90a_pro_gen6-m70a_gen6_w11_24_25_202603.exe`). Both are listed as imported, each with its own folder in the source folder, and Layer8.log says "deleted the download" once, naming both models, after both extracts. Before 1.2.0.39 the first import deleted the file and the second failed ("Couldn't extract the driver pack"). The Library section checks the rule: a shared download stays until the run is done, and stays if a pack that used it failed.
@@ -264,7 +269,8 @@ The script checks Lenovo's catalog signature, the signature check on downloads, 
   - Options shows the Lenovo catalog link and the folder prefix.
 - [ ] **Open and cancel:** the Driver Package Importer, the Driver Legacy Package Importer, Driver Grabber, and the Dell and HP driver packs.
 - [ ] **Changes something: Driver Grabber** on the second client, into a test folder: one driver lands in `<folder>\<class>\<device name>\<version>` with its INF and catalog.
-- [ ] **Legacy Package Importer with overlapping folders:** set Legacy Package Folder to the driver source folder. The first page says the folders overlap and Next stays off. Set it back.
+- [ ] **Legacy Package Importer with overlapping folders:** set Legacy Package Folder to the driver source folder. The first page says the folders overlap and Next stays off. Clicking a page in the wizard's left pane, or Summary, stays on the first page too (1.4.0; before, it moved on). Cancel still closes the wizard. Set it back.
+- [ ] **The other wizards' first page (1.4.0):** with Driver Manager Options' source folder cleared, the Dell, HP and Lenovo Driver Packs and the Driver Package Importer each grey out Next, and the left pane and Summary don't get past the first page either. Set the folder back.
 
 ### P. Packaging: the cab, the MSI and leaving features out
 
@@ -481,3 +487,5 @@ It was a standalone copy of the list, for the hang fixed in 0.9.3.
 Files: `Layer8.DriverManager/DellDriverPack*`, `Layer8.DriverManager/HPDriverPack*`, `Layer8.DriverManager/Authenticode.cs`
 
 The smallest Windows 11 x64 pack of each that Layer8 takes, into a test source folder (Driver Manager Options' source folder pointed at an empty folder while the wizards run, then back): Dell's Latitude 3300 .cab (790 MB; the Latitude 5455's is smaller but ARM64, which the wizard doesn't offer) and HP's VR Backpack G2 (sp113140, 510 MB, listed under Windows 11 64-bit, 21H2). Check the source folder in Options before each run: the pack list reads it when it opens. The Dell pack passes the hash from Dell's catalog and lands with its INF files, the HP SoftPaq runs elevated while Layer8 holds it locked and unpacks its INF files (HP's Softpaq Wrapper takes /s /e /f, and with the older -pdf -f -s -e it unpacked nothing), and both land in the folder with their .version file. 1.3 GB of downloads and more again extracted, so once, and again when their code changes.
+
+Since 1.4.0, also the smallest Windows 11 x64 Dell .exe pack: it matches the catalog's SHA-256, carries a Dell signature Windows trusts, runs with `/s /e=` from a copy in a new `Layer8-run-*` folder under your temp folder (gone afterwards) while Layer8 holds the copy locked, exits 0, leaves .inf files, and lands in the source folder with its .version file. Layer8.log has "Dell pack ... unpacked into ..., exit code". A copy of the pack with one byte changed (in the download folder, under the same name) is refused by the hash check and never runs.

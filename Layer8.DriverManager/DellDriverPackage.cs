@@ -20,14 +20,28 @@ namespace Layer8.DriverManager
         public string CatalogHash { get; private set; }
         /// <summary>The catalog's format for the pack: "cab", or "exe" for Dell's self-extracting packs.</summary>
         public string Format { get; private set; }
+        /// <summary>True for Dell's self-extracting packs (DUPs), which most current models get.</summary>
+        public bool IsExe => string.Equals(Format, "exe", StringComparison.OrdinalIgnoreCase);
+
         /// <summary>
-        /// Why Layer8 won't download the pack, or null when it will. Layer8 unpacks cabs only, and 272 of the 294
-        /// Windows 11 x64 packs in Dell's catalog were .exe files on November 29, 2026.
+        /// Why Layer8 won't download the pack, or null when it will. Layer8 unpacks Dell's .cab packs, and since 1.4.0
+        /// its .exe packs (272 of the 294 Windows 11 x64 packs in Dell's catalog on November 29, 2026).
         /// </summary>
-        public string Unsupported => string.Equals(Format, "cab", StringComparison.OrdinalIgnoreCase)
+        public string Unsupported => string.Equals(Format, "cab", StringComparison.OrdinalIgnoreCase) || IsExe
             ? null
-            : string.Format("Dell ships this pack as {0}, which Layer8 can't unpack yet; only Dell's .cab packs. Nothing was downloaded.",
+            : string.Format("Dell ships this pack as {0}, which Layer8 can't unpack; only Dell's .cab and .exe packs. Nothing was downloaded.",
                 string.IsNullOrEmpty(Format) ? "a file of no stated format" : "an ." + Format);
+
+        /// <summary>
+        /// The command line that has a Dell .exe driver pack (a Dell Update Package) unpack itself into folder, silently
+        /// and without installing anything: /s /e=, Dell's own (KB 000197955, "File Format Change for Dell Command
+        /// Deploy Driver Pack from .cab to DUP").
+        /// </summary>
+        public static string ExtractArguments(string folder)
+        {
+            // No trailing backslash: a backslash right before the closing quote would escape the quote.
+            return string.Format("/s /e=\"{0}\"", folder.TrimEnd('\\', '/'));
+        }
 
         public DellDriverPackage(XElement pack)
         {

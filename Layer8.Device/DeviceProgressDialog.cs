@@ -371,6 +371,11 @@ namespace Layer8.Device
             if (Utility.LocalAccessDeniedReason(host, root) is string localDenied) return localDenied;
             // The ConfigMgr WMI namespace or class isn't there: no client, or a broken one.
             if (root is ManagementException wmiError && ClientActions.IsNoClient(wmiError)) return "No ConfigMgr client found";
+            // A stopped or still-starting client service leaves its WMI classes in place, so a tool gets this far and then
+            // fails with something that says nothing about the cause: Check Pending Restart's UnauthorizedAccessException,
+            // List Missing Updates' "Generic failure" (DEV02 with CcmExec stopped, December 1). Only on a failure, so a
+            // healthy device costs no extra read.
+            if ((root is ManagementException || root is UnauthorizedAccessException) && ClientActions.ClientServiceDown(host) is string serviceDown) return serviceDown;
             if (root is ManagementException) return "WMI error: " + root.Message;
             if (root is COMException rpc && rpc.ErrorCode == RpcServerUnavailable)
             {

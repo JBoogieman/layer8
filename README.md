@@ -40,8 +40,8 @@ Each item links to [the tour](docs/TOUR.md), which has a screenshot and the deta
 - **[One device](docs/TOUR.md#one-device):** System Information (hardware, programs, updates, services and sign-ins without remoting in), Windows Security, LAPS Password, BitLocker Recovery Key, Install Application, and Remote Tools (Remote Desktop, C$, client logs, CMTrace and more).
 - **[AD Cleanup Report](docs/TOUR.md#ad-cleanup-report):** your domain's computer objects beside the site's device records: stale, disabled, missing from AD, or no client.
 - **[Deployments](docs/TOUR.md#deployments) and [collections](docs/TOUR.md#collections):** Retry Failed Devices, Copy Failed Devices with error codes, Quick Deployment, and Add or Remove Devices from a List.
-- **[Driver packages](docs/TOUR.md#driver-packages):** Dell, HP and Lenovo driver packs, the Driver Grabber and the importers.
-- **Error Lookup**, and **[Layer8 Settings](docs/TOUR.md#settings)** for how many devices to contact at once, thresholds and logging.
+- **[Driver packages](docs/TOUR.md#driver-packages):** Dell (.cab and .exe), HP and Lenovo driver packs, the Driver Grabber and the importers.
+- **Error Lookup**, and **[Layer8 Settings](docs/TOUR.md#settings)** for how many devices to contact at once, thresholds and logging, exported to one file so every admin's console matches.
 
 ![Right-click All Systems, Layer8, Health Dashboard: tiles count what needs attention; click BitLocker off to see just those two devices, then open Windows Security for one to see why](docs/images/readme-health-dashboard.gif)
 

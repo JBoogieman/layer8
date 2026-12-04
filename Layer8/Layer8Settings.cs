@@ -1,7 +1,11 @@
 ﻿using Microsoft.Win32;
 using System;
+using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Linq;
 using System.Text.RegularExpressions;
+using System.Xml.Linq;
 
 namespace Layer8
 {
@@ -226,6 +230,108 @@ namespace Layer8
                     key.SetValue(Layer8Log.RegistryValueName, value.ToString(), RegistryValueKind.String);
                 }
             }
+        }
+
+        /// <summary>
+        /// Every setting on Layer8 Settings that a settings file carries (Share your settings, 1.4.0), by the name it has
+        /// in the registry: read as text, and written through the property, so a value from a file is checked and
+        /// clamped exactly like one typed on the page. The log level stays each admin's own, and nothing secret is here.
+        /// </summary>
+        private static readonly KeyValuePair<string, Func<string>>[] Shared =
+        {
+            Pair(DevicesAtOnceValue, () => DevicesAtOnce.ToString(CultureInfo.InvariantCulture)),
+            Pair(ConfirmAboveValue, () => ConfirmAbove.ToString(CultureInfo.InvariantCulture)),
+            Pair(CheckReachableValue, () => CheckReachable ? "1" : "0"),
+            Pair(ReachableSecondsValue, () => ReachableSeconds.ToString(CultureInfo.InvariantCulture)),
+            Pair(LowDiskGBValue, () => LowDiskGB.ToString(CultureInfo.InvariantCulture)),
+            Pair(LongUptimeDaysValue, () => LongUptimeDays.ToString(CultureInfo.InvariantCulture)),
+            Pair(NotReportingDaysValue, () => NotReportingDays.ToString(CultureInfo.InvariantCulture)),
+            Pair(BlueScreenDaysValue, () => BlueScreenDays.ToString(CultureInfo.InvariantCulture)),
+            Pair(NotScanningDaysValue, () => NotScanningDays.ToString(CultureInfo.InvariantCulture)),
+            Pair(WindowsBuildValue, () => WindowsBuild),
+            Pair(ADNotSeenDaysValue, () => ADNotSeenDays.ToString(CultureInfo.InvariantCulture)),
+            Pair(ADMoveToValue, () => ADMoveTo ?? string.Empty),
+        };
+
+        private static KeyValuePair<string, Func<string>> Pair(string name, Func<string> read) => new KeyValuePair<string, Func<string>>(name, read);
+
+        /// <summary>The root element of a settings file.</summary>
+        public const string FileElement = "Layer8Settings";
+
+        /// <summary>Writes every shared setting, as it is now, to an XML file another admin can import.</summary>
+        public static void Export(string path)
+        {
+            XElement root = new XElement(FileElement, new XAttribute("version", 1),
+                Shared.Select(each => new XElement("Setting", new XAttribute("name", each.Key), each.Value())));
+            new XDocument(new XDeclaration("1.0", "utf-8", null), root).Save(path);
+        }
+
+        /// <summary>
+        /// Reads a settings file and saves each setting in it that Layer8 knows. A value out of range is clamped as the
+        /// page clamps it, and one that can't be read (not a number, not a Windows build) is left as it was. Returns
+        /// one line for each setting: what changed, what stayed and why, and names in the file Layer8 doesn't know.
+        /// Throws when the file isn't a Layer8 settings file. DTDs are refused (Utility.LoadXml).
+        /// </summary>
+        public static List<string> Import(string path)
+        {
+            XElement root = Utility.LoadXml(path);
+            if (root.Name.LocalName != FileElement) throw new InvalidDataException(path + " isn't a Layer8 settings file (it has no " + FileElement + ").");
+            List<string> lines = new List<string>();
+            foreach (XElement setting in root.Elements("Setting"))
+            {
+                string name = (string)setting.Attribute("name") ?? string.Empty;
+                string text = ((string)setting ?? string.Empty).Trim();
+                KeyValuePair<string, Func<string>> known = Shared.FirstOrDefault(each => string.Equals(each.Key, name, StringComparison.OrdinalIgnoreCase));
+                if (known.Key == null)
+                {
+                    lines.Add(name + ": not a setting this version of Layer8 knows, left out");
+                    continue;
+                }
+                string before = known.Value();
+                string problem = Apply(known.Key, text);
+                string after = known.Value();
+                if (problem != null) lines.Add(known.Key + ": " + problem + ", kept " + Shown(before));
+                else if (before == after) lines.Add(known.Key + ": already " + Shown(after));
+                else lines.Add(known.Key + ": " + Shown(before) + " to " + Shown(after) + (after != text ? " (the file has " + Shown(text) + ", out of range)" : string.Empty));
+            }
+            if (lines.Count == 0) lines.Add("The file has no settings in it");
+            return lines;
+        }
+
+        private static string Shown(string value) => string.IsNullOrEmpty(value) ? "(none)" : value;
+
+        /// <summary>Saves one setting from a file's text through its property. Null when saved, or why it wasn't.</summary>
+        private static string Apply(string name, string text)
+        {
+            switch (name)
+            {
+                case WindowsBuildValue:
+                    if (!TryParseWindowsBuild(text, out _)) return "\"" + text + "\" isn't a Windows build";
+                    WindowsBuild = text;
+                    return null;
+                case ADMoveToValue:
+                    ADMoveTo = text;
+                    return null;
+            }
+            if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number)) return "\"" + text + "\" isn't a whole number";
+            switch (name)
+            {
+                case DevicesAtOnceValue: DevicesAtOnce = number; break;
+                case ConfirmAboveValue: ConfirmAbove = number; break;
+                case CheckReachableValue:
+                    if (number != 0 && number != 1) return "\"" + text + "\" isn't 0 or 1";
+                    CheckReachable = number == 1;
+                    break;
+                case ReachableSecondsValue: ReachableSeconds = number; break;
+                case LowDiskGBValue: LowDiskGB = number; break;
+                case LongUptimeDaysValue: LongUptimeDays = number; break;
+                case NotReportingDaysValue: NotReportingDays = number; break;
+                case BlueScreenDaysValue: BlueScreenDays = number; break;
+                case NotScanningDaysValue: NotScanningDays = number; break;
+                case ADNotSeenDaysValue: ADNotSeenDays = number; break;
+                default: return "not saved";
+            }
+            return null;
         }
 
         /// <summary>A value in the settings key, or null if it's missing or the key can't be read.</summary>

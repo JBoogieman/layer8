@@ -19,7 +19,6 @@ namespace Layer8.DriverManager
         private BackgroundWorker backgroundWorker;
         private readonly ModifyRegistry registry = new ModifyRegistry();
         private XElement catalog;
-        private Process extractProcess;
         private WebClient webClient;
         private readonly Queue<KeyValuePair<HPDriverPackage, Uri>> _downloadUrls = new Queue<KeyValuePair<HPDriverPackage, Uri>>();
         private bool downloadQueueFinished = false;
@@ -424,76 +423,62 @@ namespace Layer8.DriverManager
                 string tempFolder = Path.Combine(tempFolderPath, "extract", package.FolderName);
                 string destinationFolder = Path.Combine(sourceFolderPath, package.FolderName);
 
-                using (extractProcess = new Process())
+                try
                 {
-                    try
+                    // The folder names come from the vendor's catalog: never delete or fill a folder outside the two it belongs in.
+                    if (!Utility.IsInside(sourceFolderPath, destinationFolder) || !Utility.IsInside(Path.Combine(tempFolderPath, "extract"), tempFolder))
+                        throw new InvalidOperationException(string.Format("{0} isn't a folder inside {1}, so Layer8 won't replace it", package.FolderName, sourceFolderPath));
+
+                    // Emptied first: a run that failed halfway left its files here, and they were copied in with
+                    // this pack, old .version files among them.
+                    if (Directory.Exists(tempFolder)) Directory.Delete(tempFolder, true);
+
+                    // The SoftPaq runs elevated, so only one HP signed: not a file tampered with on the way, or one
+                    // left in the download folder under the same name. It runs from a copy in a folder of its own,
+                    // checked and locked there until it has finished (Authenticode.RunCopy), so no DLL left beside
+                    // the download runs with it.
+                    int exitCode = Authenticode.RunCopy(data.Value, copy => Authenticode.RequireSignedBy(copy, Authenticode.HPSigner, "HP"),
+                        HPDriverPackage.ExtractArguments(tempFolder), elevate: true, timeout: TimeSpan.FromHours(1));
+
+                    // update my best friend the progress bar
+                    backgroundWorker.ReportProgress(Convert.ToInt32(50 + ((100 / totalPacks * extracted) * 0.5) - 1), string.Format("Processing {0} : moving to destination folder", currentModel));
+
+                    // A SoftPaq can exit having unpacked nothing (HP's wrapper did, given switches it doesn't
+                    // know). An empty folder would be copied in with its .version file and reported as imported.
+                    if (!Directory.Exists(tempFolder) || Directory.GetFiles(tempFolder, "*", SearchOption.AllDirectories).Length == 0)
+                        throw new IOException(string.Format("HP's SoftPaq (exit code {0}) unpacked nothing into {1}.", exitCode, tempFolder));
+
+                    // add a version file to the folder so we can check later if there is an update to the download
+                    string versionFile = Path.Combine(tempFolderPath, "extract", package.FolderName, package.VersionFile);
+                    File.Create(versionFile).Close();
+
+                    // wipe old soruce folder
+                    if (registry.ReadBool("WipeSource") && Directory.Exists(destinationFolder))
+                        Directory.Delete(destinationFolder, true);
+
+                    // remove old version file
+                    if (Directory.Exists(destinationFolder))
                     {
-                        // The folder names come from the vendor's catalog: never delete or fill a folder outside the two it belongs in.
-                        if (!Utility.IsInside(sourceFolderPath, destinationFolder) || !Utility.IsInside(Path.Combine(tempFolderPath, "extract"), tempFolder))
-                            throw new InvalidOperationException(string.Format("{0} isn't a folder inside {1}, so Layer8 won't replace it", package.FolderName, sourceFolderPath));
-                        // The SoftPaq runs elevated, so only one HP signed: not a file tampered with on the way,
-                        // or one left in the download folder under the same name. Locked from the check until it
-                        // has finished, so the file that runs is the one that was checked.
-                        int exitCode;
-                        using (Authenticode.Lock(data.Value))
+                        string[] fileList = Directory.GetFiles(destinationFolder, "*.version");
+                        foreach (string file in fileList)
                         {
-                            Authenticode.RequireSignedBy(data.Value, Authenticode.HPSigner, "HP");
-
-                            // Emptied first: a run that failed halfway left its files here, and they were copied in with
-                            // this pack, old .version files among them.
-                            if (Directory.Exists(tempFolder)) Directory.Delete(tempFolder, true);
-
-                            extractProcess.StartInfo.FileName = data.Value;
-                            extractProcess.StartInfo.Arguments = HPDriverPackage.ExtractArguments(tempFolder);
-                            extractProcess.StartInfo.CreateNoWindow = true;
-                            extractProcess.StartInfo.UseShellExecute = true;
-                            extractProcess.StartInfo.Verb = "RunAs";
-                            extractProcess.Start();
-                            extractProcess.WaitForExit();
-                            exitCode = extractProcess.ExitCode;
-                            extractProcess.Close();
+                            File.Delete(file);
                         }
-
-                        // update my best friend the progress bar
-                        backgroundWorker.ReportProgress(Convert.ToInt32(50 + ((100 / totalPacks * extracted) * 0.5) - 1), string.Format("Processing {0} : moving to destination folder", currentModel));
-
-                        // A SoftPaq can exit having unpacked nothing (HP's wrapper did, given switches it doesn't
-                        // know). An empty folder would be copied in with its .version file and reported as imported.
-                        if (!Directory.Exists(tempFolder) || Directory.GetFiles(tempFolder, "*", SearchOption.AllDirectories).Length == 0)
-                            throw new IOException(string.Format("HP's SoftPaq (exit code {0}) unpacked nothing into {1}.", exitCode, tempFolder));
-
-                        // add a version file to the folder so we can check later if there is an update to the download
-                        string versionFile = Path.Combine(tempFolderPath, "extract", package.FolderName, package.VersionFile);
-                        File.Create(versionFile).Close();
-
-                        // wipe old soruce folder
-                        if (registry.ReadBool("WipeSource") && Directory.Exists(destinationFolder))
-                            Directory.Delete(destinationFolder, true);
-
-                        // remove old version file
-                        if (Directory.Exists(destinationFolder))
-                        {
-                            string[] fileList = Directory.GetFiles(destinationFolder, "*.version");
-                            foreach (string file in fileList)
-                            {
-                                File.Delete(file);
-                            }
-                        }
-
-                        Utility.Copy(tempFolder, destinationFolder, true);
-
-                        Directory.Delete(tempFolder, true);
                     }
-                    catch (Exception ex)
-                    {
-                        error.Add(currentModel, "Cannot extract driver pack: " + ex.Message);
-                        Utility.DeleteTempFolder(Path.Combine(tempFolderPath, "extract"), tempFolder);
-                        downloads.Failed(data.Value, currentModel);
 
-                        CheckExtractQueueCompleted();
+                    Utility.Copy(tempFolder, destinationFolder, true);
 
-                        return;
-                    }
+                    Directory.Delete(tempFolder, true);
+                }
+                catch (Exception ex)
+                {
+                    error.Add(currentModel, "Cannot extract driver pack: " + ex.Message);
+                    Utility.DeleteTempFolder(Path.Combine(tempFolderPath, "extract"), tempFolder);
+                    downloads.Failed(data.Value, currentModel);
+
+                    CheckExtractQueueCompleted();
+
+                    return;
                 }
 
                 // Its drivers are in the source folder now. The download goes when the run is done, unless a pack that
