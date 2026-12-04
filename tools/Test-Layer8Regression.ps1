@@ -3655,6 +3655,13 @@ function Test-ToolAnswer([string]$Tool, $Row, $Call, [string]$Check, $Reads) {
     $raw = $Row.Raw
     # The progress window's words for a WMI namespace or class that isn't there (DeviceProgressDialog.DescribeFailure).
     $noClient = 'No ConfigMgr client found'
+    # A client whose service isn't running (the Devices section's Client says 'Service stopped' and so on): the tools
+    # that need the client say so in Why Isn't It Patched?'s words, not a raw WMI error (DeviceProgressDialog.DescribeFailure).
+    $serviceDown = 'Its ConfigMgr client service (SMS Agent Host) '
+    if ($Tool -in 'CheckPendingRestart', 'MissingUpdates' -and [string]$Row.Client -like 'Service *') {
+        if (([string]$Call.Text).StartsWith($serviceDown)) { Add-Result PASS $Check $Call.Text } else { Add-Result FAIL $Check "the client's service is $(([string]$Row.Client).Substring(8)), expected '$serviceDown...', got '$($Call.Text)'" }
+        return
+    }
     switch ($Tool) {
         'OnlineStatus' {
             # Two pings don't take the same time.

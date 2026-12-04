@@ -876,6 +876,30 @@ namespace Layer8.Device
             return ex.ErrorCode == ManagementStatus.InvalidNamespace || ex.ErrorCode == ManagementStatus.InvalidClass;
         }
 
+        /// <summary>
+        /// What to say when the device's ConfigMgr client service (CcmExec) is there but not running: the same words as
+        /// Why Isn't It Patched? (PatchReader.ClientServiceText). Null when it's running, isn't installed, or can't be
+        /// read, so the caller says what it would have said anyway.
+        /// </summary>
+        internal static string ClientServiceDown(string host)
+        {
+            try
+            {
+                using (ManagementObject service = Utility.GetFirstWMIInstance(Utility.GetWMIScope(host, "cimv2"), "SELECT State, StartMode FROM Win32_Service WHERE Name = 'CcmExec'"))
+                {
+                    if (service == null) return null;
+                    string state = service["State"] as string;
+                    if (string.Equals(state, "Running", StringComparison.OrdinalIgnoreCase)) return null;
+                    return PatchReader.ClientServiceText(state ?? "Unknown", service["StartMode"] as string);
+                }
+            }
+            catch (Exception ex) when (ex is ManagementException || ex is System.Runtime.InteropServices.COMException || ex is UnauthorizedAccessException)
+            {
+                log.Debug("Couldn't read the client service on " + host + ": " + ex.Message);
+                return null;
+            }
+        }
+
         internal static List<string> SignedInUsers(ManagementScope cimv2)
         {
             List<string> users = new List<string>();
