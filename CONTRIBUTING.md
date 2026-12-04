@@ -27,7 +27,20 @@ Layer8 is built by one person in spare time, for fun. Help is welcome, and so is
 
 ## Building and trying it
 
-You need the ConfigMgr console and Visual Studio with .NET desktop development. The [README](README.md#building) has the steps, and [INSTALL.md](docs/INSTALL.md) covers installing a test build in a lab console.
+1. Install the ConfigMgr console and Visual Studio with the .NET desktop development workload (.NET Framework 4.8).
+2. Open `Layer8.sln` and build.
+
+Console references resolve automatically (see `Directory.Build.props`). If your console is installed somewhere unusual, build with `-p:ConfigMgrConsoleBin=<path to AdminConsole\bin>`.
+
+Every build runs Microsoft's .NET security analyzers (`Microsoft.CodeAnalysis.NetAnalyzers`, pinned in `Directory.Build.props` and downloaded from nuget.org the first time), and a security finding stops it. Nothing they add ships. `tools\Test-Layer8Regression.ps1` lists their results and checks the scripts in `tools` as well ([Testing](#testing)).
+
+To build the packages, run `tools\Build-Layer8Msi.ps1` (everything in Release, then `Build\Installer\Release\Layer8.msi`; the first run downloads the WiX Toolset from nuget.org), then `tools\Build-Layer8Extension.ps1` for `Build\Extension\Layer8-<version>.cab` (add `-CertificateThumbprint` to sign it). [INSTALL.md](docs/INSTALL.md#building-the-packages) has more on both.
+
+### Developer install
+
+From an elevated PowerShell with the console closed, run `tools\Install-Layer8Dev.ps1`. It builds Layer8, copies it into the console's folders and records every file it placed; `tools\Uninstall-Layer8Dev.ps1` removes exactly those files. In a lab, `tools\New-Layer8LabTestData.ps1` creates a test app, an app that always fails (for Retry Failed Devices) and a fake BitLocker recovery key to test against (`-Remove` deletes them). Don't use it on a machine where the MSI is installed: both put the same files in the same places, so uninstall one before using the other. If PowerShell blocks the script, run it as `powershell -ExecutionPolicy Bypass -File tools\Install-Layer8Dev.ps1`.
+
+The developer install puts Layer8 in the same places as the MSI, so the console ignores it too while **Only allow console extensions that are approved for the hierarchy** is ticked (Administration > Site Configuration > Sites > Hierarchy Settings > General). Uninstalling it leaves the console's own `XmlStorage\Extensions\Actions` and `Forms` folders in place: the console needs `Actions` to load approved extensions.
 
 ## Testing
 
