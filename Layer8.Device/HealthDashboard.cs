@@ -401,8 +401,8 @@ namespace Layer8.Device
             AddIssueTile(HealthIssue.MissingUpdates, "Deployed software updates the client reports as missing")
                 .OffersWhy = true;
             Tile notScanningTile = AddIssueTile(HealthIssue.NotScanning, string.Format(
-                "The client's last software update scan finished {0} ago or more, or it has never finished one (its scan history, as List Missing Updates reads it). Not counted where client settings turn software updates off", Count(notScanningDays, "day")))
-                .Fix = new TileFix("Run Update Scan", Named("Software Updates Scan Cycle"));
+                "The client's last software update scan finished {0} ago or more, or it has never finished one (its scan history, as List Missing Updates reads it). Not counted where client settings turn software updates off", Count(notScanningDays, "day")));
+            notScanningTile.Fix = new TileFix("Run Update Scan", Named("Software Updates Scan Cycle"));
             notScanningTile.OffersWhy = true;
             AddIssueTile(HealthIssue.WindowsBehind, string.Format(
                 "A workstation on a Windows build older than {0} (set in Layer8 Settings). Servers aren't counted: their builds follow their own line", windowsBuildText));
