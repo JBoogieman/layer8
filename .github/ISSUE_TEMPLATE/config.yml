@@ -1,5 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
 contact_links:
+  - name: Question
+    url: https://github.com/JBoogieman/layer8/discussions/categories/q-a
+    about: How do I install, upgrade or use something? Ask in Discussions.
   - name: Security problem
     url: https://github.com/JBoogieman/layer8/security/advisories/new
     about: Please report anything exploitable privately, not in a public issue. See SECURITY.md.
