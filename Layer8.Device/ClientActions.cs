@@ -989,7 +989,9 @@ namespace Layer8.Device
             {
                 if (!IsTrue(outParams["RebootPending"]) && !IsTrue(outParams["IsHardRebootPending"])) return null;
                 string reason = IsTrue(outParams["IsHardRebootPending"]) ? "ConfigMgr (hard restart)" : "ConfigMgr";
-                DateTime? deadline = ToDateTime(outParams["RebootDeadline"]);
+                // Marked +000 but on the device's clock, like the agent's other times (PatchReader.DeviceClock, and
+                // Install Application's deadlines): read as UTC, a deadline moved by the console's offset from UTC.
+                DateTime? deadline = PatchReader.DeviceClock(outParams["RebootDeadline"]);
                 if (deadline.HasValue) reason += ", deadline " + deadline.Value.ToString("g");
                 return reason;
             }

@@ -2481,7 +2481,9 @@ function Read-Device([string]$Name, $Settings) {
                 if ($pending.RebootPending -or $pending.IsHardRebootPending) {
                     $reason = 'ConfigMgr'
                     if ($pending.IsHardRebootPending) { $reason = 'ConfigMgr (hard restart)' }
-                    if ($pending.RebootDeadline -is [datetime] -and $pending.RebootDeadline.Year -gt 2000) { $reason += ', deadline ' + $pending.RebootDeadline.ToString('g') }
+                    # CIM reads the deadline's "+000" as UTC and moves it onto this computer's clock; the digits are the
+                    # device's clock (1.4.0), so move it back to get them.
+                    if ($pending.RebootDeadline -is [datetime] -and $pending.RebootDeadline.ToUniversalTime().Year -gt 2000) { $reason += ', deadline ' + $pending.RebootDeadline.ToUniversalTime().ToString('g') }
                     $reasons.Add($reason)
                 }
             }
