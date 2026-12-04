@@ -43,7 +43,7 @@ Each item links to [the tour](docs/TOUR.md), which has a screenshot and the deta
 - **[Driver packages](docs/TOUR.md#driver-packages):** Dell, HP and Lenovo driver packs, the Driver Grabber and the importers.
 - **Error Lookup**, and **[Layer8 Settings](docs/TOUR.md#settings)** for how many devices to contact at once, thresholds and logging.
 
-![Health Dashboard on All Systems: tiles counting offline, BitLocker off and client problems over one row per device](docs/images/tour/health-dashboard.png)
+![Right-click All Systems, Layer8, Health Dashboard: tiles count what needs attention; click BitLocker off to see just those two devices, then open Windows Security for one to see why](docs/images/readme-health-dashboard.gif)
 
 ## More
 
