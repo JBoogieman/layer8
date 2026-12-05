@@ -2193,21 +2193,6 @@ $libraryChecks = {
         Test-Same 'Why isn''t it patched, offline: a UTC deployment time goes onto this computer''s clock' ([datetime]::SpecifyKind($typed, 'Utc').ToLocalTime().ToString('o')) ($siteTime.Invoke($null, [object[]]@([Nullable[datetime]]$typed, $true))).ToString('o')
         Test-Same 'Why isn''t it patched, offline: a local-time deployment time stays as typed' '2026-12-05 03:00' ($siteTime.Invoke($null, [object[]]@([Nullable[datetime]]$typed, $false))).ToString('yyyy-MM-dd HH:mm')
         Test-Same 'Why isn''t it patched, offline: an empty deployment time (1970) is none' '' ([string]$siteTime.Invoke($null, [object[]]@([Nullable[datetime]][datetime]'1970-01-01', $true)))
-        # The site's last scan (1.5): shown in Last scan, marked as the site's, and one older than the setting is a reason.
-        try {
-            $facts = (New-PatchObject 'SitePatchFacts' @{ Found = $true; IsClient = $true; Now = $patchNow; LastPolicyRequest = $patchNow.AddHours(-3); LastScan = $patchNow.AddDays(-40); NotScanningDays = [int]14 }).PSObject.BaseObject
-            $columns = $patchColumns.Invoke($null, [object[]]@($judgeSite.Invoke($null, [object[]]@($facts)).PSObject.BaseObject))
-            $cells = @{}
-            foreach ($cell in $columns.Cells) { $cells[$cell.Column] = $cell.Text }
-            Test-Same 'Why isn''t it patched, offline: the site''s last scan is shown as the site''s' ($patchNow.AddDays(-40).ToString('g') + ' (site)') $cells['Last scan']
-            Test-Text 'Why isn''t it patched, offline: a site scan older than the setting is a reason' $cells['Why'] 'its last scan finished'
-            $facts = (New-PatchObject 'SitePatchFacts' @{ Found = $true; IsClient = $true; Now = $patchNow; LastPolicyRequest = $patchNow.AddHours(-3); LastScan = $patchNow.AddDays(-2); NotScanningDays = [int]14 }).PSObject.BaseObject
-            $columns = $patchColumns.Invoke($null, [object[]]@($judgeSite.Invoke($null, [object[]]@($facts)).PSObject.BaseObject))
-            $why = @($columns.Cells | Where-Object Column -eq 'Why' | ForEach-Object Text) -join ''
-            if ($why -like '*last scan*') { Add-Check FAIL 'Why isn''t it patched, offline: a recent site scan isn''t a reason' $why } else { Add-Check PASS 'Why isn''t it patched, offline: a recent site scan isn''t a reason' $why }
-        }
-        catch { Add-Check FAIL 'Why isn''t it patched, offline: the site''s last scan' "it threw: $(Get-Message $_.Exception)" }
-
         # Check Pending Restart (1.5): the deadline from RebootData, the file rename count, the next window, the site's answer.
         $restartReader = $device.GetType('Layer8.Device.RestartReader', $true)
         $rebootByClock = Get-Method $restartReader 'RebootByClock'
@@ -2224,16 +2209,16 @@ $libraryChecks = {
         Test-Same 'Check pending restart: no rename list is none' '0' $countRenames.Invoke($null, [object[]]@($null))
         $windowText = Get-Method $restartReader 'WindowText'
         $windows = New-Object 'System.Collections.Generic.List[System.Collections.Generic.KeyValuePair[datetime,datetime]]'
-        Test-Same 'Check pending restart: no maintenance windows' 'Any time (no maintenance windows)' $windowText.Invoke($null, [object[]]@($windows, $patchNow))
+        Test-Same 'Check pending restart: no maintenance windows' 'Any time (no maintenance windows)' $windowText.Invoke($null, [object[]]@($windows.PSObject.BaseObject, $patchNow))
         $windows.Add((New-Object 'System.Collections.Generic.KeyValuePair[datetime,datetime]' $patchNow.AddHours(-1), $patchNow.AddHours(2)))
-        Test-Same 'Check pending restart: a window open now' ('Open now, until ' + $patchNow.AddHours(2).ToString('g')) $windowText.Invoke($null, [object[]]@($windows, $patchNow))
+        Test-Same 'Check pending restart: a window open now' ('Open now, until ' + $patchNow.AddHours(2).ToString('g')) $windowText.Invoke($null, [object[]]@($windows.PSObject.BaseObject, $patchNow))
         $windows.Clear()
         $windows.Add((New-Object 'System.Collections.Generic.KeyValuePair[datetime,datetime]' $patchNow.AddDays(1), $patchNow.AddDays(1).AddHours(3)))
         $windows.Add((New-Object 'System.Collections.Generic.KeyValuePair[datetime,datetime]' $patchNow.AddDays(3), $patchNow.AddDays(3).AddHours(3)))
-        Test-Same 'Check pending restart: the next window' $patchNow.AddDays(1).ToString('g') $windowText.Invoke($null, [object[]]@($windows, $patchNow))
+        Test-Same 'Check pending restart: the next window' $patchNow.AddDays(1).ToString('g') $windowText.Invoke($null, [object[]]@($windows.PSObject.BaseObject, $patchNow))
         $windows.Clear()
         $windows.Add((New-Object 'System.Collections.Generic.KeyValuePair[datetime,datetime]' $patchNow.AddDays(-2), $patchNow.AddDays(-2).AddHours(3)))
-        Test-Same 'Check pending restart: only past windows' 'None ahead' $windowText.Invoke($null, [object[]]@($windows, $patchNow))
+        Test-Same 'Check pending restart: only past windows' 'None ahead' $windowText.Invoke($null, [object[]]@($windows.PSObject.BaseObject, $patchNow))
         $siteAnswer = Get-Method $restartReader 'SiteAnswer'
         $restartColumns = Get-Method $restartReader 'Columns'
         function Get-RestartSiteCells($Contact) {
@@ -3957,7 +3942,7 @@ function Test-RestartOffline($Offline) {
 
 # The offline path: a name that isn't in DNS with a real client's ResourceID. The site answers, labelled as the site's,
 # and Why names one of the updates the site's last report calls required (or says nothing is).
-function Test-PatchOffline($Offline, $Reads) {
+function Test-PatchOffline($Offline) {
     $check = "Why Isn't It Patched? on an offline device ($($Offline.Name), with $($Offline.Lender)'s site record)"
     $inDns = $true
     try { [void][Net.Dns]::GetHostAddresses($Offline.Name) } catch { $inDns = $false }
@@ -3974,31 +3959,10 @@ function Test-PatchOffline($Offline, $Reads) {
     if ($cell['Why'] -notlike "The site's last word*") { $wrong.Add("Why '$($cell['Why'])', expected the site's last word") }
     if ($required -and -not @($required | Where-Object { $cell['Why'].Contains($_) }).Count) { $wrong.Add("Why names none of the site's required updates ($($required -join ', '))") }
     if (-not $required -and $cell['Why'] -notlike '*Patched*') { $wrong.Add("Why '$($cell['Why'])', the site has nothing required") }
-    # Its last scan as the site heard it (SMS_UpdateScanStatus, UTC): the newest of its update sources.
-    $siteScan = $null
-    try {
-        $siteScan = @(Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT LastScanTime FROM SMS_UpdateScanStatus WHERE ResourceID = $([int]$Offline.ResourceId)" -ErrorAction Stop |
-            ForEach-Object { ConvertFrom-SiteTime $_.LastScanTime } | Where-Object { $_ } | Sort-Object -Descending | Select-Object -First 1)[0]
-    }
-    catch { Add-Result WARN "$check, last scan" "couldn't read SMS_UpdateScanStatus: $($_.Exception.Message.Trim())" }
-    $wantScan = 'Unknown (offline)'
-    if ($siteScan) { $wantScan = $siteScan.ToLocalTime().ToString('g') + ' (site)' }
-    if ($cell['Last scan'] -cne $wantScan) { $wrong.Add("Last scan '$($cell['Last scan'])', expected '$wantScan'") }
+    if ($cell['Last scan'] -cne 'Unknown (offline)') { $wrong.Add("Last scan '$($cell['Last scan'])', expected Unknown (offline)") }
     if ($cell['Source'] -notlike 'Site*') { $wrong.Add("Source '$($cell['Source'])', expected the site") }
     if ($wrong.Count) { Add-Result FAIL $check ($wrong -join '; ') }
-    else { Add-Result PASS $check ('{0:0.0} s: {1}; {2}; Missing: {3}; Last scan: {4}' -f $Offline.Seconds, $Offline.Status, $cell['Why'], $cell['Missing'], $cell['Last scan']) }
-    # The site's time against the lender's own (it's online): a time read in the wrong zone is off by whole hours.
-    $own = $null
-    if ($Reads -and $Reads.Patch.ContainsKey($Offline.Lender)) { $own = $Reads.Patch[$Offline.Lender].LastScan }
-    $scanCheck = "The site's last scan of $($Offline.Lender) against its own"
-    if ($siteScan -and $own) {
-        $hours = ($siteScan.ToLocalTime() - $own).TotalHours
-        $offset = [TimeZoneInfo]::Local.GetUtcOffset($own).TotalHours
-        if ([Math]::Abs($hours) -le 0.25) { Add-Result PASS $scanCheck ('site {0}, device {1}' -f $siteScan.ToLocalTime().ToString('g'), $own.ToString('g')) }
-        elseif ([Math]::Abs([Math]::Abs($hours) - [Math]::Abs($offset)) -le 0.25) { Add-Result FAIL $scanCheck ('site {0}, device {1}: {2:0.0} hours apart, this computer''s offset from UTC, so the site''s time is read in the wrong zone' -f $siteScan.ToLocalTime().ToString('g'), $own.ToString('g'), $hours) }
-        else { Add-Result INFO $scanCheck ('site {0}, device {1}, {2:0.0} hours apart: the site hears of a scan when its state message arrives' -f $siteScan.ToLocalTime().ToString('g'), $own.ToString('g'), $hours) }
-    }
-    else { Add-Result INFO $scanCheck "not compared (site: $siteScan, device: $own)" }
+    else { Add-Result PASS $check ('{0:0.0} s: {1}; {2}; Missing: {3}' -f $Offline.Seconds, $Offline.Status, $cell['Why'], $cell['Missing']) }
 }
 
 # A tool's answer against the text it should be. $Normalize takes out what changes from one read to the next.
@@ -4268,7 +4232,7 @@ function Test-Tools {
     }
     if ($answer.SignInOffline) { Test-SignInOffline $answer.SignInOffline }
     elseif ($tools -contains 'RecentSignIns') { Add-Result WARN 'Recent Sign-ins on an offline device' 'not run: the collection has no client to lend its site record' }
-    if ($answer.PatchOffline) { Test-PatchOffline $answer.PatchOffline $reads }
+    if ($answer.PatchOffline) { Test-PatchOffline $answer.PatchOffline }
     if ($answer.RestartOffline) { Test-RestartOffline $answer.RestartOffline }
     elseif ($tools -contains 'WhyNotPatched') { Add-Result WARN 'Why Isn''t It Patched? on an offline device' 'not run: the collection has no client to lend its site record' }
     if ($answer.SignInOverlap) {

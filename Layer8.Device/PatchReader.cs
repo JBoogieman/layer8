@@ -67,7 +67,7 @@ namespace Layer8.Device
         /// <summary>Every reason found, highest first.</summary>
         public readonly List<PatchReason> Reasons = new List<PatchReason>();
         public readonly List<PatchUpdate> Updates = new List<PatchUpdate>();
-        /// <summary>When the client last finished a scan, in local time. For the site's answer, the last scan the site heard about.</summary>
+        /// <summary>When the client last finished a scan, in local time. Unknown for the site's answer.</summary>
         public DateTime? LastScan;
         /// <summary>The earliest deadline among the deployed updates it needs, on the device's clock.</summary>
         public DateTime? Deadline;
@@ -170,9 +170,6 @@ namespace Layer8.Device
         public int? ActiveStatus, CheckPass;
         /// <summary>Local time.</summary>
         public DateTime? LastPolicyRequest;
-        /// <summary>The last software update scan the site heard about (SMS_UpdateScanStatus), local time; null if none.</summary>
-        public DateTime? LastScan;
-        public int NotScanningDays = 30;
         public readonly List<SiteRequired> Required = new List<SiteRequired>();
         public DateTime Now = DateTime.Now;
     }
@@ -769,12 +766,13 @@ namespace Layer8.Device
 
         /// <summary>
         /// The site's record of an offline device: its client, the updates its last report called required with each
-        /// one's last install message, the deployments that target its collections, and its last scan as the site heard
-        /// about it (SMS_UpdateScanStatus, the data behind v_UpdateScanStatus and the built-in scan reports).
+        /// one's last install message, and the deployments that target its collections. The SMS Provider has no update
+        /// scan time: v_UpdateScanStatus has no provider class (SMS_UpdateScanStatus is "Invalid class" on 2609), and
+        /// SMS_UpdateComplianceStatus' LastStatusCheckTime doesn't move with each scan (DEV02, Dec 5: Nov 14 against a scan that day).
         /// </summary>
         internal static SitePatchFacts ReadSite(ConnectionManagerBase connection, int resourceId, string host)
         {
-            SitePatchFacts facts = new SitePatchFacts { Now = DateTime.Now, NotScanningDays = Layer8Settings.NotScanningDays };
+            SitePatchFacts facts = new SitePatchFacts { Now = DateTime.Now };
             string id = resourceId.ToString(CultureInfo.InvariantCulture);
             Timed(host, "Site record", () =>
             {
@@ -792,27 +790,6 @@ namespace Layer8.Device
                 }
             });
             if (!facts.Found || !facts.IsClient) return facts;
-
-            Timed(host, "Site scan", () =>
-            {
-                // One row per update source; the newest counts. Like the site's other status times, it comes back in UTC.
-                try
-                {
-                    using (IResultObject results = connection.QueryProcessor.ExecuteQuery("SELECT LastScanTime FROM SMS_UpdateScanStatus WHERE ResourceID = " + id))
-                    {
-                        foreach (IResultObject row in results)
-                        {
-                            DateTime? scan = HealthCheck.SiteUtc(row, "LastScanTime")?.ToLocalTime();
-                            if (scan.HasValue && (!facts.LastScan.HasValue || scan.Value > facts.LastScan.Value)) facts.LastScan = scan;
-                        }
-                    }
-                }
-                catch (Exception ex) when (ex is SmsException || ex is ManagementException || ex is InvalidOperationException)
-                {
-                    // An extra, not the answer: without it the Last scan column says Unknown, as before.
-                    log.InfoFormat("Why isn't it patched on {0}: couldn't read the site's scan status: {1}", host, ex.Message);
-                }
-            });
 
             Timed(host, "Site compliance", () =>
             {
@@ -947,7 +924,7 @@ namespace Layer8.Device
         /// </summary>
         internal static PatchAnswer JudgeSite(SitePatchFacts facts)
         {
-            PatchAnswer site = new PatchAnswer { Source = SiteSource, AsOf = facts.LastPolicyRequest, LastScan = facts.LastScan };
+            PatchAnswer site = new PatchAnswer { Source = SiteSource, AsOf = facts.LastPolicyRequest };
             if (!facts.Found || !facts.IsClient)
                 site.Reasons.Add(Reason(PatchVerdict.NoClient, "the site has no client for it"));
             else if (facts.CheckPass == 2)
@@ -967,13 +944,6 @@ namespace Layer8.Device
                 {
                     site.Updates.Add(update);
                     if (!update.LeftOut) site.Reasons.Add(update.Reason);
-                }
-                if (facts.LastScan.HasValue)
-                {
-                    int days = (int)(facts.Now - facts.LastScan.Value).TotalDays;
-                    if (days >= facts.NotScanningDays)
-                        site.Reasons.Add(Reason(PatchVerdict.NotScanning, string.Format(CultureInfo.CurrentCulture, "its last scan finished {0}, {1}",
-                            facts.LastScan.Value.ToString("g", CultureInfo.CurrentCulture), ADCleanup.Days(days) + " ago")));
                 }
                 if (site.Reasons.Count == 0) site.Reasons.Add(Reason(PatchVerdict.Patched, "its last report needs nothing"));
             }
@@ -1061,8 +1031,7 @@ namespace Layer8.Device
             int deployed = answer.Updates.Count(u => u.Deployed && !u.LeftOut), notDeployed = answer.Updates.Count(u => !u.Deployed && !u.LeftOut), leftOut = answer.Updates.Count(u => u.LeftOut);
             columns.Add("Missing", MissingText(deployed, notDeployed, leftOut), deployed + notDeployed);
             columns.Add("Deadline (device time)", answer.Deadline?.ToString("g", CultureInfo.CurrentCulture), answer.Deadline.HasValue ? (IComparable)answer.Deadline.Value : null);
-            columns.Add("Last scan", site ? (answer.LastScan.HasValue ? answer.LastScan.Value.ToString("g", CultureInfo.CurrentCulture) + " (site)" : "Unknown (offline)")
-                : answer.LastScan?.ToString("g", CultureInfo.CurrentCulture) ?? (answer.Verdict <= PatchVerdict.UpdatesOff ? null : "Never"),
+            columns.Add("Last scan", site ? "Unknown (offline)" : answer.LastScan?.ToString("g", CultureInfo.CurrentCulture) ?? (answer.Verdict <= PatchVerdict.UpdatesOff ? null : "Never"),
                 answer.LastScan.HasValue ? (IComparable)answer.LastScan.Value : null);
             columns.Add("Source", SourceText(answer));
             columns.Summary = columns.Status + "; " + string.Join("; ", columns.Cells.Where(c => c.Text.Length > 0).Select(c => c.Column + ": " + c.Text));
