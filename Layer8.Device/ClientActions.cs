@@ -990,34 +990,28 @@ namespace Layer8.Device
             return string.Format("{0}m", Math.Max(0, (int)uptime.TotalMinutes));
         }
 
-        /// <summary>Asks the client whether it's waiting on a restart: ConfigMgr's own view, plus Windows servicing and Windows Update.</summary>
-        public static string CheckPendingRestart(IResultObject resultObject)
+        /// <summary>
+        /// Whether each device is waiting on a restart: every reason (ConfigMgr, Windows servicing, Windows Update, pending
+        /// file renames, a computer rename, a domain join), what's waiting, ConfigMgr's deadline, and what's in the way, in
+        /// columns that sort and export like Quick Status's. RestartReader has the rules. As for Why Isn't It Patched?, the
+        /// progress dialog leaves the quick offline check to this tool, so an offline device gets the site's record.
+        /// </summary>
+        public static DeviceColumns CheckPendingRestart(IResultObject resultObject)
         {
             string host = resultObject["Name"].StringValue;
-            List<string> reasons = new List<string>();
-            string configMgr = ConfigMgrRestartReason(Utility.GetWMIScope(host, @"ccm\ClientSDK"));
-            if (configMgr != null) reasons.Add(configMgr);
-            reasons.AddRange(WindowsRestartReasons(Utility.GetWMIScope(host, "default")));
-            return reasons.Count == 0 ? "No restart pending" : "Restart pending: " + string.Join("; ", reasons);
+            int quickCheckMs = Layer8Settings.CheckReachable ? Layer8Settings.ReachableSeconds * 1000 : 0;
+            RestartAnswer answer = RestartReader.Read(host, resultObject.ConnectionManager, ResourceId(resultObject), quickCheckMs);
+            return RestartReader.Columns(answer);
         }
 
         /// <summary>
         /// Whether the ConfigMgr client is waiting on a restart: "ConfigMgr", or "ConfigMgr (hard restart)", with its
-        /// deadline when it has one. Null when it isn't. Check Pending Restart and the Health Dashboard both ask here.
+        /// deadline when it has one. Null when it isn't. The Health Dashboard and Why Isn't It Patched? ask here. With the
+        /// registry (root\default) the deadline comes from the client's RebootData (RestartReader.ReadConfigMgr).
         /// </summary>
-        internal static string ConfigMgrRestartReason(ManagementScope clientSdk)
+        internal static string ConfigMgrRestartReason(ManagementScope clientSdk, ManagementScope registry)
         {
-            using (ManagementClass utilities = new ManagementClass(clientSdk, new ManagementPath("CCM_ClientUtilities"), null))
-            using (ManagementBaseObject outParams = utilities.InvokeMethod("DetermineIfRebootPending", null, null))
-            {
-                if (!IsTrue(outParams["RebootPending"]) && !IsTrue(outParams["IsHardRebootPending"])) return null;
-                string reason = IsTrue(outParams["IsHardRebootPending"]) ? "ConfigMgr (hard restart)" : "ConfigMgr";
-                // Marked +000 but on the device's clock, like the agent's other times (PatchReader.DeviceClock, and
-                // Install Application's deadlines): read as UTC, a deadline moved by the console's offset from UTC.
-                DateTime? deadline = PatchReader.DeviceClock(outParams["RebootDeadline"]);
-                if (deadline.HasValue) reason += ", deadline " + deadline.Value.ToString("g");
-                return reason;
-            }
+            return RestartReader.ConfigMgrText(RestartReader.ReadConfigMgr(clientSdk, registry));
         }
 
         /// <summary>
@@ -1026,15 +1020,7 @@ namespace Layer8.Device
         /// </summary>
         internal static List<string> WindowsRestartReasons(ManagementScope registryScope)
         {
-            List<string> reasons = new List<string>();
-            using (ManagementClass registry = new ManagementClass(registryScope, new ManagementPath("StdRegProv"), null))
-            {
-                if (HasSubKey(registry, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing", "RebootPending"))
-                    reasons.Add("Windows servicing");
-                if (HasSubKey(registry, @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update", "RebootRequired"))
-                    reasons.Add("Windows Update");
-            }
-            return reasons;
+            return RestartReader.WindowsReasons(registryScope, false);
         }
 
         /// <summary>Installs every update the client reports as missing (ComplianceState 0) from its deployments.</summary>
@@ -1311,27 +1297,6 @@ namespace Layer8.Device
                         case 9: throw new FileNotFoundException(programName + " isn't on " + host + ".");
                         default: throw new InvalidOperationException(string.Format("Starting {0} on {1} failed (Win32_Process.Create returned {2}).", programName, host, code));
                     }
-                }
-            }
-        }
-
-        // In the 64-bit view, where Windows keeps these keys. The console is 32-bit, and without the context WMI's
-        // registry provider answered from the 32-bit view (WOW6432Node): on the lab's Windows 11 clients and the site
-        // server, Component Based Servicing had 2 of its 14 subkeys there and WindowsUpdate\Auto Update wasn't there at
-        // all, so neither restart flag could ever be found.
-        private static bool HasSubKey(ManagementClass registry, string keyPath, string subKey)
-        {
-            const uint HKEY_LOCAL_MACHINE = 0x80000002;
-            InvokeMethodOptions options = new InvokeMethodOptions { Context = Utility.Provider64Context() };
-            using (ManagementBaseObject inParams = registry.GetMethodParameters("EnumKey"))
-            {
-                inParams["hDefKey"] = HKEY_LOCAL_MACHINE;
-                inParams["sSubKeyName"] = keyPath;
-                using (ManagementBaseObject outParams = registry.InvokeMethod("EnumKey", inParams, options))
-                {
-                    // A missing key returns an error code and no names: that just means "not pending".
-                    string[] names = outParams["sNames"] as string[];
-                    return names != null && Array.Exists(names, n => string.Equals(n, subKey, StringComparison.OrdinalIgnoreCase));
                 }
             }
         }

@@ -317,9 +317,10 @@ namespace Layer8.Device
             Timed(host, "Restart", () =>
             {
                 List<string> reasons = new List<string>();
-                string configMgr = ClientActions.ConfigMgrRestartReason(Utility.GetWMIScope(host, @"ccm\ClientSDK"));
+                ManagementScope registry = Utility.GetWMIScope(host, "default");
+                string configMgr = ClientActions.ConfigMgrRestartReason(Utility.GetWMIScope(host, @"ccm\ClientSDK"), registry);
                 if (configMgr != null) reasons.Add(configMgr);
-                reasons.AddRange(ClientActions.WindowsRestartReasons(Utility.GetWMIScope(host, "default")));
+                reasons.AddRange(ClientActions.WindowsRestartReasons(registry));
                 facts.Restart = reasons.Count == 0 ? null : string.Join("; ", reasons);
             });
             Timed(host, "Update store", () => ReadStore(host, facts));

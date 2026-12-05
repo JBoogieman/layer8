@@ -115,6 +115,7 @@
     </Compile>
     <Compile Include="SystemInfo.cs" />
     <Compile Include="PatchReader.cs" />
+    <Compile Include="RestartReader.cs" />
     <Compile Include="RecentSignIns.cs" />
     <Compile Include="Warranty.cs" />
     <Compile Include="WindowsSecurity.cs" />

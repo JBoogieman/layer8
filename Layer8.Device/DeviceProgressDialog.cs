@@ -120,7 +120,7 @@ namespace Layer8.Device
             this.actionName = actionName;
             this.run = run;
             checkReachable = Layer8Settings.CheckReachable && actionName != nameof(ClientActions.OnlineStatus) && actionName != nameof(ClientActions.RecentSignIns)
-                && actionName != nameof(ClientActions.WhyNotPatched) && actionName != nameof(ClientActions.Warranty);
+                && actionName != nameof(ClientActions.WhyNotPatched) && actionName != nameof(ClientActions.Warranty) && actionName != nameof(ClientActions.CheckPendingRestart);
 
             Title = title ?? action.DisplayName;
 
