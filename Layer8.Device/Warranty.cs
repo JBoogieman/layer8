@@ -115,6 +115,15 @@ namespace Layer8.Device
         }
 
         /// <summary>
+        /// Copy Serials' list: each usable serial once, trimmed, in the order given. Placeholders ("To be filled by
+        /// O.E.M.", a VM's) are left out, since a vendor's bulk lookup can't use them.
+        /// </summary>
+        internal static List<string> SerialsToCopy(IEnumerable<string> serials)
+        {
+            return serials.Where(IsUsableSerial).Select(serial => serial.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        }
+
+        /// <summary>
         /// The vendor's warranty page for a serial, or null when there's no page (another vendor, or no usable
         /// serial). HP's page can't take the serial in its address, so HP gets its lookup page and copySerial is true.
         /// </summary>

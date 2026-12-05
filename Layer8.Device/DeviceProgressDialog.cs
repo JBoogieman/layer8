@@ -285,13 +285,16 @@ namespace Layer8.Device
             }
         }
 
-        /// <summary>Warranty's Copy Serials: the selected devices' serials (every device's when none is selected), one per line.</summary>
+        /// <summary>
+        /// Warranty's Copy Serials: the selected devices' usable serials (every device's when none is selected), one per
+        /// line. Placeholder serials are left out: a vendor's bulk lookup can't use them.
+        /// </summary>
         private void CopySerials()
         {
-            List<string> serials = ChosenRows().Select(row => Cell(row, "Serial")).Where(serial => serial != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            List<string> serials = WarrantyReader.SerialsToCopy(ChosenRows().Select(row => Cell(row, "Serial")));
             if (serials.Count == 0)
             {
-                MessageBox.Show(this, "No serials to copy: none of these devices has a serial in its hardware inventory.", Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "No serials to copy: none of these devices has a usable serial in its hardware inventory.", Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
             Clipboard.SetDataObject(string.Join(Environment.NewLine, serials), true, 10, 100);

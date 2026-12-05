@@ -418,7 +418,7 @@ It only reads the site: manufacturer and model (SMS_G_System_COMPUTER_SYSTEM, an
 - [ ] **All Systems:** the four placeholder records are skipped by name. DEV01, DEV02 and CM01 answer in under a second each with Manufacturer, Model, Serial and Warranty as the script's "Warranty on" lines say. No "Checking it answers" step: an offline device answers from the site too.
 - [ ] **Open Vendor Page with nothing usable:** with only the lab's VMs selected, it says none of them has a page, and opens nothing.
 - [ ] **Open Vendor Page with a real serial:** run Warranty on a device whose inventory holds a real Dell, Lenovo or HP serial (or check the pages by hand from the Library's addresses with your own laptop's serial). Dell and Lenovo open that serial's warranty page; HP opens its lookup page with the serial on the clipboard and says so. More than 10 pages at once asks first.
-- [ ] **Copy Serials:** with two rows selected, the clipboard holds their two serials, one per line; with none selected, every row's.
+- [ ] **Copy Serials:** with two rows selected, the clipboard holds their two serials, one per line; with none selected, every row's. Placeholder serials ("To be filled by O.E.M.", a VM's) are left out, and with only those it says there are no serials to copy (the Library checks the list).
 - [ ] **The log, with -Since:** no warnings from this tool.
 
 ### Z. Shared code: run every section

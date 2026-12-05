@@ -1789,6 +1789,11 @@ $libraryChecks = {
                 @('ABC1234?x=1', 'False', 'a query string'), @('', 'False', 'empty'))) {
             Test-Same "Warranty: serial $($case[2])" $case[1] ([string]$usable.Invoke($null, [object[]]@($case[0])))
         }
+        # Copy Serials: usable serials only, trimmed, each once (any case), in the list's order.
+        $serialsToCopy = Get-Method $warranty 'SerialsToCopy'
+        $copyInput = [string[]]@(' ABC1234 ', 'To be filled by O.E.M.', $null, 'abc1234', 'VMware-56 4d 12 34', 'PF3ABCDE', 'Default string', '')
+        Test-Same 'Warranty: Copy Serials leaves out placeholders and repeats' 'ABC1234,PF3ABCDE' (@($serialsToCopy.Invoke($null, [object[]]@(, $copyInput))) -join ',')
+        Test-Same 'Warranty: Copy Serials with only placeholders copies nothing' '0' ([string]@($serialsToCopy.Invoke($null, [object[]]@(, [string[]]@('To be filled by O.E.M.', 'System Serial Number')))).Count)
         $vendorPage = Get-Method $warranty 'VendorPage'
         foreach ($case in @(
                 @('Dell', 'abc1234', 'https://www.dell.com/support/home/en-us/product-support/servicetag/ABC1234/overview', 'False'),
