@@ -289,7 +289,11 @@ namespace Layer8.Device
         private void CopySerials()
         {
             List<string> serials = ChosenRows().Select(row => Cell(row, "Serial")).Where(serial => serial != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-            if (serials.Count == 0) return;
+            if (serials.Count == 0)
+            {
+                MessageBox.Show(this, "No serials to copy: none of these devices has a serial in its hardware inventory.", Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
             Clipboard.SetDataObject(string.Join(Environment.NewLine, serials), true, 10, 100);
             log.InfoFormat("{0}: copied {1} serial(s)", Title, serials.Count);
         }
