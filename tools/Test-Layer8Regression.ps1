@@ -3766,7 +3766,6 @@ function Test-PatchOffline($Offline) {
     else { Add-Result PASS $check ('{0:0.0} s: {1}; {2}; Missing: {3}' -f $Offline.Seconds, $Offline.Status, $cell['Why'], $cell['Missing']) }
 }
 
-# A tool's answer against the text it should be. $Normalize takes out what changes from one read to the next.
 # Warranty's columns on one device against this script's own read of the site's hardware inventory: the same
 # manufacturer, a serial the site holds (the enclosure's or the BIOS's), and words for the Warranty column that fit
 # the manufacturer. The rules for serials and pages are checked on made-up devices in the Rules section.
@@ -3801,6 +3800,7 @@ function Test-WarrantyColumns([string]$Check, [string]$Device, $Call) {
     else { Add-Result PASS $Check $Call.Summary }
 }
 
+# A tool's answer against the text it should be. $Normalize takes out what changes from one read to the next.
 function Test-Answer([string]$Check, [string]$Expected, $Call, [scriptblock]$Normalize) {
     $got = [string]$Call.Text
     $want = $Expected
