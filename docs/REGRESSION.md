@@ -117,7 +117,7 @@ Open it from a collection's Client Actions menu. Every change below is set back 
 
 ### C. Client actions and client tools
 
-Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/ClientActionProgressBar.cs`, `Layer8.Device/ResultClientHealthControl*`, `Layer8.Device/ResultSoftwareUpdatesControl*`, `Layer8.Device/ResultSUComplianceControl*`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
+Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/RestartReader.cs`, `Layer8.Device/ClientActionProgressBar.cs`, `Layer8.Device/ResultClientHealthControl*`, `Layer8.Device/ResultSoftwareUpdatesControl*`, `Layer8.Device/ResultSUComplianceControl*`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
 - [ ] **Evaluation cycles:** Machine Policy and App Deployment Evaluation fire on both clients.
 - [ ] **List Missing Updates on a client that has scanned:** lists the deployed and the needed updates, not "No update scan yet". An update its scan calls missing that a deployment targets is "Deployed, missing", even when the client's own list leaves it out (DEV01's KB5132061 since 1.2.0.40).
@@ -129,7 +129,9 @@ Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/ClientActionProgressBar.
 - [ ] **Changes something:** Restart, then Cancel Restart, on the second client. It doesn't reboot, and its uptime keeps counting.
 - [ ] **Changes something:** Restart SMS Agent Host Service on the second client.
 - [ ] **Changes something (a device), for the release checks: a stopped client service (1.4.0).** Stop DEV02's client service from an elevated prompt (`sc.exe \\DEV02 stop CcmExec`), then Check Pending Restart and List Missing Updates on DEV02: both fail with "Its ConfigMgr client service (SMS Agent Host) is stopped..." and point at Fix > Restart SMS Agent Host Service, not "UnauthorizedAccessException" or "WMI error: Generic failure". The script's Tools section expects that text while the service is down. Start it again with that menu item.
-- [ ] **Check Pending Restart's deadline (1.4.0):** on a client with a ConfigMgr restart pending and a deadline (a required deployment that needs a restart), its deadline matches Software Center's restart countdown on that device, not hours off.
+- [ ] **Check Pending Restart's columns (1.5):** on Layer8 Dev, one row per device with Pending, Reasons, Type, Deadline (device time), Waiting on, Up, Signed in, Next window and Source; each sorts, and Copy Results and Export carry them. A device with only pending file renames says "File renames only", not Yes. The script's Tools section checks the same columns against its own read of every source.
+- [ ] **Check Pending Restart offline (1.5):** with DEV02 off, it answers from the site: Source "Site as of ...", Pending and Reasons from the site's flags (the console's own Pending Restart column), and the device-only columns blank.
+- [ ] **Changes something (the site and a device): Check Pending Restart's deadline (1.4.0, settled in 1.5).** A required test app that exits 3010, deployed to DEV02 alone with a deadline (the pending restart thread's lab launchers set it up and take it down). Once DEV02 is waiting on the restart: Check Pending Restart's Type, Deadline and Waiting on (the test app) match Software Center's restart countdown on DEV02, and the script's "ConfigMgr's restart deadline" check says RebootData and RebootDeadline agree, or says which one Software Center matches. Take the deployment down afterwards.
 - [ ] **A second admin account, not run as administrator:** Machine Policy on the console's own computer warns that it needs Run as administrator, not "Access denied" with a stack trace. On a two-client collection, the other client completes.
 
 ### D. Collection runs, Online Status and Quick Status columns
