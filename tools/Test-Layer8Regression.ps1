@@ -686,6 +686,7 @@ Status > List Missing Updates
 Status > Online Status (Ping)
 Status > Quick Status
 Status > Recent Sign-ins
+Status > Warranty
 Status > Why Isn't It Patched?
 Client Cycles
 Client Cycles > Application Deployment Evaluation Cycle
@@ -754,6 +755,7 @@ Status > List Missing Updates
 Status > Online Status (Ping)
 Status > Quick Status
 Status > Recent Sign-ins
+Status > Warranty
 Status > Why Isn't It Patched?
 Client Cycles
 Client Cycles > Application Deployment Evaluation Cycle
@@ -1765,6 +1767,62 @@ $libraryChecks = {
         foreach ($case in $protectionCases) {
             Test-Same "AD Cleanup fixes: $($case[0])" $case[2] ([string]$deniesDelete.Invoke($null, [object[]]@(, [byte[]]$case[1])))
         }
+
+        # Warranty's rules (WarrantyReader, 1.4.0): which vendor a manufacturer name means, which serials are real enough
+        # to look up, each vendor's page, and the columns for a device. Nothing here calls a vendor.
+        $warranty = $device.GetType('Layer8.Device.WarrantyReader', $true)
+        $vendorType = $device.GetType('Layer8.Device.WarrantyVendor', $true)
+        $factsType = $device.GetType('Layer8.Device.WarrantyFacts', $true)
+        $vendorOf = Get-Method $warranty 'VendorOf'
+        foreach ($case in @(
+                @('Dell Inc.', 'Dell'), @('LENOVO', 'Lenovo'), @('HP', 'HP'), @('Hewlett-Packard', 'HP'), @('HP Inc.', 'HP'),
+                @('HPE', 'Other'), @('QEMU', 'Other'), @('Microsoft Corporation', 'Other'), @('', 'Other'))) {
+            Test-Same "Warranty: '$($case[0])' is $($case[1])" $case[1] ([string]$vendorOf.Invoke($null, [object[]]@($case[0])))
+        }
+        $usable = Get-Method $warranty 'IsUsableSerial'
+        foreach ($case in @(
+                @('5CD1234XYZ', 'True', 'an HP serial'), @('PF3ABCDE', 'True', 'a Lenovo serial'), @('ABC1234', 'True', 'a Dell service tag'),
+                @(' ABC1234 ', 'True', 'with spaces around it'), @('To be filled by O.E.M.', 'False', 'the firmware placeholder'),
+                @('Default string', 'False', 'Default string'), @('System Serial Number', 'False', 'System Serial Number'),
+                @('0', 'False', 'a zero'), @('00000000', 'False', 'all zeros'), @('FFFFFFFF', 'False', 'all one character'),
+                @('VMware-56 4d 12 34', 'False', 'a VMware serial'), @('ABC', 'False', 'too short'), @('ABC1234/../x', 'False', 'a path'),
+                @('ABC1234?x=1', 'False', 'a query string'), @('', 'False', 'empty'))) {
+            Test-Same "Warranty: serial $($case[2])" $case[1] ([string]$usable.Invoke($null, [object[]]@($case[0])))
+        }
+        $vendorPage = Get-Method $warranty 'VendorPage'
+        foreach ($case in @(
+                @('Dell', 'abc1234', 'https://www.dell.com/support/home/en-us/product-support/servicetag/ABC1234/overview', 'False'),
+                @('Lenovo', 'pf3abcde', 'https://pcsupport.lenovo.com/us/en/products/PF3ABCDE/warranty', 'False'),
+                @('HP', '5CD1234XYZ', 'https://support.hp.com/us-en/check-warranty', 'True'),
+                @('Other', 'ABC1234', '', 'False'),
+                @('Dell', 'To be filled by O.E.M.', '', 'False'))) {
+            $arguments = [object[]]@((Get-Enum $vendorType $case[0]), $case[1], $false)
+            $page = [string]$vendorPage.Invoke($null, $arguments)
+            Test-Same "Warranty: $($case[0]) page for '$($case[1])'" "$($case[2])|$($case[3])" "$page|$($arguments[2])"
+        }
+        $warrantyColumns = Get-Method $warranty 'Columns'
+        function New-WarrantyFacts([string]$Manufacturer, [string]$Serial, [bool]$Inventory) {
+            $facts = [Activator]::CreateInstance($factsType)
+            $facts.Manufacturer = $Manufacturer
+            $facts.Model = 'Model'
+            $facts.Serial = $Serial
+            $facts.Vendor = $vendorOf.Invoke($null, [object[]]@($Manufacturer))
+            $facts.SerialUsable = [bool]$usable.Invoke($null, [object[]]@($Serial))
+            $facts.HasInventory = $Inventory
+            $facts
+        }
+        foreach ($case in @(
+                @('Dell Inc.', 'ABC1234', $true, 'Completed', "Check on the vendor's page"),
+                @('HP', '5CD1234XYZ', $true, 'Completed', 'Check on HP''s page (the serial is copied for you)'),
+                @('QEMU', 'ABC1234', $true, 'Completed', 'No warranty page for this manufacturer'),
+                @('Dell Inc.', 'To be filled by O.E.M.', $true, 'Completed', 'No usable serial in inventory'),
+                @($null, $null, $false, 'No hardware inventory yet', 'No hardware inventory yet'))) {
+            $answer = $warrantyColumns.Invoke($null, [object[]]@((New-WarrantyFacts $case[0] $case[1] $case[2])))
+            $text = @($answer.Cells | Where-Object Column -eq 'Warranty' | ForEach-Object Text) -join ''
+            $columns = @($answer.Cells | ForEach-Object Column) -join ','
+            Test-Same "Warranty: columns for $(if ($case[0]) { $case[0] } else { 'no inventory' }), serial '$($case[1])'" "$($case[3])|$($case[4])|Manufacturer,Model,Serial,Warranty" "$($answer.Status)|$text|$columns"
+        }
+        Test-Same 'Warranty: no vendor lookups in 1.4.0 (nothing calls a vendor)' 0 $warranty.GetField('Lookups', $flags).GetValue($null).Count
 
         # Recent Sign-ins' rules (SignInReader), on made-up events: a 4624's fields at both versions, which logons are
         # people, the pairs counted once, a sign-in with no session behind it, each person's figures, and the columns
@@ -2819,6 +2877,7 @@ $clientTools = [ordered]@{
     DefenderStatus      = 'Defender Status'
     MissingUpdates      = 'List Missing Updates'
     WhyNotPatched       = 'Why Isn''t It Patched?'
+    Warranty            = 'Warranty'
     QuickStatus         = 'Quick Status'
     RecentSignIns       = 'Recent Sign-ins'
 }
@@ -2896,7 +2955,7 @@ public static class Layer8ToolRunner
                 for (int t = 0; t < tools.Length; t++)
                 {
                     // As DeviceProgressDialog's constructor decides it.
-                    RunOne(calls[device * tools.Length + t], records[device], runs[t], checkReachable && tools[t] != "OnlineStatus" && tools[t] != "RecentSignIns" && tools[t] != "WhyNotPatched", reachableMs,
+                    RunOne(calls[device * tools.Length + t], records[device], runs[t], checkReachable && tools[t] != "OnlineStatus" && tools[t] != "RecentSignIns" && tools[t] != "WhyNotPatched" && tools[t] != "Warranty", reachableMs,
                         isComputerName, ensureReachable, waitForResult, describeFailure, unwrap);
                 }
             }));
@@ -3703,6 +3762,40 @@ function Test-PatchOffline($Offline) {
 }
 
 # A tool's answer against the text it should be. $Normalize takes out what changes from one read to the next.
+# Warranty's columns on one device against this script's own read of the site's hardware inventory: the same
+# manufacturer, a serial the site holds (the enclosure's or the BIOS's), and words for the Warranty column that fit
+# the manufacturer. The rules for serials and pages are checked on made-up devices in the Rules section.
+function Test-WarrantyColumns([string]$Check, [string]$Device, $Call) {
+    if ($Call.State -ne 'Completed') { Add-Result FAIL $Check "expected the site's answer, got '$($Call.Text)'"; return }
+    $cell = @{}
+    foreach ($entry in $Call.Cells) { $cell[$entry.Column] = "$($entry.Text)" }
+    $site = Get-Site
+    $quoted = $Device.Replace("'", "\'")
+    $ids = @(Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT ResourceID FROM SMS_R_System WHERE Name = '$quoted'" | ForEach-Object ResourceID)
+    if ($ids.Count -ne 1) { Add-Result INFO $Check "answered '$($Call.Summary)'; this script found $($ids.Count) site records named $Device"; return }
+    $id = [int]$ids[0]
+    $system = @(Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT Manufacturer FROM SMS_G_System_COMPUTER_SYSTEM WHERE ResourceID = $id")
+    $serials = @(foreach ($class in 'SMS_G_System_SYSTEM_ENCLOSURE', 'SMS_G_System_PC_BIOS') {
+            Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT SerialNumber FROM $class WHERE ResourceID = $id" -ErrorAction SilentlyContinue |
+                ForEach-Object { "$($_.SerialNumber)".Trim() } | Where-Object { $_ }
+        })
+    $wrong = New-Object System.Collections.Generic.List[string]
+    foreach ($column in 'Manufacturer', 'Model', 'Serial', 'Warranty') { if (-not $cell.ContainsKey($column)) { $wrong.Add("no $column column") } }
+    $manufacturer = "$(@($system | ForEach-Object Manufacturer | Select-Object -First 1))".Trim()
+    if (-not $system) {
+        if ($cell['Warranty'] -cne 'No hardware inventory yet' -and -not $serials) { $wrong.Add("Warranty '$($cell['Warranty'])', but the site has no hardware inventory for it") }
+    }
+    elseif ($cell['Manufacturer'] -cne $manufacturer) { $wrong.Add("Manufacturer '$($cell['Manufacturer'])', the site says '$manufacturer'") }
+    if ($cell['Serial'] -and $serials -cnotcontains $cell['Serial']) { $wrong.Add("Serial '$($cell['Serial'])' isn't one the site holds ($($serials -join ', '))") }
+    if ($serials -and -not $cell['Serial']) { $wrong.Add("no Serial, the site holds $($serials -join ', ')") }
+    $known = 'Dell|Lenovo|HP$|HP |Hewlett'
+    if ($system -and $manufacturer -notmatch "^($known)" -and $cell['Warranty'] -notin 'No warranty page for this manufacturer', 'No usable serial in inventory') {
+        $wrong.Add("Warranty '$($cell['Warranty'])' for $manufacturer, which has no vendor page")
+    }
+    if ($wrong.Count) { Add-Result FAIL $Check ($wrong -join '; ') }
+    else { Add-Result PASS $Check $Call.Summary }
+}
+
 function Test-Answer([string]$Check, [string]$Expected, $Call, [scriptblock]$Normalize) {
     $got = [string]$Call.Text
     $want = $Expected
@@ -3910,6 +4003,8 @@ function Test-Tools {
             if (-not $call) { Add-Result FAIL $check 'the collection record the console gets has no such device'; continue }
             if ($call.State -eq 'Unfinished') { Add-Result FAIL $check "still running after $toolTimeoutSeconds s"; continue }
             if ($call.State -eq 'Skipped') { Add-Result FAIL $check 'skipped as not a computer name'; continue }
+            # Warranty reads only the site, so an offline device answers like any other.
+            if ($tool -eq 'Warranty') { Test-WarrantyColumns $check $row.Device $call; continue }
             if (($tool -eq 'RecentSignIns' -or $tool -eq 'WhyNotPatched') -and $row.State -eq 'Offline') {
                 # An offline device gets the site's answer, labelled as the site's, not just "Offline".
                 $source = "$(@($call.Cells | Where-Object Column -eq 'Source' | ForEach-Object Text) -join '')"
