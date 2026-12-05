@@ -399,7 +399,7 @@ It only reads: the client service's state, the client's update agent, scan histo
 
 Keep DEV01 as it is: its KB5132061 has been installed since November 14, but its November 28 scan calls it missing, the case Scan disagrees with Windows is for. A Software Updates Scan Cycle on DEV01 (by hand, or from the dashboard's Not scanning tile) would likely end it.
 
-- [ ] **Menus:** right-click a device > Layer8 > Status, and All Systems > Layer8 > Status: Why Isn't It Patched? last, after Recent Sign-ins.
+- [ ] **Menus:** right-click a device > Layer8 > Status, and All Systems > Layer8 > Status: Why Isn't It Patched? last, after Warranty.
 - [ ] **All Systems:** the four placeholder records are skipped by name. Each row's Verdict and Why are what the script's "Why Isn't It Patched? on" lines say (November 30: DEV01 Scan disagrees with Windows, KB5132061; DEV02 Patched; CM01 No client). DEV01 takes about 2 s (Windows' hotfix list), the others under a second.
 - [ ] **Sorting and Export:** Verdict sorts in the verdicts' order, not alphabetically; Last scan and Deadline (device time) as dates, blanks last. Export writes every column in the sorted order.
 - [ ] **List Missing Updates on DEV01:** "Deployed, missing: KB5132061. Nothing else needed".
@@ -407,6 +407,19 @@ Keep DEV01 as it is: its KB5132061 has been installed since November 14, but its
 - [ ] **Changes something (a device), for the release checks:** with DEV02 switched off, Why Isn't It Patched? on Layer8 Dev. DEV02's Status says why it's offline, its Verdict is Can't reach, Why starts "The site's last word", and Source says "Site as of" a date. The script's offline line covers this path every build, with a made-up name.
 - [ ] **Changes something (a device), for the release checks:** stop DEV02's client service from an elevated prompt (`sc.exe \\DEV02 stop CcmExec`), then Why Isn't It Patched? on DEV02: its Verdict is No client and Why says "Its ConfigMgr client service (SMS Agent Host) is stopped" and points at Fix > Restart SMS Agent Host Service. Run that on DEV02 ("SMS Agent Host was stopped; started it"), and Why Isn't It Patched? says Patched again. Before 1.3.0.42 this ended in UnauthorizedAccessException, as it did on December 1 in the two minutes after DEV02 started, before its delayed-start service did. The Library covers the other states (disabled, starting, paused).
 - [ ] **The log, with -Since:** no warnings and no slow step from this tool.
+
+### Y. Warranty
+
+Files: `Layer8.Device/Warranty.cs`, `Layer8.Device/ClientActions.cs`, `Layer8.Device/DeviceProgressDialog*`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
+
+It only reads the site: manufacturer and model (SMS_G_System_COMPUTER_SYSTEM, and Computer System Product for a Lenovo's model name) and the serial (System Enclosure, then BIOS) from hardware inventory. It never contacts the device and never calls a vendor: Open Vendor Page opens the vendor's page in the browser, built from a checked serial. Every build, the script's Library section puts made-up names and serials through its rules (which vendor a manufacturer means, which serials are placeholders, each vendor's page, the columns) and checks that no vendor lookup is built in. Its Tools section runs it on every member of the collection, offline ones too, and checks each row against its own read of the site's inventory. The lab's VMs report QEMU and no vendor serial, so the Tools section can't open a real page; the console steps use a real serial typed in.
+
+- [ ] **Menus:** right-click a device > Layer8 > Status, and All Systems > Layer8 > Status: Warranty after Recent Sign-ins, before Why Isn't It Patched?.
+- [ ] **All Systems:** the four placeholder records are skipped by name. DEV01, DEV02 and CM01 answer in under a second each with Manufacturer, Model, Serial and Warranty as the script's "Warranty on" lines say. No "Checking it answers" step: an offline device answers from the site too.
+- [ ] **Open Vendor Page with nothing usable:** with only the lab's VMs selected, it says none of them has a page, and opens nothing.
+- [ ] **Open Vendor Page with a real serial:** run Warranty on a device whose inventory holds a real Dell, Lenovo or HP serial (or check the pages by hand from the Library's addresses with your own laptop's serial). Dell and Lenovo open that serial's warranty page; HP opens its lookup page with the serial on the clipboard and says so. More than 10 pages at once asks first.
+- [ ] **Copy Serials:** with two rows selected, the clipboard holds their two serials, one per line; with none selected, every row's.
+- [ ] **The log, with -Since:** no warnings from this tool.
 
 ### Z. Shared code: run every section
 

@@ -116,6 +116,7 @@
     <Compile Include="SystemInfo.cs" />
     <Compile Include="PatchReader.cs" />
     <Compile Include="RecentSignIns.cs" />
+    <Compile Include="Warranty.cs" />
     <Compile Include="WindowsSecurity.cs" />
     <Compile Include="Device.cs" />
     <Compile Include="ClientActions.cs" />
