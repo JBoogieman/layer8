@@ -2193,6 +2193,67 @@ $libraryChecks = {
         Test-Same 'Why isn''t it patched, offline: a UTC deployment time goes onto this computer''s clock' ([datetime]::SpecifyKind($typed, 'Utc').ToLocalTime().ToString('o')) ($siteTime.Invoke($null, [object[]]@([Nullable[datetime]]$typed, $true))).ToString('o')
         Test-Same 'Why isn''t it patched, offline: a local-time deployment time stays as typed' '2026-12-05 03:00' ($siteTime.Invoke($null, [object[]]@([Nullable[datetime]]$typed, $false))).ToString('yyyy-MM-dd HH:mm')
         Test-Same 'Why isn''t it patched, offline: an empty deployment time (1970) is none' '' ([string]$siteTime.Invoke($null, [object[]]@([Nullable[datetime]][datetime]'1970-01-01', $true)))
+        # The site's last scan (1.5): shown in Last scan, marked as the site's, and one older than the setting is a reason.
+        try {
+            $facts = (New-PatchObject 'SitePatchFacts' @{ Found = $true; IsClient = $true; Now = $patchNow; LastPolicyRequest = $patchNow.AddHours(-3); LastScan = $patchNow.AddDays(-40); NotScanningDays = [int]14 }).PSObject.BaseObject
+            $columns = $patchColumns.Invoke($null, [object[]]@($judgeSite.Invoke($null, [object[]]@($facts)).PSObject.BaseObject))
+            $cells = @{}
+            foreach ($cell in $columns.Cells) { $cells[$cell.Column] = $cell.Text }
+            Test-Same 'Why isn''t it patched, offline: the site''s last scan is shown as the site''s' ($patchNow.AddDays(-40).ToString('g') + ' (site)') $cells['Last scan']
+            Test-Text 'Why isn''t it patched, offline: a site scan older than the setting is a reason' $cells['Why'] 'its last scan finished'
+            $facts = (New-PatchObject 'SitePatchFacts' @{ Found = $true; IsClient = $true; Now = $patchNow; LastPolicyRequest = $patchNow.AddHours(-3); LastScan = $patchNow.AddDays(-2); NotScanningDays = [int]14 }).PSObject.BaseObject
+            $columns = $patchColumns.Invoke($null, [object[]]@($judgeSite.Invoke($null, [object[]]@($facts)).PSObject.BaseObject))
+            $why = @($columns.Cells | Where-Object Column -eq 'Why' | ForEach-Object Text) -join ''
+            if ($why -like '*last scan*') { Add-Check FAIL 'Why isn''t it patched, offline: a recent site scan isn''t a reason' $why } else { Add-Check PASS 'Why isn''t it patched, offline: a recent site scan isn''t a reason' $why }
+        }
+        catch { Add-Check FAIL 'Why isn''t it patched, offline: the site''s last scan' "it threw: $(Get-Message $_.Exception)" }
+
+        # Check Pending Restart (1.5): the deadline from RebootData, the file rename count, the next window, the site's answer.
+        $restartReader = $device.GetType('Layer8.Device.RestartReader', $true)
+        $rebootByClock = Get-Method $restartReader 'RebootByClock'
+        $epoch = ([DateTimeOffset]::new(2026, 12, 5, 15, 0, 0, [TimeSpan]::Zero)).ToUnixTimeSeconds()
+        $clockText = { param($value) if ($null -eq $value) { '' } else { $value.ToString('yyyy-MM-dd HH:mm') } }
+        Test-Same 'Check pending restart: RebootBy in UTC goes onto the device''s clock (bias 360, Central)' '2026-12-05 09:00' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]$epoch, [long]1, [long]360)))
+        Test-Same 'Check pending restart: RebootBy in UTC east of UTC (bias -60 as a DWORD)' '2026-12-05 16:00' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]$epoch, [long]1, [long]4294967236)))
+        Test-Same 'Check pending restart: RebootBy not in UTC is the device''s clock already' '2026-12-05 15:00' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]$epoch, [long]0, [long]360)))
+        Test-Same 'Check pending restart: RebootBy 0 is no deadline' '' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]0, [long]1, [long]360)))
+        Test-Same 'Check pending restart: RebootBy -1 (now, with the grace period) is no deadline' '' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]-1, [long]1, [long]360)))
+        Test-Same 'Check pending restart: RebootBy in UTC without the device''s bias is no deadline' '' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]$epoch, [long]1, $null)))
+        $countRenames = Get-Method $restartReader 'CountRenames'
+        Test-Same 'Check pending restart: file renames count the sources' '2' $countRenames.Invoke($null, [object[]]@(, [string[]]@('\??\C:\a.tmp', '', '\??\C:\b.tmp', '\??\C:\c.dll')))
+        Test-Same 'Check pending restart: no rename list is none' '0' $countRenames.Invoke($null, [object[]]@($null))
+        $windowText = Get-Method $restartReader 'WindowText'
+        $windows = New-Object 'System.Collections.Generic.List[System.Collections.Generic.KeyValuePair[datetime,datetime]]'
+        Test-Same 'Check pending restart: no maintenance windows' 'Any time (no maintenance windows)' $windowText.Invoke($null, [object[]]@($windows, $patchNow))
+        $windows.Add((New-Object 'System.Collections.Generic.KeyValuePair[datetime,datetime]' $patchNow.AddHours(-1), $patchNow.AddHours(2)))
+        Test-Same 'Check pending restart: a window open now' ('Open now, until ' + $patchNow.AddHours(2).ToString('g')) $windowText.Invoke($null, [object[]]@($windows, $patchNow))
+        $windows.Clear()
+        $windows.Add((New-Object 'System.Collections.Generic.KeyValuePair[datetime,datetime]' $patchNow.AddDays(1), $patchNow.AddDays(1).AddHours(3)))
+        $windows.Add((New-Object 'System.Collections.Generic.KeyValuePair[datetime,datetime]' $patchNow.AddDays(3), $patchNow.AddDays(3).AddHours(3)))
+        Test-Same 'Check pending restart: the next window' $patchNow.AddDays(1).ToString('g') $windowText.Invoke($null, [object[]]@($windows, $patchNow))
+        $windows.Clear()
+        $windows.Add((New-Object 'System.Collections.Generic.KeyValuePair[datetime,datetime]' $patchNow.AddDays(-2), $patchNow.AddDays(-2).AddHours(3)))
+        Test-Same 'Check pending restart: only past windows' 'None ahead' $windowText.Invoke($null, [object[]]@($windows, $patchNow))
+        $siteAnswer = Get-Method $restartReader 'SiteAnswer'
+        $restartColumns = Get-Method $restartReader 'Columns'
+        function Get-RestartSiteCells($Contact) {
+            $columns = $restartColumns.Invoke($null, [object[]]@($siteAnswer.Invoke($null, [object[]]@($Contact)).PSObject.BaseObject))
+            $cells = @{}
+            foreach ($cell in $columns.Cells) { $cells[$cell.Column] = $cell.Text }
+            $cells
+        }
+        try {
+            $seen = [datetime]::SpecifyKind($patchNow, 'Utc')
+            $cells = Get-RestartSiteCells (New-PatchObject 'SiteContact' @{ RestartFlags = [int]5; LastSeen = $seen }).PSObject.BaseObject
+            Test-Same 'Check pending restart, offline: the site''s flags name each reason' ('Yes | ConfigMgr; Windows Update | Site as of ' + $seen.ToLocalTime().ToString('g')) ($cells['Pending'] + ' | ' + $cells['Reasons'] + ' | ' + $cells['Source'])
+            $cells = Get-RestartSiteCells (New-PatchObject 'SiteContact' @{ RestartFlags = [int]0; LastSeen = $seen }).PSObject.BaseObject
+            Test-Same 'Check pending restart, offline: flags 0 is nothing pending' 'No | None' ($cells['Pending'] + ' | ' + $cells['Reasons'])
+            $cells = Get-RestartSiteCells (New-PatchObject 'SiteContact' @{ LastSeen = $seen }).PSObject.BaseObject
+            Test-Same 'Check pending restart, offline: no flags is unknown' 'Unknown | The site doesn''t know' ($cells['Pending'] + ' | ' + $cells['Reasons'])
+            $cells = Get-RestartSiteCells $null
+            Test-Same 'Check pending restart, offline: no site record' 'Unknown | The site has no record of it | Site' ($cells['Pending'] + ' | ' + $cells['Reasons'] + ' | ' + $cells['Source'])
+        }
+        catch { Add-Check FAIL 'Check pending restart, offline: the site''s answer' "it threw: $(Get-Message $_.Exception)" }
 
         # Share your settings (1.4.0): an export imports back with nothing changed, a value that can't be read and a
         # name Layer8 doesn't know are left alone, and a file with a DTD is refused. Nothing here changes a setting.
@@ -2419,6 +2480,46 @@ function Get-RegistryValue($Session, [string]$Method, [string]$Key, [string]$Val
     $result.sValue
 }
 
+function Get-SubKeyNames($Session, [string]$Key) {
+    $result = Invoke-CimMethod -CimSession $Session -Namespace 'root\default' -ClassName StdRegProv -MethodName EnumKey -Arguments @{ hDefKey = [uint32]2147483650; sSubKeyName = $Key }
+    @($result.sNames | Where-Object { $_ })
+}
+
+# A number from the registry whatever it was written as (QWORD, DWORD or text), as RestartReader.RegistryNumber reads it.
+function Get-RegistryNumber($Session, [string]$Key, [string]$Value) {
+    foreach ($method in 'GetQWORDValue', 'GetDWORDValue', 'GetStringValue') {
+        $result = Invoke-CimMethod -CimSession $Session -Namespace 'root\default' -ClassName StdRegProv -MethodName $method -Arguments @{ hDefKey = [uint32]2147483650; sSubKeyName = $Key; sValueName = $Value }
+        if ($result.ReturnValue -ne 0) { continue }
+        if ($method -eq 'GetStringValue') { $number = 0L; if ([long]::TryParse("$($result.sValue)".Trim(), [ref]$number)) { return $number }; continue }
+        return [long]$result.uValue
+    }
+    $null
+}
+
+# Check Pending Restart's deadline (RestartReader.RebootByClock), read again: RebootData's RebootBy is a Unix time, UTC
+# when RebootValueInUTC is 1 (onto the device's clock through ActiveTimeBias, UTC = local + bias), otherwise already the
+# device's clock. DetermineIfRebootPending's RebootDeadline is the fallback: CIM reads its "+000" as UTC and moves it
+# onto this computer's clock, and its digits are the device's clock (1.4.0's guess), so it's moved back to get them.
+# Both are kept, so the Tools section can say whether they agree.
+function Get-RestartDeadline($Session, $Pending) {
+    $key = 'SOFTWARE\Microsoft\SMS\Mobile Client\Reboot Management\RebootData'
+    $rebootBy = Get-RegistryNumber $Session $key 'RebootBy'
+    $inUtc = Get-RegistryNumber $Session $key 'RebootValueInUTC'
+    $bias = Get-RegistryNumber $Session 'SYSTEM\CurrentControlSet\Control\TimeZoneInformation' 'ActiveTimeBias'
+    $fromRegistry = $null
+    if ($rebootBy -gt 0 -and $rebootBy -le 253402300799) {
+        $stamp = [DateTimeOffset]::FromUnixTimeSeconds($rebootBy).DateTime
+        if ($inUtc -ne 1) { $fromRegistry = $stamp }
+        elseif ($null -ne $bias) { $fromRegistry = $stamp.AddMinutes(-[BitConverter]::ToInt32([BitConverter]::GetBytes([uint32]([long]$bias -band 0xFFFFFFFFL)), 0)) }
+        if ($fromRegistry -and $fromRegistry.Year -lt 2000) { $fromRegistry = $null }
+    }
+    $wmi = $null
+    if ($Pending.RebootDeadline -is [datetime] -and $Pending.RebootDeadline.ToUniversalTime().Year -gt 2000) { $wmi = [datetime]::SpecifyKind($Pending.RebootDeadline.ToUniversalTime(), 'Unspecified') }
+    $deadline = $fromRegistry
+    if (-not $deadline) { $deadline = $wmi }
+    [pscustomobject]@{ Deadline = $deadline; RebootBy = $fromRegistry; Wmi = $wmi; Values = "RebootBy $rebootBy, RebootValueInUTC $inUtc, ActiveTimeBias $bias" }
+}
+
 function Test-SubKey($Session, [string]$Key, [string]$SubKey) {
     $result = Invoke-CimMethod -CimSession $Session -Namespace 'root\default' -ClassName StdRegProv -MethodName EnumKey -Arguments @{ hDefKey = [uint32]2147483650; sSubKeyName = $Key }
     @($result.sNames) -contains $SubKey
@@ -2584,20 +2685,39 @@ function Read-Device([string]$Name, $Settings) {
         }
 
         $row.Restart = Invoke-Check 'Restart' $issues $unread {
+            # $reasons is the dashboard's; $all is everything Check Pending Restart shows (RestartReader.WindowsReasons with
+            # everything), in its order, for the Tools section.
             $reasons = New-Object System.Collections.Generic.List[string]
+            $all = New-Object System.Collections.Generic.List[string]
+            $row.Raw.RestartConfigMgr = $null
             if ($state.ClientSdk) {
                 $pending = Invoke-CimMethod -CimSession $session -Namespace 'root\ccm\ClientSDK' -ClassName CCM_ClientUtilities -MethodName DetermineIfRebootPending
                 if ($pending.RebootPending -or $pending.IsHardRebootPending) {
                     $reason = 'ConfigMgr'
                     if ($pending.IsHardRebootPending) { $reason = 'ConfigMgr (hard restart)' }
-                    # CIM reads the deadline's "+000" as UTC and moves it onto this computer's clock; the digits are the
-                    # device's clock (1.4.0), so move it back to get them.
-                    if ($pending.RebootDeadline -is [datetime] -and $pending.RebootDeadline.ToUniversalTime().Year -gt 2000) { $reason += ', deadline ' + $pending.RebootDeadline.ToUniversalTime().ToString('g') }
+                    $deadline = Get-RestartDeadline $session $pending
+                    $row.Raw.RestartConfigMgr = [pscustomobject]@{ Hard = [bool]$pending.IsHardRebootPending; Grace = [bool]$pending.InGracePeriod; Deadline = $deadline.Deadline; RebootBy = $deadline.RebootBy; Wmi = $deadline.Wmi; Values = $deadline.Values }
+                    if ($deadline.Deadline) { $reason += ', deadline ' + $deadline.Deadline.ToString('g') }
                     $reasons.Add($reason)
+                    $all.Add('ConfigMgr')
                 }
             }
-            if (Test-SubKey $session 'SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing' 'RebootPending') { $reasons.Add('Windows servicing') }
-            if (Test-SubKey $session 'SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update' 'RebootRequired') { $reasons.Add('Windows Update') }
+            $servicing = @(Get-SubKeyNames $session 'SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing')
+            if ($servicing -contains 'RebootPending') { $reasons.Add('Windows servicing') }
+            if ($servicing -contains 'RebootPending' -or $servicing -contains 'RebootInProgress' -or $servicing -contains 'PackagesPending') { $all.Add('Windows servicing') }
+            if (Test-SubKey $session 'SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update' 'RebootRequired') { $reasons.Add('Windows Update'); $all.Add('Windows Update') }
+            $renames = 0
+            foreach ($value in 'PendingFileRenameOperations', 'PendingFileRenameOperations2') {
+                $list = @(Get-RegistryValue $session 'GetMultiStringValue' 'SYSTEM\CurrentControlSet\Control\Session Manager' $value)
+                for ($i = 0; $i -lt $list.Count; $i += 2) { if ("$($list[$i])".Trim()) { $renames++ } }
+            }
+            if ($renames) { $all.Add("Pending file renames ($renames)") }
+            $active = Get-RegistryValue $session 'GetStringValue' 'SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName' 'ComputerName'
+            $next = Get-RegistryValue $session 'GetStringValue' 'SYSTEM\CurrentControlSet\Control\ComputerName\ComputerName' 'ComputerName'
+            if ($active -and $next -and $active -ne $next) { $all.Add("Computer rename ($active to $next)") }
+            $netlogon = @(Get-SubKeyNames $session 'SYSTEM\CurrentControlSet\Services\Netlogon')
+            if ($netlogon -contains 'JoinDomain' -or $netlogon -contains 'AvoidSpnSet') { $all.Add('Domain join') }
+            $row.Raw.RestartAll = @($all)
             if ($reasons.Count -eq 0) { return 'No' }
             [void]$issues.Add('RestartPending')
             $reasons -join '; '
@@ -2955,7 +3075,7 @@ public static class Layer8ToolRunner
                 for (int t = 0; t < tools.Length; t++)
                 {
                     // As DeviceProgressDialog's constructor decides it.
-                    RunOne(calls[device * tools.Length + t], records[device], runs[t], checkReachable && tools[t] != "OnlineStatus" && tools[t] != "RecentSignIns" && tools[t] != "WhyNotPatched" && tools[t] != "Warranty", reachableMs,
+                    RunOne(calls[device * tools.Length + t], records[device], runs[t], checkReachable && tools[t] != "OnlineStatus" && tools[t] != "RecentSignIns" && tools[t] != "WhyNotPatched" && tools[t] != "Warranty" && tools[t] != "CheckPendingRestart", reachableMs,
                         isComputerName, ensureReachable, waitForResult, describeFailure, unwrap);
                 }
             }));
@@ -3046,7 +3166,7 @@ $toolChecks = {
     param([string]$BuildDir, [string]$ConsoleBin, [string]$Server, [string]$CollectionId, [string[]]$Tools, [int]$TimeoutSeconds, [string]$ResolverSource, [string]$RunnerSource, [string]$OfflineName)
     $ErrorActionPreference = 'Stop'
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $answer = [pscustomobject]@{ Calls = @(); Registry = @(); Values = @(); SignInTabs = @(); SignInOffline = $null; SignInOverlap = $null; PatchOffline = $null; Error = $null; ReadySeconds = 0; Seconds = 0; Reachable = '' }
+    $answer = [pscustomobject]@{ Calls = @(); Registry = @(); Values = @(); SignInTabs = @(); SignInOffline = $null; SignInOverlap = $null; PatchOffline = $null; RestartOffline = $null; Error = $null; ReadySeconds = 0; Seconds = 0; Reachable = '' }
     function Get-Message($Exception) {
         while ($Exception.InnerException -and ($Exception -is [Management.Automation.MethodInvocationException] -or $Exception -is [Reflection.TargetInvocationException])) { $Exception = $Exception.InnerException }
         $Exception.Message
@@ -3142,6 +3262,22 @@ $toolChecks = {
                 $offline.Seconds = $offlineWatch.Elapsed.TotalSeconds
                 $answer.PatchOffline = $offline
             }
+            # Check Pending Restart's offline path, the same way: RestartReader.Read with the quick check, the site answering.
+            if ($Tools -contains 'CheckPendingRestart' -and $lender) {
+                $restartReader = $device.GetType('Layer8.Device.RestartReader', $true)
+                $offlineWatch = [Diagnostics.Stopwatch]::StartNew()
+                $offline = [pscustomobject]@{ Name = $OfflineName; Lender = $lender.Name; ResourceId = $lender.ResourceId; Status = $null; Cells = @(); Seconds = 0; Error = $null }
+                try {
+                    $quickCheckMs = $(if ($checkReachable) { $reachableMs } else { 0 })
+                    $siteAnswer = (Get-Method $restartReader 'Read').Invoke($null, [object[]]@($OfflineName, $connection.PSObject.BaseObject, [int]$lender.ResourceId, [int]$quickCheckMs))
+                    $siteColumns = (Get-Method $restartReader 'Columns').Invoke($null, [object[]]@($siteAnswer))
+                    $offline.Status = $siteColumns.Status
+                    $offline.Cells = @(foreach ($cell in $siteColumns.Cells) { [pscustomobject]@{ Column = $cell.Column; Text = $cell.Text } })
+                }
+                catch { $offline.Error = Get-Message $_.Exception }
+                $offline.Seconds = $offlineWatch.Elapsed.TotalSeconds
+                $answer.RestartOffline = $offline
+            }
         }
         finally {
             if ($connection -is [IDisposable]) { $connection.Dispose() }
@@ -3195,12 +3331,12 @@ $toolChecks = {
             }
         }
 
-        # Check Pending Restart's registry reads (ClientActions.WindowsRestartReasons): its own HasSubKey, on the registry
+        # Check Pending Restart's registry reads (RestartReader.WindowsReasons): its own HasSubKey, on the registry
         # class made as it makes it, asked about every subkey Windows has under the two keys it looks in. Windows' list
         # comes from the 64-bit provider. A HasSubKey that reads another view (the 32-bit one, as the console is) misses
         # some, and would miss the restart flag too. Nothing on the lab's devices is waiting for a restart, so the flags
         # themselves can't be the test.
-        $hasSubKey = Get-Method $actions 'HasSubKey'
+        $hasSubKey = Get-Method ($device.GetType('Layer8.Device.RestartReader', $true)) 'HasSubKey'
         $utility = $layer8.GetType('Layer8.Utility', $true)
         $getScope = $utility.GetMethod('GetWMIScope')
         $context64 = $utility.GetMethod('Provider64Context').Invoke($null, $null)
@@ -3736,9 +3872,92 @@ function Test-PatchColumns([string]$Check, $Call, $Read) {
     else { Add-Result PASS $Check "$($cell['Verdict']): $($cell['Why'])" }
 }
 
+# Check Pending Restart's columns on one device against the Devices section's read of it: every reason, ConfigMgr's
+# restart type and deadline, the uptime and who's signed in. RebootBy and RebootDeadline are compared on the side, which
+# settles 1.4.0's "+000" question whenever a device has a ConfigMgr restart with a deadline.
+function Test-RestartColumns([string]$Check, $Row, $Call) {
+    $raw = $Row.Raw
+    if ($Call.State -ne 'Completed') { Add-Result FAIL $Check "expected 'Online' and its columns, got '$($Call.Text)'"; return }
+    $cell = @{}
+    foreach ($entry in $Call.Cells) { $cell[$entry.Column] = $entry }
+    $wrong = New-Object System.Collections.Generic.List[string]
+    foreach ($column in 'Pending', 'Reasons', 'Type', 'Deadline (device time)', 'Waiting on', 'Up', 'Signed in', 'Next window', 'Source') { if (-not $cell.ContainsKey($column)) { $wrong.Add("no $column column") } }
+    if ($wrong.Count -eq 0) {
+        if ($Call.Text -cne 'Online') { $wrong.Add("Status '$($Call.Text)', not 'Online'") }
+        if ($cell['Source'].Text -cne 'Device') { $wrong.Add("Source '$($cell['Source'].Text)', not Device") }
+        $all = @($raw.RestartAll)
+        $wantPending = $(if ($all.Count) { 'Yes' } else { 'No' })
+        if ($cell['Pending'].Text -cne $wantPending) { $wrong.Add("Pending '$($cell['Pending'].Text)', the script reads '$wantPending'") }
+        $wantReasons = $(if ($all.Count) { $all -join '; ' } else { 'None' })
+        if ($cell['Reasons'].Text -cne $wantReasons) { $wrong.Add("Reasons '$($cell['Reasons'].Text)', the script reads '$wantReasons'") }
+        $configMgr = $raw.RestartConfigMgr
+        $wantType = ''
+        $wantDeadline = ''
+        if ($configMgr) {
+            $wantType = $(if ($configMgr.Hard) { 'Hard' } else { 'Soft' })
+            if ($configMgr.Deadline) { $wantDeadline = $configMgr.Deadline.ToString('g') }
+            if ($configMgr.Grace) { $wantDeadline = $(if ($wantDeadline) { "$wantDeadline (countdown running)" } else { 'Countdown running' }) }
+        }
+        if ($cell['Type'].Text -cne $wantType) { $wrong.Add("Type '$($cell['Type'].Text)', the script reads '$wantType'") }
+        if ($cell['Deadline (device time)'].Text -cne $wantDeadline) { $wrong.Add("Deadline '$($cell['Deadline (device time)'].Text)', the script reads '$wantDeadline'") }
+        # The boot time, as the dashboard reads it: 30 minutes allows for a clock set after boot (STATUS.md's step timing row).
+        if ($raw.Uptime -is [TimeSpan] -and $cell['Up'].Key -is [double]) {
+            $minutes = [Math]::Abs($cell['Up'].Key - $raw.Uptime.TotalSeconds) / 60
+            if ($minutes -gt 30) { $wrong.Add(("Up '{0}', the script reads '{1}' ({2:0} minutes apart)" -f $cell['Up'].Text, $Row.Up, $minutes)) }
+        }
+        elseif ($raw.Uptime -is [TimeSpan]) { $wrong.Add("Up '$($cell['Up'].Text)', the script reads '$($Row.Up)'") }
+        $want = @($raw.SignedIn | Sort-Object) -join ', '
+        $got = @($cell['Signed in'].Text -split ', ' | Where-Object { $_ -and $_ -cne 'Nobody' } | Sort-Object) -join ', '
+        if ($want -ne $got) { $wrong.Add("Signed in '$($cell['Signed in'].Text)', the script reads '$($Row.'Signed in')'") }
+        if ($all.Count -and -not $cell['Next window'].Text) { $wrong.Add('no Next window, and a restart is pending') }
+        if (-not $all.Count -and ($cell['Next window'].Text -or $cell['Waiting on'].Text)) { $wrong.Add("Next window '$($cell['Next window'].Text)' or Waiting on '$($cell['Waiting on'].Text)' with nothing pending") }
+    }
+    if ($wrong.Count) { Add-Result FAIL $Check ($wrong -join '; ') } else { Add-Result PASS $Check $Call.Summary }
+
+    $configMgr = $raw.RestartConfigMgr
+    if ($configMgr) {
+        $deadlineCheck = "ConfigMgr's restart deadline on $($Row.Device): RebootData against RebootDeadline"
+        if ($configMgr.RebootBy -and $configMgr.Wmi) {
+            $hours = ($configMgr.RebootBy - $configMgr.Wmi).TotalHours
+            if ([Math]::Abs($hours) -lt 0.02) { Add-Result PASS $deadlineCheck ('both {0} ({1})' -f $configMgr.RebootBy.ToString('g'), $configMgr.Values) }
+            else { Add-Result WARN $deadlineCheck ('RebootBy says {0}, RebootDeadline read on the device''s clock says {1}: {2:0.##} hours apart ({3}). Layer8 shows RebootBy''s; check it against Software Center''s countdown' -f $configMgr.RebootBy.ToString('g'), $configMgr.Wmi.ToString('g'), $hours, $configMgr.Values) }
+        }
+        else { Add-Result INFO $deadlineCheck ('RebootBy {0}, RebootDeadline {1} ({2})' -f $configMgr.RebootBy, $configMgr.Wmi, $configMgr.Values) }
+    }
+}
+
+# Check Pending Restart's offline path: a name that isn't in DNS with a real client's ResourceID. The site's flags
+# (ClientState, the console's own Pending Restart column) answer, labelled as the site's, and nothing the site can't know.
+function Test-RestartOffline($Offline) {
+    $check = "Check Pending Restart on an offline device ($($Offline.Name), with $($Offline.Lender)'s site record)"
+    $inDns = $true
+    try { [void][Net.Dns]::GetHostAddresses($Offline.Name) } catch { $inDns = $false }
+    if ($inDns) { Add-Result SKIP $check "$($Offline.Name) is in DNS, so it isn't an offline device"; return }
+    if ($Offline.Error) { Add-Result FAIL $check "it threw: $($Offline.Error)"; return }
+    $site = Get-Site
+    $record = @(Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT ClientState FROM SMS_CombinedDeviceResources WHERE ResourceID = $([int]$Offline.ResourceId)")
+    $want = @{ Pending = 'Unknown'; Reasons = "The site doesn't know" }
+    if ($record.Count -and $null -ne $record[0].ClientState) {
+        $flags = [int]$record[0].ClientState
+        $names = @(foreach ($flag in @(@(1, 'ConfigMgr'), @(2, 'File rename'), @(4, 'Windows Update'), @(8, 'Windows feature'))) { if ($flags -band $flag[0]) { $flag[1] } })
+        if ($flags -eq 0) { $want = @{ Pending = 'No'; Reasons = 'None' } }
+        elseif ($names) { $want = @{ Pending = 'Yes'; Reasons = $names -join '; ' } }
+        else { $want = @{ Pending = 'Yes'; Reasons = 'Pending' } }
+    }
+    $cell = @{}
+    foreach ($entry in $Offline.Cells) { $cell[$entry.Column] = "$($entry.Text)" }
+    $wrong = New-Object System.Collections.Generic.List[string]
+    if (-not $Offline.Status -or $Offline.Status -eq 'Online') { $wrong.Add("Status '$($Offline.Status)', expected why it's offline") }
+    foreach ($column in 'Pending', 'Reasons') { if ($cell[$column] -cne $want[$column]) { $wrong.Add("$column '$($cell[$column])', the site has '$($want[$column])'") } }
+    foreach ($column in 'Type', 'Deadline (device time)', 'Waiting on', 'Up', 'Signed in', 'Next window') { if ($cell[$column]) { $wrong.Add("$column '$($cell[$column])', which the site can't know") } }
+    if ($cell['Source'] -notlike 'Site*') { $wrong.Add("Source '$($cell['Source'])', expected the site") }
+    if ($wrong.Count) { Add-Result FAIL $check ($wrong -join '; ') }
+    else { Add-Result PASS $check ('{0:0.0} s: {1}; Pending: {2}; Reasons: {3}; {4}' -f $Offline.Seconds, $Offline.Status, $cell['Pending'], $cell['Reasons'], $cell['Source']) }
+}
+
 # The offline path: a name that isn't in DNS with a real client's ResourceID. The site answers, labelled as the site's,
 # and Why names one of the updates the site's last report calls required (or says nothing is).
-function Test-PatchOffline($Offline) {
+function Test-PatchOffline($Offline, $Reads) {
     $check = "Why Isn't It Patched? on an offline device ($($Offline.Name), with $($Offline.Lender)'s site record)"
     $inDns = $true
     try { [void][Net.Dns]::GetHostAddresses($Offline.Name) } catch { $inDns = $false }
@@ -3755,10 +3974,31 @@ function Test-PatchOffline($Offline) {
     if ($cell['Why'] -notlike "The site's last word*") { $wrong.Add("Why '$($cell['Why'])', expected the site's last word") }
     if ($required -and -not @($required | Where-Object { $cell['Why'].Contains($_) }).Count) { $wrong.Add("Why names none of the site's required updates ($($required -join ', '))") }
     if (-not $required -and $cell['Why'] -notlike '*Patched*') { $wrong.Add("Why '$($cell['Why'])', the site has nothing required") }
-    if ($cell['Last scan'] -cne 'Unknown (offline)') { $wrong.Add("Last scan '$($cell['Last scan'])', expected Unknown (offline)") }
+    # Its last scan as the site heard it (SMS_UpdateScanStatus, UTC): the newest of its update sources.
+    $siteScan = $null
+    try {
+        $siteScan = @(Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT LastScanTime FROM SMS_UpdateScanStatus WHERE ResourceID = $([int]$Offline.ResourceId)" -ErrorAction Stop |
+            ForEach-Object { ConvertFrom-SiteTime $_.LastScanTime } | Where-Object { $_ } | Sort-Object -Descending | Select-Object -First 1)[0]
+    }
+    catch { Add-Result WARN "$check, last scan" "couldn't read SMS_UpdateScanStatus: $($_.Exception.Message.Trim())" }
+    $wantScan = 'Unknown (offline)'
+    if ($siteScan) { $wantScan = $siteScan.ToLocalTime().ToString('g') + ' (site)' }
+    if ($cell['Last scan'] -cne $wantScan) { $wrong.Add("Last scan '$($cell['Last scan'])', expected '$wantScan'") }
     if ($cell['Source'] -notlike 'Site*') { $wrong.Add("Source '$($cell['Source'])', expected the site") }
     if ($wrong.Count) { Add-Result FAIL $check ($wrong -join '; ') }
-    else { Add-Result PASS $check ('{0:0.0} s: {1}; {2}; Missing: {3}' -f $Offline.Seconds, $Offline.Status, $cell['Why'], $cell['Missing']) }
+    else { Add-Result PASS $check ('{0:0.0} s: {1}; {2}; Missing: {3}; Last scan: {4}' -f $Offline.Seconds, $Offline.Status, $cell['Why'], $cell['Missing'], $cell['Last scan']) }
+    # The site's time against the lender's own (it's online): a time read in the wrong zone is off by whole hours.
+    $own = $null
+    if ($Reads -and $Reads.Patch.ContainsKey($Offline.Lender)) { $own = $Reads.Patch[$Offline.Lender].LastScan }
+    $scanCheck = "The site's last scan of $($Offline.Lender) against its own"
+    if ($siteScan -and $own) {
+        $hours = ($siteScan.ToLocalTime() - $own).TotalHours
+        $offset = [TimeZoneInfo]::Local.GetUtcOffset($own).TotalHours
+        if ([Math]::Abs($hours) -le 0.25) { Add-Result PASS $scanCheck ('site {0}, device {1}' -f $siteScan.ToLocalTime().ToString('g'), $own.ToString('g')) }
+        elseif ([Math]::Abs([Math]::Abs($hours) - [Math]::Abs($offset)) -le 0.25) { Add-Result FAIL $scanCheck ('site {0}, device {1}: {2:0.0} hours apart, this computer''s offset from UTC, so the site''s time is read in the wrong zone' -f $siteScan.ToLocalTime().ToString('g'), $own.ToString('g'), $hours) }
+        else { Add-Result INFO $scanCheck ('site {0}, device {1}, {2:0.0} hours apart: the site hears of a scan when its state message arrives' -f $siteScan.ToLocalTime().ToString('g'), $own.ToString('g'), $hours) }
+    }
+    else { Add-Result INFO $scanCheck "not compared (site: $siteScan, device: $own)" }
 }
 
 # A tool's answer against the text it should be. $Normalize takes out what changes from one read to the next.
@@ -3876,9 +4116,7 @@ function Test-ToolAnswer([string]$Tool, $Row, $Call, [string]$Check, $Reads) {
         }
         'CheckPendingRestart' {
             if (-not $raw.ClientSdk) { Test-Answer $Check $noClient $Call; return }
-            $want = 'No restart pending'
-            if ($Row.Restart -ne 'No') { $want = "Restart pending: $($Row.Restart)" }
-            Test-Answer $Check $want $Call
+            Test-RestartColumns $Check $Row $Call
         }
         'BitLockerStatus' {
             $state = $raw.BitLocker
@@ -4030,7 +4268,8 @@ function Test-Tools {
     }
     if ($answer.SignInOffline) { Test-SignInOffline $answer.SignInOffline }
     elseif ($tools -contains 'RecentSignIns') { Add-Result WARN 'Recent Sign-ins on an offline device' 'not run: the collection has no client to lend its site record' }
-    if ($answer.PatchOffline) { Test-PatchOffline $answer.PatchOffline }
+    if ($answer.PatchOffline) { Test-PatchOffline $answer.PatchOffline $reads }
+    if ($answer.RestartOffline) { Test-RestartOffline $answer.RestartOffline }
     elseif ($tools -contains 'WhyNotPatched') { Add-Result WARN 'Why Isn''t It Patched? on an offline device' 'not run: the collection has no client to lend its site record' }
     if ($answer.SignInOverlap) {
         $overlap = $answer.SignInOverlap
@@ -4053,7 +4292,7 @@ function Test-Tools {
         $different = @(foreach ($view in $group.Group | Where-Object { @($_.Missed).Count }) {
             "{0}: {1} of the {2} subkeys Windows has, such as {3}" -f (Split-Path $view.Key -Leaf), @($view.Missed).Count, $view.SubKeys, @($view.Missed)[0]
         })
-        if ($different) { Add-Result FAIL $check ("ClientActions.HasSubKey doesn't see {0}. It's reading another registry view than Windows' own (the 32-bit one, from the 32-bit console), so a restart that Windows servicing or Windows Update is waiting for doesn't show, there or on the dashboard" -f ($different -join '; ')) }
+        if ($different) { Add-Result FAIL $check ("RestartReader.HasSubKey doesn't see {0}. It's reading another registry view than Windows' own (the 32-bit one, from the 32-bit console), so a restart that Windows servicing or Windows Update is waiting for doesn't show, there or on the dashboard" -f ($different -join '; ')) }
         else {
             $seen = (@($group.Group | Where-Object WindowsFound | ForEach-Object { '{0} ({1})' -f (Split-Path $_.Key -Leaf), $_.SubKeys }) -join ' and ')
             $detail = "HasSubKey sees every subkey Windows has under $seen"
