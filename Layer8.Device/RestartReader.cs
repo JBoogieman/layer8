@@ -374,8 +374,11 @@ namespace Layer8.Device
             bool site = answer.Source == SiteSource;
             ConfigMgrRestart configMgr = answer.ConfigMgr;
             DeviceColumns columns = new DeviceColumns { Status = site ? answer.Offline ?? "Offline" : "Online" };
-            string pending = answer.Pending == true ? "Yes" : answer.Pending == false ? "No" : "Unknown";
-            columns.Add("Pending", pending, answer.Pending == true ? 2 : answer.Pending == false ? 0 : 1);
+            // Pending file renames on their own are often an installer's leftovers (DEV01 had 9,155 on Dec 5, with nothing
+            // else waiting), so they don't make a plain Yes, as they don't count on the dashboard.
+            bool renamesOnly = answer.Pending == true && answer.Reasons.TrueForAll(r => r.StartsWith("Pending file renames", StringComparison.Ordinal));
+            string pending = answer.Pending == null ? "Unknown" : answer.Pending == false ? "No" : renamesOnly ? "File renames only" : "Yes";
+            columns.Add("Pending", pending, answer.Pending == null ? 1 : answer.Pending == false ? 0 : renamesOnly ? 2 : 3);
             columns.Add("Reasons", answer.Pending == null ? (answer.Notes.FirstOrDefault() is string note ? Capitalize(note) : null) : answer.Reasons.Count == 0 ? "None" : string.Join("; ", answer.Reasons));
             columns.Add("Type", configMgr == null ? null : configMgr.Hard ? "Hard" : "Soft");
             string deadline = configMgr?.Deadline?.ToString("g");
@@ -404,7 +407,8 @@ namespace Layer8.Device
             {
                 string configMgr = ConfigMgrText(answer.ConfigMgr);
                 if (configMgr != null && answer.ConfigMgr.InGracePeriod) configMgr += " (countdown running)";
-                parts.Add("Restart pending: " + string.Join("; ", answer.Reasons.Select(r => r == "ConfigMgr" && configMgr != null ? configMgr : r)));
+                bool renamesOnly = answer.Reasons.TrueForAll(r => r.StartsWith("Pending file renames", StringComparison.Ordinal));
+                parts.Add((renamesOnly ? "Only file renames pending: " : "Restart pending: ") + string.Join("; ", answer.Reasons.Select(r => r == "ConfigMgr" && configMgr != null ? configMgr : r)));
                 if (answer.WaitingOn.Count > 0) parts.Add("waiting on " + string.Join(", ", answer.WaitingOn));
             }
             if (answer.Uptime.HasValue) parts.Add("up " + ClientActions.FormatUptime(answer.Uptime.Value));

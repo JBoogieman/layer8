@@ -3876,7 +3876,8 @@ function Test-RestartColumns([string]$Check, $Row, $Call) {
         if ($Call.Text -cne 'Online') { $wrong.Add("Status '$($Call.Text)', not 'Online'") }
         if ($cell['Source'].Text -cne 'Device') { $wrong.Add("Source '$($cell['Source'].Text)', not Device") }
         $all = @($raw.RestartAll)
-        $wantPending = $(if ($all.Count) { 'Yes' } else { 'No' })
+        # Pending file renames on their own are often an installer's leftovers (DEV01 had 9,155 on Dec 5), so they say so.
+        $wantPending = $(if (-not $all.Count) { 'No' } elseif (@($all | Where-Object { $_ -notlike 'Pending file renames*' }).Count) { 'Yes' } else { 'File renames only' })
         if ($cell['Pending'].Text -cne $wantPending) { $wrong.Add("Pending '$($cell['Pending'].Text)', the script reads '$wantPending'") }
         $wantReasons = $(if ($all.Count) { $all -join '; ' } else { 'None' })
         if ($cell['Reasons'].Text -cne $wantReasons) { $wrong.Add("Reasons '$($cell['Reasons'].Text)', the script reads '$wantReasons'") }
