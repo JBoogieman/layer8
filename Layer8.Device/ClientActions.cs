@@ -140,6 +140,7 @@ namespace Layer8.Device
             { nameof(QuickStatus), null },
             { nameof(RecentSignIns), null },
             { nameof(WhyNotPatched), null },
+            { nameof(Warranty), null },
             { nameof(FindSoftware), null },
             { nameof(MissingUpdates), null },
             { nameof(CheckPendingRestart), null },
@@ -835,6 +836,18 @@ namespace Layer8.Device
             int quickCheckMs = Layer8Settings.CheckReachable ? Layer8Settings.ReachableSeconds * 1000 : 0;
             PatchAnswer answer = PatchReader.Read(host, resultObject.ConnectionManager, ResourceId(resultObject), quickCheckMs);
             return PatchReader.Columns(answer);
+        }
+
+        /// <summary>
+        /// Each device's manufacturer, model and serial from the site's hardware inventory, and where to check its
+        /// warranty, in columns that sort and export like Quick Status's. WarrantyReader has the rules. It reads only
+        /// the site, so the progress dialog skips the quick offline check and an offline device answers too.
+        /// </summary>
+        public static DeviceColumns Warranty(IResultObject resultObject)
+        {
+            int resourceId = ResourceId(resultObject);
+            if (resourceId == 0) return WarrantyReader.NoRecordColumns();
+            return WarrantyReader.Columns(WarrantyReader.ReadSite(resultObject.ConnectionManager, resourceId));
         }
 
         /// <summary>The record's ResourceID, or 0 when it doesn't carry one.</summary>

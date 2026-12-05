@@ -120,7 +120,7 @@ namespace Layer8.Device
             this.actionName = actionName;
             this.run = run;
             checkReachable = Layer8Settings.CheckReachable && actionName != nameof(ClientActions.OnlineStatus) && actionName != nameof(ClientActions.RecentSignIns)
-                && actionName != nameof(ClientActions.WhyNotPatched);
+                && actionName != nameof(ClientActions.WhyNotPatched) && actionName != nameof(ClientActions.Warranty);
 
             Title = title ?? action.DisplayName;
 
@@ -158,6 +158,30 @@ namespace Layer8.Device
             runAgain.Click += (s, e) => RunAgainOnFailed();
             Controls.Add(runAgain);
 
+            // Warranty: open each selected device's page at its vendor, and copy the serials for a vendor's bulk lookup.
+            if (actionName == nameof(ClientActions.Warranty))
+            {
+                Button openPage = new Button
+                {
+                    Text = "Open Vendor Page",
+                    Size = new System.Drawing.Size(115, buttonOK.Height),
+                    Location = new System.Drawing.Point(runAgain.Right + 6, buttonOK.Top),
+                    Anchor = AnchorStyles.Bottom | AnchorStyles.Left,
+                };
+                openPage.Click += (s, e) => OpenVendorPages();
+                Controls.Add(openPage);
+
+                Button copySerials = new Button
+                {
+                    Text = "Copy Serials",
+                    Size = new System.Drawing.Size(90, buttonOK.Height),
+                    Location = new System.Drawing.Point(openPage.Right + 6, buttonOK.Top),
+                    Anchor = AnchorStyles.Bottom | AnchorStyles.Left,
+                };
+                copySerials.Click += (s, e) => CopySerials();
+                Controls.Add(copySerials);
+            }
+
             labelSkipped = new Label
             {
                 AutoSize = true,
@@ -182,6 +206,92 @@ namespace Layer8.Device
                 dialog.Total = again.Count;
                 dialog.ShowDialog();
             }
+        }
+
+        // More pages than this at once asks first, so a select-all on a big collection doesn't open hundreds of tabs.
+        internal const int PagesWithoutAsking = 10;
+
+        /// <summary>The selected rows, or every row when none is selected, as the list shows them.</summary>
+        private List<ListViewItem> ChosenRows()
+        {
+            IEnumerable<ListViewItem> rows = listViewHosts.SelectedItems.Count > 0
+                ? listViewHosts.SelectedItems.Cast<ListViewItem>()
+                : listViewHosts.Items.Cast<ListViewItem>();
+            return rows.ToList();
+        }
+
+        /// <summary>A row's text in the named column, or null when the column or the cell isn't there.</summary>
+        private string Cell(ListViewItem row, string column)
+        {
+            for (int i = 2; i < listViewHosts.Columns.Count; i++)
+            {
+                if (listViewHosts.Columns[i].Text == column) return i < row.SubItems.Count && row.SubItems[i].Text.Length > 0 ? row.SubItems[i].Text : null;
+            }
+            return null;
+        }
+
+        /// <summary>
+        /// Warranty's Open Vendor Page: the selected devices' pages (every device's when none is selected) in the default
+        /// browser. HP's page takes no serial in its address, so it opens once with the HP serials on the clipboard.
+        /// The addresses are built by WarrantyReader.VendorPage from a checked serial, never taken from the list as typed.
+        /// </summary>
+        private void OpenVendorPages()
+        {
+            List<string> pages = new List<string>();
+            List<string> hpSerials = new List<string>();
+            int noPage = 0;
+            foreach (ListViewItem row in ChosenRows())
+            {
+                string serial = Cell(row, "Serial");
+                string page = WarrantyReader.VendorPage(WarrantyReader.VendorOf(Cell(row, "Manufacturer")), serial, out bool copySerial);
+                if (page == null) { noPage++; continue; }
+                if (copySerial) hpSerials.Add(serial.Trim());
+                if (!pages.Contains(page)) pages.Add(page);
+            }
+
+            if (pages.Count == 0)
+            {
+                MessageBox.Show(this, "None of these devices has a warranty page to open: each one needs a Dell, Lenovo or HP manufacturer and a usable serial in its hardware inventory.",
+                    Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            if (pages.Count > PagesWithoutAsking &&
+                MessageBox.Show(this, string.Format("Open {0} pages in your browser, one per device?\n\nTo check a few, select them in the list first.", pages.Count),
+                    Title, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+            {
+                return;
+            }
+
+            if (hpSerials.Count > 0) Clipboard.SetDataObject(string.Join(Environment.NewLine, hpSerials), true, 10, 100);
+            foreach (string page in pages)
+            {
+                try
+                {
+                    using (System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true })) { }
+                }
+                catch (Exception ex) when (ex is System.ComponentModel.Win32Exception || ex is InvalidOperationException)
+                {
+                    log.Warn(Title + ": couldn't open " + page, ex);
+                    MessageBox.Show(this, "Windows couldn't open the browser: " + ex.Message, Title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+            }
+            log.InfoFormat("{0}: opened {1} vendor page(s), {2} device(s) with none", Title, pages.Count, noPage);
+            if (hpSerials.Count > 0)
+            {
+                MessageBox.Show(this, string.Format("HP's warranty page opened. {0} copied: paste {1} into the page.",
+                    hpSerials.Count == 1 ? "The HP serial is" : "The " + hpSerials.Count + " HP serials are", hpSerials.Count == 1 ? "it" : "them"),
+                    Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+            }
+        }
+
+        /// <summary>Warranty's Copy Serials: the selected devices' serials (every device's when none is selected), one per line.</summary>
+        private void CopySerials()
+        {
+            List<string> serials = ChosenRows().Select(row => Cell(row, "Serial")).Where(serial => serial != null).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+            if (serials.Count == 0) return;
+            Clipboard.SetDataObject(string.Join(Environment.NewLine, serials), true, 10, 100);
+            log.InfoFormat("{0}: copied {1} serial(s)", Title, serials.Count);
         }
 
         private void ExportResults()
