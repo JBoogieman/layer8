@@ -207,7 +207,7 @@ namespace Layer8.Device
             long? bias = RegistryNumber(registry, TimeZoneKey, "ActiveTimeBias");
             DateTime? deadline = RebootByClock(rebootBy, inUtc, bias);
             // Every time, so a test run settles which of the two is right (the 1.4.0 "+000" question).
-            log.InfoFormat(CultureInfo.InvariantCulture, "Restart deadline on {0}: RebootBy {1}, RebootValueInUTC {2}, ActiveTimeBias {3} -> {4}; RebootDeadline '{5}' -> {6}",
+            log.InfoFormat("Restart deadline on {0}: RebootBy {1}, RebootValueInUTC {2}, ActiveTimeBias {3} -> {4}; RebootDeadline '{5}' -> {6}",
                 host, rebootBy?.ToString(CultureInfo.InvariantCulture) ?? "none", inUtc?.ToString(CultureInfo.InvariantCulture) ?? "none",
                 bias?.ToString(CultureInfo.InvariantCulture) ?? "none", deadline?.ToString("s", CultureInfo.InvariantCulture) ?? "none",
                 wmiRaw ?? string.Empty, wmiDeadline?.ToString("s", CultureInfo.InvariantCulture) ?? "none");
