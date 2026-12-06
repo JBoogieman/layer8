@@ -2647,6 +2647,7 @@ function Read-Device([string]$Name, $Settings) {
                     if ($pending.RebootDeadline -is [datetime] -and $pending.RebootDeadline.ToUniversalTime().Year -gt 2000) { $deadline = [datetime]::SpecifyKind($pending.RebootDeadline.ToUniversalTime(), 'Unspecified') }
                     $row.Raw.RestartConfigMgr = [pscustomobject]@{ Hard = [bool]$pending.IsHardRebootPending; Grace = [bool]$pending.InGracePeriod; Deadline = $deadline }
                     if ($deadline) { $reason += ', deadline ' + $deadline.ToString('g') }
+                    if ($pending.InGracePeriod) { $reason += ', countdown running' }
                     $reasons.Add($reason)
                     $all.Add('ConfigMgr')
                 }

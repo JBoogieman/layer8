@@ -186,6 +186,8 @@ namespace Layer8.Device
             if (restart == null) return null;
             string reason = restart.Hard ? "ConfigMgr (hard restart)" : "ConfigMgr";
             if (restart.Deadline.HasValue) reason += ", deadline " + restart.Deadline.Value.ToString("g");
+            // The dashboard's Restart cell is a snapshot, so it says the countdown has started rather than ticking.
+            if (restart.InGracePeriod) reason += ", countdown running";
             return reason;
         }
 
@@ -360,7 +362,6 @@ namespace Layer8.Device
             else
             {
                 string configMgr = ConfigMgrText(answer.ConfigMgr);
-                if (configMgr != null && answer.ConfigMgr.InGracePeriod) configMgr += " (countdown running)";
                 bool renamesOnly = answer.Reasons.TrueForAll(r => r.StartsWith("Pending file renames", StringComparison.Ordinal));
                 parts.Add((renamesOnly ? "Only file renames pending: " : "Restart pending: ") + string.Join("; ", answer.Reasons.Select(r => r == "ConfigMgr" && configMgr != null ? configMgr : r)));
                 if (answer.WaitingOn.Count > 0) parts.Add("waiting on " + string.Join(", ", answer.WaitingOn));
