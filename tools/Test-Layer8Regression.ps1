@@ -2667,6 +2667,18 @@ function Read-Device([string]$Name, $Settings) {
             $netlogon = @(Get-SubKeyNames $session 'SYSTEM\CurrentControlSet\Services\Netlogon')
             if ($netlogon -contains 'JoinDomain' -or $netlogon -contains 'AvoidSpnSet') { $all.Add('Domain join') }
             $row.Raw.RestartAll = @($all)
+            # What asked for the restart (RestartReader.WaitingUpdates and WaitingApps): updates in state 8, 9 or 10, apps in
+            # 13 or 14 (the two classes number their states differently).
+            $waiting = New-Object System.Collections.Generic.List[string]
+            if ($all.Count -and $state.ClientSdk) {
+                foreach ($update in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -Query 'SELECT ArticleID, Name, EvaluationState FROM CCM_SoftwareUpdate') {
+                    if ([int]$update.EvaluationState -in 8, 9, 10) { $key = $(if ($update.ArticleID) { "KB$($update.ArticleID)" } else { $update.Name }); if ($waiting -notcontains $key) { $waiting.Add($key) } }
+                }
+                foreach ($app in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -Query 'SELECT Name, EvaluationState FROM CCM_Application') {
+                    if ([int]$app.EvaluationState -in 13, 14 -and "$($app.Name)".Trim() -and $waiting -notcontains "$($app.Name)".Trim()) { $waiting.Add("$($app.Name)".Trim()) }
+                }
+            }
+            $row.Raw.RestartWaiting = @($waiting)
             if ($reasons.Count -eq 0) { return 'No' }
             [void]$issues.Add('RestartPending')
             $reasons -join '; '
@@ -3858,6 +3870,9 @@ function Test-RestartColumns([string]$Check, $Row, $Call) {
         $want = @($raw.SignedIn | Sort-Object) -join ', '
         $got = @($cell['Signed in'].Text -split ', ' | Where-Object { $_ -and $_ -cne 'Nobody' } | Sort-Object) -join ', '
         if ($want -ne $got) { $wrong.Add("Signed in '$($cell['Signed in'].Text)', the script reads '$($Row.'Signed in')'") }
+        $wantWaiting = @($raw.RestartWaiting | Sort-Object) -join ', '
+        $gotWaiting = @($cell['Waiting on'].Text -split ', ' | Where-Object { $_ } | Sort-Object) -join ', '
+        if ($wantWaiting -ne $gotWaiting) { $wrong.Add("Waiting on '$($cell['Waiting on'].Text)', the script reads '$wantWaiting'") }
         if ($all.Count -and -not $cell['Next window'].Text) { $wrong.Add('no Next window, and a restart is pending') }
         if (-not $all.Count -and ($cell['Next window'].Text -or $cell['Waiting on'].Text)) { $wrong.Add("Next window '$($cell['Next window'].Text)' or Waiting on '$($cell['Waiting on'].Text)' with nothing pending") }
     }

@@ -64,9 +64,12 @@ namespace Layer8.Device
         private const string SessionManagerKey = @"SYSTEM\CurrentControlSet\Control\Session Manager";
         private const string NetlogonKey = @"SYSTEM\CurrentControlSet\Services\Netlogon";
 
-        // The client's evaluation states that wait on a restart (CCM_SoftwareUpdate and CCM_Application share them):
-        // 8 pending soft restart, 9 pending hard restart, 10 waiting for restart.
-        private static readonly int[] RestartStates = { 8, 9, 10 };
+        // The states that mean an update or app asked for the restart. The two classes number them differently.
+        // CCM_SoftwareUpdate: 8 pending soft restart, 9 pending hard restart, 10 waiting for restart.
+        private static readonly int[] UpdateRestartStates = { 8, 9, 10 };
+        // CCM_Application: 13 installed and a soft restart pending, 14 a hard restart pending. DEV02's test app that exited
+        // 3010 showed 13 (Dec 5); its 8 is "waiting for a maintenance window" and 9 "waiting for a restart already pending".
+        private static readonly int[] AppRestartStates = { 13, 14 };
 
         /// <summary>
         /// One device's answer: from the device when it answers, from the site's record when it's offline, never mixed.
@@ -225,7 +228,7 @@ namespace Layer8.Device
             {
                 using (update)
                 {
-                    if (!RestartStates.Contains(Number(update["EvaluationState"]))) continue;
+                    if (!UpdateRestartStates.Contains(Number(update["EvaluationState"]))) continue;
                     string key = ClientActions.UpdateKey(update["ArticleID"] as string, update["Name"] as string);
                     if (!waiting.Contains(key, StringComparer.OrdinalIgnoreCase)) waiting.Add(key);
                 }
@@ -244,7 +247,7 @@ namespace Layer8.Device
             {
                 using (app)
                 {
-                    if (!RestartStates.Contains(Number(app["EvaluationState"]))) continue;
+                    if (!AppRestartStates.Contains(Number(app["EvaluationState"]))) continue;
                     string name = (app["Name"] as string)?.Trim();
                     if (!string.IsNullOrEmpty(name) && !waiting.Contains(name, StringComparer.OrdinalIgnoreCase)) waiting.Add(name);
                 }
