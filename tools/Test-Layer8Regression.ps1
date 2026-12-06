@@ -2674,7 +2674,7 @@ function Read-Device([string]$Name, $Settings) {
                 foreach ($update in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -Query 'SELECT ArticleID, Name, EvaluationState FROM CCM_SoftwareUpdate') {
                     if ([int]$update.EvaluationState -in 8, 9, 10) { $key = $(if ($update.ArticleID) { "KB$($update.ArticleID)" } else { $update.Name }); if ($waiting -notcontains $key) { $waiting.Add($key) } }
                 }
-                foreach ($app in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -Query 'SELECT Name, EvaluationState FROM CCM_Application') {
+                foreach ($app in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -Query 'SELECT * FROM CCM_Application') {
                     if ([int]$app.EvaluationState -in 13, 14 -and "$($app.Name)".Trim() -and $waiting -notcontains "$($app.Name)".Trim()) { $waiting.Add("$($app.Name)".Trim()) }
                 }
             }

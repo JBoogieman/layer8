@@ -237,13 +237,14 @@ namespace Layer8.Device
         }
 
         /// <summary>
-        /// The apps waiting on a restart, by name. Every app is read and filtered here: CCM_Application's provider doesn't
-        /// take every WHERE clause.
+        /// The apps waiting on a restart, by name. Every app is read whole and filtered here: CCM_Application's provider
+        /// refuses a column list ("Provider is not capable of the attempted operation" on DEV01 and DEV02, Dec 5) and
+        /// doesn't take every WHERE clause.
         /// </summary>
         private static List<string> WaitingApps(ManagementScope clientSdk)
         {
             List<string> waiting = new List<string>();
-            foreach (ManagementObject app in Utility.SearchWMIToList(clientSdk, "SELECT Name, EvaluationState FROM CCM_Application"))
+            foreach (ManagementObject app in Utility.SearchWMIToList(clientSdk, "SELECT * FROM CCM_Application"))
             {
                 using (app)
                 {
