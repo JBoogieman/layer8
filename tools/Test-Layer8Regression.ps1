@@ -2198,17 +2198,8 @@ $libraryChecks = {
         Test-Same 'Why isn''t it patched, offline: a UTC deployment time goes onto this computer''s clock' ([datetime]::SpecifyKind($typed, 'Utc').ToLocalTime().ToString('o')) ($siteTime.Invoke($null, [object[]]@([Nullable[datetime]]$typed, $true))).ToString('o')
         Test-Same 'Why isn''t it patched, offline: a local-time deployment time stays as typed' '2026-12-05 03:00' ($siteTime.Invoke($null, [object[]]@([Nullable[datetime]]$typed, $false))).ToString('yyyy-MM-dd HH:mm')
         Test-Same 'Why isn''t it patched, offline: an empty deployment time (1970) is none' '' ([string]$siteTime.Invoke($null, [object[]]@([Nullable[datetime]][datetime]'1970-01-01', $true)))
-        # Check Pending Restart (1.5): the deadline from RebootData, the file rename count, the next window, the site's answer.
+        # Check Pending Restart (1.5): the file rename count, the next window, the site's answer.
         $restartReader = $device.GetType('Layer8.Device.RestartReader', $true)
-        $rebootByClock = Get-Method $restartReader 'RebootByClock'
-        $epoch = ([DateTimeOffset]::new(2026, 12, 5, 15, 0, 0, [TimeSpan]::Zero)).ToUnixTimeSeconds()
-        $clockText = { param($value) if ($null -eq $value) { '' } else { $value.ToString('yyyy-MM-dd HH:mm') } }
-        Test-Same 'Check pending restart: RebootBy in UTC goes onto the device''s clock (bias 360, Central)' '2026-12-05 09:00' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]$epoch, [long]1, [long]360)))
-        Test-Same 'Check pending restart: RebootBy in UTC east of UTC (bias -60 as a DWORD)' '2026-12-05 16:00' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]$epoch, [long]1, [long]4294967236)))
-        Test-Same 'Check pending restart: RebootBy not in UTC is the device''s clock already' '2026-12-05 15:00' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]$epoch, [long]0, [long]360)))
-        Test-Same 'Check pending restart: RebootBy 0 is no deadline' '' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]0, [long]1, [long]360)))
-        Test-Same 'Check pending restart: RebootBy -1 (now, with the grace period) is no deadline' '' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]-1, [long]1, [long]360)))
-        Test-Same 'Check pending restart: RebootBy in UTC without the device''s bias is no deadline' '' (& $clockText $rebootByClock.Invoke($null, [object[]]@([long]$epoch, [long]1, $null)))
         $countRenames = Get-Method $restartReader 'CountRenames'
         Test-Same 'Check pending restart: file renames count the sources' '2' $countRenames.Invoke($null, [object[]]@(, [string[]]@('\??\C:\a.tmp', '', '\??\C:\b.tmp', '\??\C:\c.dll')))
         Test-Same 'Check pending restart: no rename list is none' '0' $countRenames.Invoke($null, [object[]]@($null))
@@ -2475,41 +2466,6 @@ function Get-SubKeyNames($Session, [string]$Key) {
     @($result.sNames | Where-Object { $_ })
 }
 
-# A number from the registry whatever it was written as (QWORD, DWORD or text), as RestartReader.RegistryNumber reads it.
-function Get-RegistryNumber($Session, [string]$Key, [string]$Value) {
-    foreach ($method in 'GetQWORDValue', 'GetDWORDValue', 'GetStringValue') {
-        $result = Invoke-CimMethod -CimSession $Session -Namespace 'root\default' -ClassName StdRegProv -MethodName $method -Arguments @{ hDefKey = [uint32]2147483650; sSubKeyName = $Key; sValueName = $Value }
-        if ($result.ReturnValue -ne 0) { continue }
-        if ($method -eq 'GetStringValue') { $number = 0L; if ([long]::TryParse("$($result.sValue)".Trim(), [ref]$number)) { return $number }; continue }
-        return [long]$result.uValue
-    }
-    $null
-}
-
-# Check Pending Restart's deadline (RestartReader.RebootByClock), read again: RebootData's RebootBy is a Unix time, UTC
-# when RebootValueInUTC is 1 (onto the device's clock through ActiveTimeBias, UTC = local + bias), otherwise already the
-# device's clock. DetermineIfRebootPending's RebootDeadline is the fallback: CIM reads its "+000" as UTC and moves it
-# onto this computer's clock, and its digits are the device's clock (1.4.0's guess), so it's moved back to get them.
-# Both are kept, so the Tools section can say whether they agree.
-function Get-RestartDeadline($Session, $Pending) {
-    $key = 'SOFTWARE\Microsoft\SMS\Mobile Client\Reboot Management\RebootData'
-    $rebootBy = Get-RegistryNumber $Session $key 'RebootBy'
-    $inUtc = Get-RegistryNumber $Session $key 'RebootValueInUTC'
-    $bias = Get-RegistryNumber $Session 'SYSTEM\CurrentControlSet\Control\TimeZoneInformation' 'ActiveTimeBias'
-    $fromRegistry = $null
-    if ($rebootBy -gt 0 -and $rebootBy -le 253402300799) {
-        $stamp = [DateTimeOffset]::FromUnixTimeSeconds($rebootBy).DateTime
-        if ($inUtc -ne 1) { $fromRegistry = $stamp }
-        elseif ($null -ne $bias) { $fromRegistry = $stamp.AddMinutes(-[BitConverter]::ToInt32([BitConverter]::GetBytes([uint32]([long]$bias -band 0xFFFFFFFFL)), 0)) }
-        if ($fromRegistry -and $fromRegistry.Year -lt 2000) { $fromRegistry = $null }
-    }
-    $wmi = $null
-    if ($Pending.RebootDeadline -is [datetime] -and $Pending.RebootDeadline.ToUniversalTime().Year -gt 2000) { $wmi = [datetime]::SpecifyKind($Pending.RebootDeadline.ToUniversalTime(), 'Unspecified') }
-    $deadline = $fromRegistry
-    if (-not $deadline) { $deadline = $wmi }
-    [pscustomobject]@{ Deadline = $deadline; RebootBy = $fromRegistry; Wmi = $wmi; Values = "RebootBy $rebootBy, RebootValueInUTC $inUtc, ActiveTimeBias $bias" }
-}
-
 function Test-SubKey($Session, [string]$Key, [string]$SubKey) {
     $result = Invoke-CimMethod -CimSession $Session -Namespace 'root\default' -ClassName StdRegProv -MethodName EnumKey -Arguments @{ hDefKey = [uint32]2147483650; sSubKeyName = $Key }
     @($result.sNames) -contains $SubKey
@@ -2685,9 +2641,12 @@ function Read-Device([string]$Name, $Settings) {
                 if ($pending.RebootPending -or $pending.IsHardRebootPending) {
                     $reason = 'ConfigMgr'
                     if ($pending.IsHardRebootPending) { $reason = 'ConfigMgr (hard restart)' }
-                    $deadline = Get-RestartDeadline $session $pending
-                    $row.Raw.RestartConfigMgr = [pscustomobject]@{ Hard = [bool]$pending.IsHardRebootPending; Grace = [bool]$pending.InGracePeriod; Deadline = $deadline.Deadline; RebootBy = $deadline.RebootBy; Wmi = $deadline.Wmi; Values = $deadline.Values }
-                    if ($deadline.Deadline) { $reason += ', deadline ' + $deadline.Deadline.ToString('g') }
+                    # CIM reads the deadline's "+000" as UTC and moves it onto this computer's clock; the digits are the
+                    # device's clock (RestartReader.ReadConfigMgr: DEV02's 7:43 PM restart on Dec 5), so move it back to get them.
+                    $deadline = $null
+                    if ($pending.RebootDeadline -is [datetime] -and $pending.RebootDeadline.ToUniversalTime().Year -gt 2000) { $deadline = [datetime]::SpecifyKind($pending.RebootDeadline.ToUniversalTime(), 'Unspecified') }
+                    $row.Raw.RestartConfigMgr = [pscustomobject]@{ Hard = [bool]$pending.IsHardRebootPending; Grace = [bool]$pending.InGracePeriod; Deadline = $deadline }
+                    if ($deadline) { $reason += ', deadline ' + $deadline.ToString('g') }
                     $reasons.Add($reason)
                     $all.Add('ConfigMgr')
                 }
@@ -3863,8 +3822,7 @@ function Test-PatchColumns([string]$Check, $Call, $Read) {
 }
 
 # Check Pending Restart's columns on one device against the Devices section's read of it: every reason, ConfigMgr's
-# restart type and deadline, the uptime and who's signed in. RebootBy and RebootDeadline are compared on the side, which
-# settles 1.4.0's "+000" question whenever a device has a ConfigMgr restart with a deadline.
+# restart type and deadline, the uptime and who's signed in.
 function Test-RestartColumns([string]$Check, $Row, $Call) {
     $raw = $Row.Raw
     if ($Call.State -ne 'Completed') { Add-Result FAIL $Check "expected 'Online' and its columns, got '$($Call.Text)'"; return }
@@ -3904,17 +3862,6 @@ function Test-RestartColumns([string]$Check, $Row, $Call) {
         if (-not $all.Count -and ($cell['Next window'].Text -or $cell['Waiting on'].Text)) { $wrong.Add("Next window '$($cell['Next window'].Text)' or Waiting on '$($cell['Waiting on'].Text)' with nothing pending") }
     }
     if ($wrong.Count) { Add-Result FAIL $Check ($wrong -join '; ') } else { Add-Result PASS $Check $Call.Summary }
-
-    $configMgr = $raw.RestartConfigMgr
-    if ($configMgr) {
-        $deadlineCheck = "ConfigMgr's restart deadline on $($Row.Device): RebootData against RebootDeadline"
-        if ($configMgr.RebootBy -and $configMgr.Wmi) {
-            $hours = ($configMgr.RebootBy - $configMgr.Wmi).TotalHours
-            if ([Math]::Abs($hours) -lt 0.02) { Add-Result PASS $deadlineCheck ('both {0} ({1})' -f $configMgr.RebootBy.ToString('g'), $configMgr.Values) }
-            else { Add-Result WARN $deadlineCheck ('RebootBy says {0}, RebootDeadline read on the device''s clock says {1}: {2:0.##} hours apart ({3}). Layer8 shows RebootBy''s; check it against Software Center''s countdown' -f $configMgr.RebootBy.ToString('g'), $configMgr.Wmi.ToString('g'), $hours, $configMgr.Values) }
-        }
-        else { Add-Result INFO $deadlineCheck ('RebootBy {0}, RebootDeadline {1} ({2})' -f $configMgr.RebootBy, $configMgr.Wmi, $configMgr.Values) }
-    }
 }
 
 # Check Pending Restart's offline path: a name that isn't in DNS with a real client's ResourceID. The site's flags

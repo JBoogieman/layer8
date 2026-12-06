@@ -1006,12 +1006,12 @@ namespace Layer8.Device
 
         /// <summary>
         /// Whether the ConfigMgr client is waiting on a restart: "ConfigMgr", or "ConfigMgr (hard restart)", with its
-        /// deadline when it has one. Null when it isn't. The Health Dashboard and Why Isn't It Patched? ask here. With the
-        /// registry (root\default) the deadline comes from the client's RebootData (RestartReader.ReadConfigMgr).
+        /// deadline when it has one. Null when it isn't. The Health Dashboard and Why Isn't It Patched? ask here
+        /// (RestartReader.ReadConfigMgr has the deadline's rule).
         /// </summary>
-        internal static string ConfigMgrRestartReason(ManagementScope clientSdk, ManagementScope registry)
+        internal static string ConfigMgrRestartReason(ManagementScope clientSdk)
         {
-            return RestartReader.ConfigMgrText(RestartReader.ReadConfigMgr(clientSdk, registry));
+            return RestartReader.ConfigMgrText(RestartReader.ReadConfigMgr(clientSdk));
         }
 
         /// <summary>

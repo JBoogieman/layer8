@@ -17,10 +17,6 @@ namespace Layer8.Device
         public bool InGracePeriod;
         /// <summary>When the client restarts the device on its own, on the device's clock; null for no deadline.</summary>
         public DateTime? Deadline;
-        /// <summary>The deadline from RebootData's RebootBy, on the device's clock (null when it isn't there or is 0).</summary>
-        public DateTime? RebootBy;
-        /// <summary>The deadline from DetermineIfRebootPending's RebootDeadline, read as the device's clock (1.4.0).</summary>
-        public DateTime? WmiDeadline;
     }
 
     /// <summary>One device's answer to Check Pending Restart.</summary>
@@ -63,8 +59,6 @@ namespace Layer8.Device
         private const uint HKEY_LOCAL_MACHINE = 0x80000002;
         private const int RpcServerUnavailable = unchecked((int)0x800706BA);
 
-        private const string RebootDataKey = @"SOFTWARE\Microsoft\SMS\Mobile Client\Reboot Management\RebootData";
-        private const string TimeZoneKey = @"SYSTEM\CurrentControlSet\Control\TimeZoneInformation";
         private const string ServicingKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing";
         private const string WindowsUpdateKey = @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update";
         private const string SessionManagerKey = @"SYSTEM\CurrentControlSet\Control\Session Manager";
@@ -117,7 +111,7 @@ namespace Layer8.Device
             ManagementScope clientSdk = Utility.GetWMIScope(host, @"ccm\ClientSDK");
             ManagementScope registry = Utility.GetWMIScope(host, "default");
 
-            answer.ConfigMgr = ReadConfigMgr(clientSdk, registry);
+            answer.ConfigMgr = ReadConfigMgr(clientSdk);
             if (answer.ConfigMgr != null) answer.Reasons.Add("ConfigMgr");
             answer.Reasons.AddRange(WindowsReasons(registry, true));
             answer.Pending = answer.Reasons.Count > 0;
@@ -153,37 +147,25 @@ namespace Layer8.Device
         }
 
         /// <summary>
-        /// The client's restart state, or null when it isn't waiting on one. The deadline comes from RebootData's RebootBy
-        /// when it's there, and from DetermineIfRebootPending's RebootDeadline otherwise (registry null: WMI only).
+        /// The client's restart state, or null when it isn't waiting on one. The deadline is DetermineIfRebootPending's
+        /// RebootDeadline, marked +000 but on the device's clock, like the agent's other times (PatchReader.DeviceClock).
+        /// Checked on DEV02 on Dec 5 with a required app that exited 3010: the client logged "Deadline local time: 06:13:27 PM"
+        /// and a 5400-second countdown, and RebootDeadline said 20261205194327+000, the 7:43:27 PM restart on DEV02's clock
+        /// (UTC-6). The client's RebootData key isn't a better source: its RebootBy (RebootValueInUTC 1) held 6:13:27 PM as
+        /// if it were UTC, the countdown's start, not the restart, and it's cleared once the device restarts.
         /// </summary>
-        internal static ConfigMgrRestart ReadConfigMgr(ManagementScope clientSdk, ManagementScope registry)
+        internal static ConfigMgrRestart ReadConfigMgr(ManagementScope clientSdk)
         {
             using (ManagementClass utilities = new ManagementClass(clientSdk, new ManagementPath("CCM_ClientUtilities"), null))
             using (ManagementBaseObject outParams = utilities.InvokeMethod("DetermineIfRebootPending", null, null))
             {
                 if (!ClientActions.IsTrue(outParams["RebootPending"]) && !ClientActions.IsTrue(outParams["IsHardRebootPending"])) return null;
-                ConfigMgrRestart restart = new ConfigMgrRestart
+                return new ConfigMgrRestart
                 {
                     Hard = ClientActions.IsTrue(outParams["IsHardRebootPending"]),
                     InGracePeriod = ClientActions.IsTrue(Optional(outParams, "InGracePeriod")),
-                    // Marked +000 but read on the device's clock (1.4.0's guess). Kept as the fallback, and logged next to
-                    // RebootBy below so the two can be compared.
-                    WmiDeadline = PatchReader.DeviceClock(outParams["RebootDeadline"]),
+                    Deadline = PatchReader.DeviceClock(outParams["RebootDeadline"]),
                 };
-                string host = clientSdk.Path.Server;
-                if (registry != null)
-                {
-                    try
-                    {
-                        restart.RebootBy = RebootBy(registry, host, outParams["RebootDeadline"] as string, restart.WmiDeadline);
-                    }
-                    catch (Exception ex) when (ex is ManagementException || ex is COMException || ex is UnauthorizedAccessException)
-                    {
-                        log.InfoFormat("Restart deadline on {0}: couldn't read RebootData: {1}", host, ex.Message);
-                    }
-                }
-                restart.Deadline = restart.RebootBy ?? restart.WmiDeadline;
-                return restart;
             }
         }
 
@@ -193,38 +175,6 @@ namespace Layer8.Device
             foreach (PropertyData property in outParams.Properties)
                 if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)) return property.Value;
             return null;
-        }
-
-        /// <summary>
-        /// RebootData's RebootBy on the device's clock. RebootBy is a Unix time (seconds since 1970): with RebootValueInUTC
-        /// 1 it's UTC, and goes onto the device's clock through its ActiveTimeBias (UTC = local + bias); without, its digits
-        /// are already the device's clock. 0 is no deadline; -1 is "now, with the grace period". Null for none.
-        /// </summary>
-        private static DateTime? RebootBy(ManagementScope registry, string host, string wmiRaw, DateTime? wmiDeadline)
-        {
-            long? rebootBy = RegistryNumber(registry, RebootDataKey, "RebootBy");
-            long? inUtc = RegistryNumber(registry, RebootDataKey, "RebootValueInUTC");
-            long? bias = RegistryNumber(registry, TimeZoneKey, "ActiveTimeBias");
-            DateTime? deadline = RebootByClock(rebootBy, inUtc, bias);
-            // Every time, so a test run settles which of the two is right (the 1.4.0 "+000" question).
-            log.InfoFormat("Restart deadline on {0}: RebootBy {1}, RebootValueInUTC {2}, ActiveTimeBias {3} -> {4}; RebootDeadline '{5}' -> {6}",
-                host, rebootBy?.ToString(CultureInfo.InvariantCulture) ?? "none", inUtc?.ToString(CultureInfo.InvariantCulture) ?? "none",
-                bias?.ToString(CultureInfo.InvariantCulture) ?? "none", deadline?.ToString("s", CultureInfo.InvariantCulture) ?? "none",
-                wmiRaw ?? string.Empty, wmiDeadline?.ToString("s", CultureInfo.InvariantCulture) ?? "none");
-            return deadline;
-        }
-
-        /// <summary>The rule above, on plain numbers, so the Library checks can make values up.</summary>
-        internal static DateTime? RebootByClock(long? rebootBy, long? inUtc, long? bias)
-        {
-            if (!rebootBy.HasValue || rebootBy.Value <= 0 || rebootBy.Value > 253402300799) return null;
-            DateTime stamp = DateTimeOffset.FromUnixTimeSeconds(rebootBy.Value).DateTime;   // unspecified kind
-            if (inUtc != 1) return stamp.Year >= 2000 ? stamp : (DateTime?)null;
-            if (!bias.HasValue) return null;
-            // ActiveTimeBias is a DWORD holding a signed number of minutes: east of UTC it's negative.
-            int minutes = unchecked((int)(uint)bias.Value);
-            DateTime clock = stamp.AddMinutes(-minutes);
-            return clock.Year >= 2000 ? clock : (DateTime?)null;
         }
 
         /// <summary>The ConfigMgr reason in the words the dashboard and Why Isn't It Patched? use.</summary>
@@ -464,30 +414,6 @@ namespace Layer8.Device
             for (int i = 0; i < entries.Length; i += 2)
                 if (!string.IsNullOrWhiteSpace(entries[i])) count++;
             return count;
-        }
-
-        /// <summary>A number from the registry, whatever type it was written as (QWORD, DWORD or text); null when missing.</summary>
-        private static long? RegistryNumber(ManagementScope registryScope, string keyPath, string name)
-        {
-            using (ManagementClass registry = new ManagementClass(registryScope, new ManagementPath("StdRegProv"), null))
-            {
-                foreach (string method in new[] { "GetQWORDValue", "GetDWORDValue", "GetStringValue" })
-                {
-                    using (ManagementBaseObject outParams = Call(registry, method, keyPath, name))
-                    {
-                        if (Convert.ToUInt32(outParams["ReturnValue"] ?? 1u, CultureInfo.InvariantCulture) != 0) continue;
-                        object value = method == "GetStringValue" ? outParams["sValue"] : outParams["uValue"];
-                        if (value is string text)
-                        {
-                            if (long.TryParse(text.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed)) return parsed;
-                            continue;
-                        }
-                        if (value is ulong big) return unchecked((long)big);
-                        if (value != null) return Convert.ToInt64(value, CultureInfo.InvariantCulture);
-                    }
-                }
-            }
-            return null;
         }
 
         private static ManagementBaseObject Call(ManagementClass registry, string method, string keyPath, string valueName)

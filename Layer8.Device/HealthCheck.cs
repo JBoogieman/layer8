@@ -293,7 +293,7 @@ namespace Layer8.Device
                 List<string> reasons = new List<string>();
                 if (clientSdk != null)
                 {
-                    string configMgr = ClientActions.ConfigMgrRestartReason(clientSdk, registryScope());
+                    string configMgr = ClientActions.ConfigMgrRestartReason(clientSdk);
                     if (configMgr != null) reasons.Add(configMgr);
                 }
                 reasons.AddRange(ClientActions.WindowsRestartReasons(registryScope()));
