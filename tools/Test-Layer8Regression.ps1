@@ -3689,12 +3689,15 @@ function Test-SignInColumns([string]$Check, $Call, $Read) {
     foreach ($column in $want.Keys) { if ("$($cell[$column].Text)" -ne $want[$column]) { $wrong.Add("$column '$($cell[$column].Text)', the script reads '$($want[$column])'") } }
     $seenKey = $cell['Last seen'].Key
     if ($last -and $seenKey -is [datetime] -and $seenKey.ToString('yyyy-MM-dd HH:mm:ss') -ne $last.LastSeen.ToString('yyyy-MM-dd HH:mm:ss')) { $wrong.Add(("Last seen {0:yyyy-MM-dd HH:mm:ss}, the script reads {1:yyyy-MM-dd HH:mm:ss}" -f $seenKey, $last.LastSeen)) }
-    # Since: to the second through the event log service. Over WMI the site server's Security log loses its oldest
-    # events all the time (it reached 3 days, Nov 30), so this script's read, a little later, may start a little later.
+    # Since: the device's oldest event, so it matches to the second unless the log is full. A full Security log
+    # overwrites its oldest events all the time, and then this script's read, a little later, starts a little later:
+    # the site server's reached 3 days over WMI (Nov 30), and on Dec 5 it was full at 20 MB, losing about 8 events a
+    # second, so its oldest event moved 32 minutes between the dashboard's read and this script's (event log service).
+    # Later by up to an hour fits; earlier, or a time zone's hours later, doesn't.
     $sinceKey = $cell['Since'].Key
     if ($Read.Since -and $sinceKey -is [datetime]) {
         $apart = ($Read.Since - $sinceKey).TotalSeconds
-        $fits = [Math]::Abs($apart) -lt 1 -or ($Read.Route -eq 'Device (WMI)' -and $apart -ge 0 -and $apart -le 900)
+        $fits = [Math]::Abs($apart) -lt 1 -or ($apart -ge 0 -and $apart -le 3600)
         if (-not $fits) { $wrong.Add(("Since {0:yyyy-MM-dd HH:mm:ss}, the script reads {1:yyyy-MM-dd HH:mm:ss}" -f $sinceKey, $Read.Since)) }
     }
     elseif ([bool]$Read.Since -ne ($sinceKey -is [datetime])) { $wrong.Add("Since '$($cell['Since'].Text)', the script reads '$(Format-SignInDate $Read.Since)'") }
