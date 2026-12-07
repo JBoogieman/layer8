@@ -952,6 +952,24 @@ namespace Layer8
         }
 
         /// <summary>
+        /// What's wrong with a folder a Driver Manager wizard writes to, as one line that names the folder, or null
+        /// when it's fine. A folder that isn't there used to say "Access denied", which sent people looking at
+        /// permissions on a folder that had been deleted (December 6, 2026).
+        /// </summary>
+        public static string FolderProblem(string what, string directoryPath)
+        {
+            if (!Directory.Exists(directoryPath))
+            {
+                return string.Format("The {0} {1} doesn't exist or can't be reached", what, directoryPath);
+            }
+            if (!CheckFolderPermissions(directoryPath, FileSystemRights.Modify))
+            {
+                return string.Format("Access denied to the {0} {1}", what, directoryPath);
+            }
+            return null;
+        }
+
+        /// <summary>
         /// Whether the current user can use a folder the way the caller needs. It tries the access instead of
         /// reading the folder's permissions: the old permissions check said yes when any rule granted the right,
         /// even one for another user or a Deny rule. For write-type rights it creates a temporary file that's

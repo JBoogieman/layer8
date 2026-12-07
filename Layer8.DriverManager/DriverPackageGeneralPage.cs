@@ -112,10 +112,10 @@ namespace Layer8.DriverManager
                 flag = false;
                 sb.AppendLine("No driver source path specified!");
             }
-            else if (!Utility.CheckFolderPermissions(registry.ReadString("DriverSourceFolder"), FileSystemRights.Modify))
+            else if (Utility.FolderProblem("driver source folder", registry.ReadString("DriverSourceFolder")) is string problemSource)
             {
                 flag = false;
-                sb.AppendLine("Access denied to driver source folder");
+                sb.AppendLine(problemSource);
             }
 
             if (string.IsNullOrEmpty(registry.ReadString("DriverPackageFolder")))
@@ -123,10 +123,10 @@ namespace Layer8.DriverManager
                 flag = false;
                 sb.AppendLine("No driver package path specified!");
             }
-            else if (!Utility.CheckFolderPermissions(registry.ReadString("DriverPackageFolder"), FileSystemRights.Modify))
+            else if (Utility.FolderProblem("driver package folder", registry.ReadString("DriverPackageFolder")) is string problemPackage)
             {
                 flag = false;
-                sb.AppendLine("Access denied to driver package folder");
+                sb.AppendLine(problemPackage);
             }
 
             // ConfigMgr reads the drivers and writes the packages as the SMS provider's computer account, not as you, so

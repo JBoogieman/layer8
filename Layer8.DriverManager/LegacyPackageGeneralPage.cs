@@ -111,10 +111,10 @@ namespace Layer8.DriverManager
                 flag = false;
                 sb.AppendLine("No driver source path specified!");
             }
-            else if (!Utility.CheckFolderPermissions(registry.ReadString("DriverSourceFolder"), FileSystemRights.Modify))
+            else if (Utility.FolderProblem("driver source folder", registry.ReadString("DriverSourceFolder")) is string problemSource)
             {
                 flag = false;
-                sb.AppendLine("Access denied to driver source folder");
+                sb.AppendLine(problemSource);
             }
 
             if (string.IsNullOrEmpty(registry.ReadString("LegacyPackageFolder")))
@@ -122,10 +122,10 @@ namespace Layer8.DriverManager
                 flag = false;
                 sb.AppendLine("No legacy package path specified!");
             }
-            else if (!Utility.CheckFolderPermissions(registry.ReadString("LegacyPackageFolder"), FileSystemRights.Modify))
+            else if (Utility.FolderProblem("legacy package folder", registry.ReadString("LegacyPackageFolder")) is string problemLegacy)
             {
                 flag = false;
-                sb.AppendLine("Access denied to legacy package folder");
+                sb.AppendLine(problemLegacy);
             }
             else if (Layer8.DriverManager.Package.FoldersOverlap(registry.ReadString("DriverSourceFolder"), registry.ReadString("LegacyPackageFolder")))
             {
