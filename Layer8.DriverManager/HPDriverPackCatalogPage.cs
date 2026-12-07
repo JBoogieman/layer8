@@ -70,7 +70,7 @@ namespace Layer8.DriverManager
             {
                 backgroundWorker = worker;
 
-                worker.ReportProgress(0, "Queuing up Driver Pack downloads ...");
+                worker.ReportProgress(0, "Queuing the driver pack downloads...");
 
                 List<HPDriverPackage> packages = (List<HPDriverPackage>)UserData["DriverPackItems"];
                 totalPacks = packages.Count;
@@ -89,7 +89,7 @@ namespace Layer8.DriverManager
                     Thread.Sleep(1000);
                 } while (downloadQueueFinished == false);
 
-                worker.ReportProgress(50, "Extracting Driver Packs ...");
+                worker.ReportProgress(50, "Unpacking the driver packs...");
 
                 ExtractFiles();
 
@@ -388,7 +388,7 @@ namespace Layer8.DriverManager
                 HPDriverPackage package = data.Key;
                 currentModel = package.Model;
 
-                backgroundWorker.ReportProgress(ExtractProgress(0), string.Format("Processing {0} : extracting to temp folder", currentModel));
+                backgroundWorker.ReportProgress(ExtractProgress(0), string.Format("Unpacking {0}...", currentModel));
                 // generate model folder name
 
                 // hp sp extract does not work directly to network share, put in temp folder first and than copy to share
@@ -412,7 +412,7 @@ namespace Layer8.DriverManager
                     int exitCode = Authenticode.RunCopy(data.Value, copy => Authenticode.RequireSignedBy(copy, Authenticode.HPSigner, "HP"),
                         HPDriverPackage.ExtractArguments(tempFolder), elevate: true, timeout: TimeSpan.FromHours(1));
 
-                    backgroundWorker.ReportProgress(ExtractProgress(0.5), string.Format("Processing {0} : moving to destination folder", currentModel));
+                    backgroundWorker.ReportProgress(ExtractProgress(0.5), string.Format("Copying {0} to the source folder...", currentModel));
 
                     // A SoftPaq can exit having unpacked nothing (HP's wrapper did, given switches it doesn't
                     // know). An empty folder would be copied in with its .version file and reported as imported.
@@ -443,7 +443,7 @@ namespace Layer8.DriverManager
                 }
                 catch (Exception ex)
                 {
-                    error[currentModel] = "Cannot extract driver pack: " + ex.Message;
+                    error[currentModel] = "Couldn't extract the driver pack: " + ex.Message;
                     Utility.DeleteTempFolder(Path.Combine(tempFolderPath, "extract"), tempFolder);
                     downloads.Failed(data.Value, currentModel);
 

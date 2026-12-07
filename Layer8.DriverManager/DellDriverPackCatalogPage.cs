@@ -70,7 +70,7 @@ namespace Layer8.DriverManager
             {
                 backgroundWorker = worker;
 
-                worker.ReportProgress(0, "Queuing up Driver Pack downloads ...");
+                worker.ReportProgress(0, "Queuing the driver pack downloads...");
 
                 List<DellDriverPackage> packages = (List<DellDriverPackage>)UserData["DriverPackItems"];
 
@@ -99,7 +99,7 @@ namespace Layer8.DriverManager
                     Thread.Sleep(1000);
                 } while (queueFinished == false);
 
-                worker.ReportProgress(50, "Extracting Driver Packs ...");
+                worker.ReportProgress(50, "Unpacking the driver packs...");
 
                 ExtractFiles();
 
@@ -444,7 +444,7 @@ namespace Layer8.DriverManager
                 DellDriverPackage package = data.Key;
                 currentModel = package.Model;
 
-                backgroundWorker.ReportProgress(ExtractProgress(0), string.Format("Processing {0} : extracting to temp folder", currentModel));
+                backgroundWorker.ReportProgress(ExtractProgress(0), string.Format("Unpacking {0}...", currentModel));
                 // generate model folder name
 
                 // hp sp extract does not work directly to network share, put in temp folder first and than copy to share
@@ -468,7 +468,7 @@ namespace Layer8.DriverManager
                         else Utility.ExtractCab(data.Value, tempFolder, clearDestination: true);
                     }
 
-                    backgroundWorker.ReportProgress(ExtractProgress(0.5), string.Format("Processing {0} : moving to destination folder", currentModel));
+                    backgroundWorker.ReportProgress(ExtractProgress(0.5), string.Format("Copying {0} to the source folder...", currentModel));
 
                     if (!Directory.Exists(tempFolder))
                         throw new DirectoryNotFoundException("Temp folder not found " + tempFolder);
@@ -497,7 +497,7 @@ namespace Layer8.DriverManager
                 }
                 catch (Exception ex)
                 {
-                    error[package.Model] = "Cannot extract driver pack: " + ex.Message;
+                    error[package.Model] = "Couldn't extract the driver pack: " + ex.Message;
                     Utility.DeleteTempFolder(Path.Combine(tempFolderPath, "extract"), tempFolder);
                     downloads.Failed(data.Value, currentModel);
 

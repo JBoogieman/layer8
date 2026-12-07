@@ -79,7 +79,7 @@ namespace Layer8.DriverManager
             {
                 backgroundWorker = worker;
 
-                worker.ReportProgress(0, "Queuing up Driver Pack downloads ...");
+                worker.ReportProgress(0, "Queuing the driver pack downloads...");
 
                 List<LenovoDriverPackage> packages = (List<LenovoDriverPackage>)UserData["DriverPackItems"];
                 totalPacks = Math.Max(1, packages.Count);
@@ -96,7 +96,7 @@ namespace Layer8.DriverManager
                     Thread.Sleep(1000);
                 } while (downloadQueueFinished == false);
 
-                worker.ReportProgress(50, "Extracting Driver Packs ...");
+                worker.ReportProgress(50, "Unpacking the driver packs...");
 
                 if (_extractFiles.Count == 0) extractQueueFinished = true; else ExtractFiles();
 
@@ -400,7 +400,7 @@ namespace Layer8.DriverManager
             LenovoDriverPackage package = data.Key;
             currentModel = package.DisplayName;
 
-            backgroundWorker.ReportProgress(ExtractProgress(0), string.Format("Processing {0} : extracting to temp folder", currentModel));
+            backgroundWorker.ReportProgress(ExtractProgress(0), string.Format("Unpacking {0}...", currentModel));
 
             // Extract to the local temp folder first, then copy to the (often network) source folder.
             string tempFolder = Path.Combine(tempFolderPath, "extract", package.FolderName);
@@ -426,7 +426,7 @@ namespace Layer8.DriverManager
                     Authenticode.RequireSignedBy(copy, Authenticode.LenovoSigner, "Lenovo");
                 }, LenovoDriverPackage.ExtractArguments(tempFolder), elevate: true, timeout: TimeSpan.FromHours(1));
 
-                backgroundWorker.ReportProgress(ExtractProgress(0.5), string.Format("Processing {0} : moving to destination folder", currentModel));
+                backgroundWorker.ReportProgress(ExtractProgress(0.5), string.Format("Copying {0} to the source folder...", currentModel));
 
                 if (!Directory.Exists(tempFolder) || !Directory.EnumerateFileSystemEntries(tempFolder).Any())
                     throw new DirectoryNotFoundException(string.Format("The pack extracted nothing into {0} (exit code {1})", tempFolder, exitCode));
