@@ -67,6 +67,8 @@ namespace Layer8.Device
 
         // Tools that answer in columns (Quick Status): the dialog sorts those itself, by each cell's real value.
         private bool hasDeviceColumns;
+        // Set once the finished run has fitted its columns; a device's columns that arrive after that fit them again.
+        private bool deviceColumnsFitted;
         private int sortColumn = -1;
         private SortOrder sortOrder = SortOrder.None;
 
@@ -553,6 +555,11 @@ namespace Layer8.Device
                 item.SubItems[index].Text = cell.Text;
                 item.SubItems[index].Tag = cell.SortKey;
             }
+
+            // The count reaches the total before the last device's columns get here (the count goes up on the worker
+            // thread, the columns come over to this one after it), so the run's fit can happen without them. Online
+            // Status's What to fix was cut to the other devices' width (1.4.0.60 and .61 console runs).
+            if (deviceColumnsFitted) FitDeviceColumns();
         }
 
         private int ColumnIndex(string name)
@@ -619,6 +626,7 @@ namespace Layer8.Device
         /// </summary>
         private void FitDeviceColumns()
         {
+            deviceColumnsFitted = true;
             int statusLimit = LogicalToDeviceUnits(240);
             for (int i = 1; i < listViewHosts.Columns.Count; i++)
             {
