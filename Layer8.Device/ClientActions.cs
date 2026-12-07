@@ -308,19 +308,13 @@ namespace Layer8.Device
         }
 
         /// <summary>
-        /// Is the device reachable? Pings it twice, and when ping is blocked (Windows Firewall blocks it by
-        /// default) tries port 445, the file-sharing port Browse C$ and the client logs use anyway.
+        /// Is the device reachable, and if Layer8 can't use it, why not? Checks DNS, ping, the ports Layer8 uses, the
+        /// WMI sign-in and C$ (Reachability has the checks and the wording), and says the first thing to fix.
         /// </summary>
         public static DeviceColumns OnlineStatus(IResultObject resultObject)
         {
-            try
-            {
-                return OnlineStatusCore(resultObject);
-            }
-            catch (DeviceOfflineException ex)
-            {
-                throw new DeviceOfflineException(ex.Message + LastOnline(resultObject));
-            }
+            string host = resultObject["Name"].StringValue;
+            return Reachability.Columns(Reachability.Check(host, LastOnline(resultObject)));
         }
 
         /// <summary>
@@ -373,38 +367,6 @@ namespace Layer8.Device
             return utc.Year > 2000 ? utc.ToLocalTime() : (DateTime?)null;
         }
 
-        /// <summary>
-        /// Online Status in columns that sort and export like Quick Status's (1.4.0): how it answered, the ping time and
-        /// the address. The whole answer, as before, is the log line (Summary).
-        /// </summary>
-        private static DeviceColumns OnlineStatusCore(IResultObject resultObject)
-        {
-            string host = resultObject["Name"].StringValue;
-            IPAddress address = Resolve(host);
-            // Sorts as a number, like Quick Status's; an IPv6 address sorts after every IPv4 one.
-            IComparable addressKey = address.AddressFamily == AddressFamily.InterNetwork ? (IComparable)AddressKey(address.ToString()) : long.MaxValue;
-            using (Ping ping = new Ping())
-            {
-                for (int attempt = 0; attempt < 2; attempt++)
-                {
-                    PingReply reply = ping.Send(address, 1000);
-                    if (reply.Status == IPStatus.Success)
-                    {
-                        return new DeviceColumns { Status = "Online", Summary = string.Format("Online: ping {0} ms ({1})", reply.RoundtripTime, address) }
-                            .Add("Answered", "Ping").Add("Ping (ms)", reply.RoundtripTime.ToString(CultureInfo.InvariantCulture), reply.RoundtripTime)
-                            .Add("IP address", address.ToString(), addressKey);
-                    }
-                }
-            }
-
-            if (PortAnswers(address, 445, 1000))
-            {
-                return new DeviceColumns { Status = "Online", Summary = string.Format("Online: ping blocked, port 445 answers ({0})", address) }
-                    .Add("Answered", "Port 445 (ping blocked)").Add("Ping (ms)", null).Add("IP address", address.ToString(), addressKey);
-            }
-            throw new DeviceOfflineException(string.Format("Offline: no ping reply, port 445 closed ({0})", address));
-        }
-
         /// <summary>The device's address from DNS, IPv4 when it has one (that's the address people recognise).</summary>
         internal static IPAddress Resolve(string host)
         {
@@ -420,11 +382,6 @@ namespace Layer8.Device
             IPAddress best = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork) ?? addresses.FirstOrDefault();
             if (best == null) throw new DeviceOfflineException("Not found in DNS");
             return best;
-        }
-
-        private static bool PortAnswers(IPAddress address, int port, int timeoutMs)
-        {
-            return AnyPortAnswers(address, new[] { port }, timeoutMs);
         }
 
         /// <summary>
