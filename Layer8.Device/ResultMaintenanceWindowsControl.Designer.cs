@@ -32,6 +32,7 @@
             this.listViewWindows = new Microsoft.ConfigurationManagement.AdminConsole.Common.SmsSearchableListView();
             this.columnHeaderWindows = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
             this.columnHeaderCollection = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
+            this.columnHeaderType = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
             this.label2 = new System.Windows.Forms.Label();
             this.listViewUpcomingWindows = new Microsoft.ConfigurationManagement.AdminConsole.Common.SmsSearchableListView();
             this.columnHeaderUpcomingTime = ((System.Windows.Forms.ColumnHeader)(new System.Windows.Forms.ColumnHeader()));
@@ -58,7 +59,8 @@
             this.listViewWindows.BorderStyle = System.Windows.Forms.BorderStyle.Fixed3D;
             this.listViewWindows.Columns.AddRange(new System.Windows.Forms.ColumnHeader[] {
             this.columnHeaderWindows,
-            this.columnHeaderCollection});
+            this.columnHeaderCollection,
+            this.columnHeaderType});
             this.listViewWindows.CustomNoResultsText = null;
             this.listViewWindows.FullRowSelect = true;
             this.listViewWindows.HeaderStyle = System.Windows.Forms.ColumnHeaderStyle.Clickable;
@@ -88,6 +90,11 @@
             // 
             this.columnHeaderCollection.Text = "Collection";
             this.columnHeaderCollection.Width = 200;
+            // 
+            // columnHeaderType
+            // 
+            this.columnHeaderType.Text = "Applies to";
+            this.columnHeaderType.Width = 150;
             // 
             // label2
             // 
@@ -133,7 +140,7 @@
             // columnHeaderUpcomingTime
             // 
             this.columnHeaderUpcomingTime.Text = "Date";
-            this.columnHeaderUpcomingTime.Width = 150;
+            this.columnHeaderUpcomingTime.Width = 230;
             // 
             // columnHeaderUpcomingName
             // 
@@ -173,6 +180,7 @@
         private Microsoft.ConfigurationManagement.AdminConsole.Common.SmsSearchableListView listViewUpcomingWindows;
         private System.Windows.Forms.ColumnHeader columnHeaderWindows;
         private System.Windows.Forms.ColumnHeader columnHeaderCollection;
+        private System.Windows.Forms.ColumnHeader columnHeaderType;
         private System.Windows.Forms.ColumnHeader columnHeaderUpcomingTime;
         private System.Windows.Forms.ColumnHeader columnHeaderUpcomingName;
         private System.Windows.Forms.Button buttonRefresh;
