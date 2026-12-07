@@ -1014,6 +1014,19 @@ $libraryChecks = {
             Test-Text 'Download signature check: an unsigned file is refused' (Test-Signed (Join-Path $BuildDir 'Layer8.IniFileParser.dll') $lenovoSigner 'Lenovo') "isn't validly signed"
         }
 
+        # Signer names (finding 34): the vendor's own names in full, not anything that starts like one.
+        $dellSignerName = $authenticode.GetField('DellSigner', $flags).GetValue($null)
+        foreach ($case in @(
+                @($dellSignerName, 'Dell Technologies Inc.', $true), @($dellSignerName, 'Dell Inc', $true), @($dellSignerName, 'Dell Inc.', $true),
+                @($dellSignerName, 'Dell Parts LLC', $false), @($dellSignerName, 'Dell Inc Fake', $false), @($dellSignerName, "Dell Inc`n", $false),
+                @($hpSigner, 'HP Inc.', $true), @($hpSigner, 'Hewlett-Packard Company', $true),
+                @($hpSigner, 'HP Development Company Fake', $false), @($hpSigner, 'Hewlett Packard Fan Club', $false),
+                @($lenovoSigner, 'Lenovo', $true), @($lenovoSigner, 'Lenovo (United States) Inc.', $true),
+                @($lenovoSigner, 'Lenovo Fans Ltd', $false), @($lenovoSigner, 'LenovoX', $false))) {
+            $label = "Signer name: '$($case[1] -replace "`n", '\n')' $(if ($case[2]) { 'passes' } else { 'is refused' })"
+            if ($case[0].IsMatch($case[1]) -eq $case[2]) { Add-Check PASS $label '' } else { Add-Check FAIL $label "IsMatch gave $(-not $case[2])" }
+        }
+
         # Revocation (finding 33): checked over the whole chain. Only "couldn't find out" falls back to no revocation
         # check (logged); revoked never does. The Microsoft-signed file above passed with revocation on.
         $revocationUnknown = Get-Method $authenticode 'RevocationUnknown'

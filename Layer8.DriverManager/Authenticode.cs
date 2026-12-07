@@ -15,14 +15,19 @@ namespace Layer8.DriverManager
     /// </summary>
     internal static class Authenticode
     {
-        /// <summary>HP signs its SoftPaqs as "HP Inc." (older ones "Hewlett-Packard Company").</summary>
-        public static readonly Regex HPSigner = new Regex(@"^(HP Inc\.?|HP Development Company.*|Hewlett[- ]Packard.*)$", RegexOptions.IgnoreCase);
+        // The signer's name has to be one of the vendor's own, in full: a name that only starts like one ("Dell Parts
+        // LLC", "Lenovo Fans Ltd") is someone else's certificate, however valid. Seen in the lab: Dell's catalog is
+        // signed by "Dell Technologies Inc.", HP's by "HP Inc.". A name missing here fails closed, with the name in
+        // the message and the full subject in the log, so it's added once it's confirmed as the vendor's.
 
-        /// <summary>Dell signs its catalog as "Dell Inc" (or another Dell company name).</summary>
-        public static readonly Regex DellSigner = new Regex(@"^Dell\b.*$", RegexOptions.IgnoreCase);
+        /// <summary>HP signs its catalog and SoftPaqs as "HP Inc." (older ones "Hewlett-Packard Company").</summary>
+        public static readonly Regex HPSigner = new Regex(@"^(HP Inc\.?|Hewlett-Packard Company)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-        /// <summary>Lenovo signs its driver packs as "Lenovo" (or a Lenovo company such as "Lenovo (United States) Inc.").</summary>
-        public static readonly Regex LenovoSigner = new Regex(@"^Lenovo\b.*$", RegexOptions.IgnoreCase);
+        /// <summary>Dell signs its catalog as "Dell Technologies Inc." and its packs as "Dell Inc".</summary>
+        public static readonly Regex DellSigner = new Regex(@"^(Dell Inc\.?|Dell Technologies Inc\.?)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        /// <summary>Lenovo signs its catalog and driver packs as "Lenovo" or one of its companies.</summary>
+        public static readonly Regex LenovoSigner = new Regex(@"^(Lenovo|Lenovo \(United States\) Inc\.?|Lenovo \(Beijing\) Limited|Lenovo Group Limited)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>
         /// Opens the file so that nothing can change, replace, rename or delete it until the handle is closed. Other
@@ -53,6 +58,7 @@ namespace Layer8.DriverManager
                 using (X509Certificate2 certificate = new X509Certificate2(X509Certificate.CreateFromSignedFile(path)))
                 {
                     name = certificate.GetNameInfo(X509NameType.SimpleName, false);
+                    Layer8.Layer8Log.GetLogger(typeof(Authenticode)).InfoFormat("{0} is signed by {1} (thumbprint {2})", Path.GetFileName(path), certificate.Subject, certificate.Thumbprint);
                 }
             }
             catch (System.Security.Cryptography.CryptographicException ex)
