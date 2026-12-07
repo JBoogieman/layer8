@@ -1423,14 +1423,27 @@ namespace Layer8.Device
             {
                 message = InputPrompt.Ask("Send Message", "Message for whoever is signed in. It pops up on their screen and stays for an hour or until they close it.", message);
                 if (message == null) return null;
-                if (message.Length <= MaxMessageLength)
+                string problem = MessageProblem(message);
+                if (problem == null)
                 {
                     lastMessage = message;
                     return message;
                 }
-                MessageBox.Show(string.Format("A message can be up to {0} characters; this one is {1}.", MaxMessageLength, message.Length),
-                                "Send Message", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(problem, "Send Message", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
+        }
+
+        /// <summary>
+        /// Why msg.exe can't send this text as it is, or null. Over 255 characters it's cut; and msg.exe reads a message
+        /// that starts with / as one of its options and one that starts with @ as the name of a file to send.
+        /// </summary>
+        internal static string MessageProblem(string message)
+        {
+            string text = (message ?? string.Empty).Trim();
+            if (text.Length == 0) return "Type a message to send.";
+            if (message.Length > MaxMessageLength) return string.Format("A message can be up to {0} characters; this one is {1}.", MaxMessageLength, message.Length);
+            if (text[0] == '/' || text[0] == '@') return "A message can't start with " + text[0] + ": Windows' msg.exe would read it as " + (text[0] == '/' ? "an option" : "a file name") + ". Start it with something else.";
+            return null;
         }
 
         /// <summary>
@@ -1440,6 +1453,8 @@ namespace Layer8.Device
         /// </summary>
         public static string SendMessage(IResultObject resultObject, string message)
         {
+            string problem = MessageProblem(message);
+            if (problem != null) throw new ArgumentException(problem, nameof(message));
             string host = resultObject["Name"].StringValue;
             List<string> users = SignedInUsers(Utility.GetWMIScope(host, "cimv2"));
             if (users.Count == 0) return "Nobody signed in; not sent";

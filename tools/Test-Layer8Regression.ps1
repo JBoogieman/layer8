@@ -1175,6 +1175,14 @@ $libraryChecks = {
             Test-Same "Plain file name: $($case[2])" $case[1] $plainFile.Invoke($null, [object[]]@($case[0]))
         }
 
+        # Send Message (finding 38): msg.exe reads a leading / as an option and a leading @ as a file to send.
+        $messageProblem = Get-Method ($device.GetType('Layer8.Device.ClientActions', $true)) 'MessageProblem'
+        foreach ($case in @(
+                @('Restarting at 5 PM, save your work', $true, 'a plain message'), @('/V hello', $false, 'a message starting with /'),
+                @('  @C:\notes.txt', $false, 'a message starting with @'), @('   ', $false, 'only spaces'), @(('x' * 256), $false, 'over 255 characters'))) {
+            Test-Same "Send Message: $($case[2]) $(if ($case[1]) { 'is sent' } else { 'is refused' })" $case[1] ($null -eq $messageProblem.Invoke($null, [object[]]@($case[0])))
+        }
+
         $cacheShare = Get-Method ($device.GetType('Layer8.Device.ClientActions', $true)) 'CacheItemShare'
         foreach ($case in @(
                 @('C:\Windows\ccmcache', 'C:\Windows\ccmcache\1a', '\\DEV02\C$\Windows\ccmcache\1a', 'an item in the cache'),
