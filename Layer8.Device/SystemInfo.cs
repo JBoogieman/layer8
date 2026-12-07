@@ -20,7 +20,8 @@ namespace Layer8.Device
     /// <summary>
     /// System Information on a device's Layer8 menu: one window with what you'd otherwise remote in for. Tabs for
     /// an overview (model, serial, Windows build, uptime, memory, disks, battery), installed programs, installed
-    /// updates, services, running processes, drivers, user profiles, recent sign-ins and local administrators. Each tab is read from the device the first time it's opened (over WMI; sign-ins from its
+    /// updates, services, running processes, drivers, user profiles, recent sign-ins, local administrators and the
+    /// registry (read-only). Each tab is read from the device the first time it's opened (over WMI; sign-ins from its
     /// event logs), sorts by any column, filters as you type, and copies or exports what's shown.
     /// Reading changes nothing on the device. The two things that do ask first: Uninstall on the Programs tab, for a
     /// Windows Installer program, and End Process on the Processes tab.
@@ -762,6 +763,29 @@ namespace Layer8.Device
             AddTab("Profiles", "profile", SystemInfoReader.Profiles);
             AddTab("Sign-ins", "user", SystemInfoReader.SignIns);
             AddTab("Administrators", "member", SystemInfoReader.Administrators);
+            AddRegistryTab();
+        }
+
+        /// <summary>The Registry tab: its own key bar above the list, and double-click opens a key. RegistryBrowser has the rest.</summary>
+        private void AddRegistryTab()
+        {
+            RegistryBrowser registry = new RegistryBrowser();
+            AddTab("Registry", "item", registry.Read);
+            Tab tab = tabList[tabList.Count - 1];
+            Control header = registry.Header(() => Reload(tab), () => SelectedTags(tab));
+            TabPage page = tabs.TabPages[tabs.TabPages.Count - 1];
+            page.Controls.Add(header);
+            tab.List.BringToFront();   // the list fills what the key bar leaves
+            tab.List.MultiSelect = false;
+            tab.List.ItemActivate += (s, e) =>
+            {
+                List<object> selected = SelectedTags(tab);
+                if (selected.Count == 1 && registry.Activate(selected[0]))
+                {
+                    registry.ShowKey();
+                    Reload(tab);
+                }
+            };
         }
 
         /// <summary>What the selected rows of a tab stand for (their tags), in list order.</summary>
@@ -769,6 +793,20 @@ namespace Layer8.Device
         {
             return tab.Table == null ? new List<object>() : tab.List.SelectedItems.Cast<ListViewItem>()
                 .Select(item => tab.Table.TagOf(item.Tag as InfoCell[])).Where(t => t != null).ToList();
+        }
+
+        /// <summary>Reads the tab again from scratch, for a tab whose reader now reads something else (another registry key).</summary>
+        private void Reload(Tab tab)
+        {
+            if (tab.Loading) return;
+            tab.SortColumn = -1;
+            tab.Descending = false;
+            tab.ActionResult = null;
+            tab.Table = null;
+            tab.Error = null;
+            tab.List.Items.Clear();
+            tab.List.Columns.Clear();
+            Load(tab);
         }
 
         /// <summary>An empty window titled "title: host"; AddTab fills it.</summary>
