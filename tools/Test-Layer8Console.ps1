@@ -623,9 +623,23 @@ function Read-ADExpected([string]$Path) {
     [pscustomobject]@{ Version = $version; At = $at; Objects = $objects; Records = $records; Domain = $domain }
 }
 
+# The days setting, read and written through WMI's registry provider (StdRegProv) instead of this shell's own view of
+# HKCU: a sandboxed shell (the Remote Control session on DEV01, December 6, 2026) sees a copy of HKCU that the console
+# never reads, so the check said 90 days after Layer8 Settings had saved 1, and the setting was left at 1.
+$script:HKCU = [uint32]2147483649
 function Get-ADDaysSetting {
-    $value = (Get-ItemProperty -LiteralPath 'HKCU:\SOFTWARE\Layer8' -Name ADNotSeenDays -ErrorAction SilentlyContinue).ADNotSeenDays
-    if ($null -eq $value) { 90 } else { [int]$value }
+    $where = @{ hDefKey = $script:HKCU; sSubKeyName = 'SOFTWARE\Layer8'; sValueName = 'ADNotSeenDays' }
+    $dword = Invoke-CimMethod -Namespace root\default -ClassName StdRegProv -MethodName GetDWORDValue -Arguments $where
+    if ($dword.ReturnValue -eq 0) { return [int]$dword.uValue }
+    $text = Invoke-CimMethod -Namespace root\default -ClassName StdRegProv -MethodName GetStringValue -Arguments $where
+    if ($text.ReturnValue -eq 0 -and $text.sValue -match '^\d+$') { return [int]$text.sValue }
+    90
+}
+
+function Write-ADDaysSetting([int]$Days) {
+    $where = @{ hDefKey = $script:HKCU; sSubKeyName = 'SOFTWARE\Layer8'; sValueName = 'ADNotSeenDays'; uValue = [uint32]$Days }
+    $result = Invoke-CimMethod -Namespace root\default -ClassName StdRegProv -MethodName SetDWORDValue -Arguments $where
+    if ($result.ReturnValue -ne 0) { throw "StdRegProv couldn't write ADNotSeenDays (return value $($result.ReturnValue))" }
 }
 
 # Layer8 Settings > AD Cleanup Report > days, through the page as a person sets it, checked in the registry after.
@@ -1162,8 +1176,9 @@ function Test-ADCleanup {
         # At 1 day: the tiles again, the objects no fix touches, and the steps that need objects a day old.
         Close-Report $open.Window
         $open = $null
-        Set-ADDays 1
+        # Set before the change, so the finally puts the setting back even when the change itself throws.
         $atOne = $true
+        Set-ADDays 1
         $open = Open-Report $Collection 'Ribbon'
         $rows = @(Read-Grid $open.List)
         # The regression report was read before the fix steps changed AD (OFF enabled, the second DUP deleted), so
@@ -1235,7 +1250,7 @@ function Test-ADCleanup {
             try { Set-ADDays $days; Add-Result PASS 'Layer8 Settings back to' "$days days" }
             catch {
                 # Through the registry Layer8 reads it from, so a failed step never leaves the setting at 1 day.
-                Set-ItemProperty -LiteralPath 'HKCU:\SOFTWARE\Layer8' -Name ADNotSeenDays -Value $days -Type DWord
+                Write-ADDaysSetting $days
                 Add-Result WARN 'Layer8 Settings back to' "$days days, written to the registry: the settings page failed ($($_.Exception.Message))"
             }
         }
