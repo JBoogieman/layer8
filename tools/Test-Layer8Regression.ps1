@@ -1387,6 +1387,12 @@ $libraryChecks = {
         Test-Same 'Saved time: the old region format still reads' $sample ($parseSaved.Invoke($null, [object[]]@($sample.ToString())))
         Test-Same 'Saved time: something unreadable is long ago' ([DateTime]::MinValue) ($parseSaved.Invoke($null, [object[]]@('31.31.2026 99:99')))
 
+        # Driver Manager's folder checks (December 6, 2026): a folder that isn't there says so, not "Access denied".
+        $folderProblem = Get-Method $utility 'FolderProblem'
+        $missingFolder = Join-Path $Work 'no-such-folder'
+        Test-Text 'Driver folder check: a missing folder says it doesn''t exist' ($folderProblem.Invoke($null, [object[]]@('source folder', $missingFolder))) "The source folder $missingFolder doesn't exist or can't be reached"
+        Test-Same 'Driver folder check: a folder you can write to passes' '' ($folderProblem.Invoke($null, [object[]]@('source folder', $Work)))
+
         $getWmiScope = Get-Method $utility 'GetWMIScope'
         try { [void]$getWmiScope.Invoke($null, [object[]]@('..\..\evil', 'cimv2', $null, $null)); $refused = $null } catch { $refused = Get-Message $_.Exception }
         Test-Text 'WMI connection: a name that isn''t a computer name is refused' $refused "isn't a computer name"
