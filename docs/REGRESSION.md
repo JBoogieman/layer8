@@ -191,8 +191,6 @@ Files: `Layer8.Device/ApplicationInstall.cs`, `Extensions/Actions/*/Layer8Device
   - Selecting the failed app shows its 1603 in the status line.
   - Refresh reloads.
 
-- [ ] **Device tabs sort by value (1.5):** on a device's properties, Maintenance Windows' Upcoming list sorts by date (not weekday name) and shows each window's next start in one format, "None ahead" for a one-off in the past; Software Updates sorts Article ID as numbers; Software Update Compliance, Collections, Client Health and Driver Compliance sort on a header click, with the arrow.
-
 ### I. Client cache
 
 Files: `Layer8.Device/ClientCache.cs`, `Layer8.Device/ResultCacheControl*`, `Layer8/ListViewSorter.cs`, `Extensions/Forms/Layer8DeviceCache.xml`
@@ -202,6 +200,7 @@ Files: `Layer8.Device/ClientCache.cs`, `Layer8.Device/ResultCacheControl*`, `Lay
 - [ ] **Client Cache Settings on a collection:** on Layer8 Dev it asks for a size in MB and says to use Layer8 > Fix > Clear Client Cache to empty caches. Enter 10240: the question names the 2 devices in Layer8 Dev. No runs nothing.
 - [ ] **Changes something: Client Cache delete** on the second client: delete one item. It goes from the list and from `C:\Windows\ccmcache`, and Layer8.log has no "didn't delete" line. Clear Client Cache's result never says "left alone" on a healthy client.
 - [ ] **Client Cache sorting** (issue #3): Size sorts by size both ways (3 KB below 8 MB below 670 MB, whatever the decimal separator), and Last Used by date, not by day of the month. The arrow follows the sorted column.
+- [ ] **Device tabs sort by value (1.5):** on a device's properties, Maintenance Windows' Upcoming list sorts by date (not weekday name) and shows each window's next start in one format, "None ahead" for a one-off in the past; Software Updates sorts Article ID as numbers; Software Update Compliance, Collections, Client Health and Driver Compliance sort on a header click, with the arrow.
 
 ### J. Deployments: Retry, Copy Failed, Delete, Redistribute
 
