@@ -480,6 +480,16 @@ function Test-Security {
         else { Add-Result PASS "$project security analysis" "$($rules.Count) security rules, no open findings ($($findings.Count) suppressed)" }
     }
 
+    # System Information's Registry tab is read-only on purpose (1.5): RegistryBrowser.cs may call StdRegProv's Enum and
+    # Get methods only. A Set, Create or Delete there would make the tab able to change a device's registry.
+    $registrySource = Get-Content -LiteralPath (Join-Path $repo 'Layer8.Device\RegistryBrowser.cs') -Raw
+    $registryCalls = @([regex]::Matches($registrySource, '"(\w+)"') | ForEach-Object { $_.Groups[1].Value } |
+        Where-Object { $_ -match '^(Enum|Get|Set|Create|Delete|Check)\w*' } | Sort-Object -Unique)
+    $writes = @($registryCalls | Where-Object { $_ -notmatch '^(EnumKey|EnumValues|Get\w*Value)$' })
+    if ($writes) { Add-Result FAIL 'Registry tab is read-only' "RegistryBrowser.cs names $($writes -join ', '): only EnumKey, EnumValues and Get...Value are allowed" }
+    elseif (-not $registryCalls) { Add-Result FAIL 'Registry tab is read-only' "RegistryBrowser.cs names no StdRegProv methods at all (moved?)" }
+    else { Add-Result PASS 'Registry tab is read-only' "RegistryBrowser.cs calls only $($registryCalls -join ', ')" }
+
     # PowerShell: tools\*.ps1 through PSScriptAnalyzer's security rules (tools\PSScriptAnalyzerSettings.psd1), then every
     # InjectionHunter rule in a second pass. Both read the scripts; neither runs them.
     $analyzer = Get-Module -ListAvailable PSScriptAnalyzer | Where-Object Version -eq $scriptAnalyzerVersion | Select-Object -First 1
@@ -1864,6 +1874,93 @@ $libraryChecks = {
             Test-Same "AD Cleanup fixes: $($case[0])" $case[2] ([string]$deniesDelete.Invoke($null, [object[]]@(, [byte[]]$case[1])))
         }
 
+        # Admin quick wins (1.5). Scheduled restart: the task Layer8 registers, its trigger in UTC (the time zone trap),
+        # the device's clock read from WMI's text, the dialog's default time and the message shutdown.exe gets.
+        $restart = $device.GetType('Layer8.Device.RestartSchedule', $true)
+        $utc = [datetime]::SpecifyKind([datetime]'2026-12-07 04:00:00', 'Utc')
+        $xmlText = [string](Get-Method $restart 'TaskXml').Invoke($null, [object[]]@($utc, 'Save "now", please', 'LAB\l8admin'))
+        Test-Same 'Scheduled restart: the trigger is in UTC' 'True' ($xmlText.Contains('<StartBoundary>2026-12-07T04:00:00Z</StartBoundary>'))
+        Test-Same 'Scheduled restart: a device that was off isn''t restarted later' 'True' ($xmlText.Contains('<StartWhenAvailable>false</StartWhenAvailable>'))
+        Test-Same 'Scheduled restart: runs as SYSTEM' 'True' ($xmlText.Contains('<UserId>S-1-5-18</UserId>'))
+        Test-Same 'Scheduled restart: the task removes itself an hour after' 'True' ($xmlText.Contains('<EndBoundary>2026-12-07T05:00:00Z</EndBoundary>') -and $xmlText.Contains('<DeleteExpiredTaskAfter>PT1H</DeleteExpiredTaskAfter>'))
+        try {
+            $taskXml = [xml]$xmlText
+            Test-Same 'Scheduled restart: shutdown.exe''s arguments, quotes in the message made safe' '/r /f /t 300 /d p:4:1 /c "Save ''now'', please"' $taskXml.Task.Actions.Exec.Arguments
+        }
+        catch { Add-Check FAIL 'Scheduled restart: the task XML parses' $_.Exception.Message }
+        $clean = Get-Method $restart 'CleanMessage'
+        Test-Same 'Scheduled restart: an empty message gets the usual one' 'IT is restarting this computer in 5 minutes. Save your work now.' ([string]$clean.Invoke($null, [object[]]@('  ')))
+        Test-Same 'Scheduled restart: a message is cut at 255 characters, on one line' '255 False' ('{0} {1}' -f ([string]$clean.Invoke($null, [object[]]@(('x' * 300) + "`r`ny"))).Length, ([string]$clean.Invoke($null, [object[]]@("a`r`nb"))).Contains("`n"))
+        $parseClock = Get-Method $restart 'ParseClock'
+        $clock = $parseClock.Invoke($null, [object[]]@('20261206220000.000000-360', $utc))
+        Test-Same 'Scheduled restart: a device 6 hours behind UTC, clock right' '-06:00:00 00:00:00' ('{0} {1}' -f $clock.Offset, $clock.Skew)
+        $clock = $parseClock.Invoke($null, [object[]]@('20261207051000.000000+060', $utc))
+        Test-Same 'Scheduled restart: a device an hour ahead of UTC, clock 10 minutes fast' '01:00:00 00:10:00' ('{0} {1}' -f $clock.Offset, $clock.Skew)
+        Test-Same 'Scheduled restart: WMI text without an offset is no clock' '' ($parseClock.Invoke($null, [object[]]@('20261206220000.000000', $utc)))
+        $whenText = Get-Method $restart 'WhenText'
+        $clockType = $device.GetType('Layer8.Device.RestartSchedule+DeviceClock', $true)
+        $mine = [TimeZoneInfo]::Local.GetUtcOffset($utc)
+        $same = [Activator]::CreateInstance($clockType); $same.Offset = $mine; $same.Skew = [TimeSpan]::Zero
+        $other = [Activator]::CreateInstance($clockType); $other.Offset = $mine.Add([TimeSpan]::FromHours(1)); $other.Skew = [TimeSpan]::FromMinutes(12)
+        $sameText = [string]$whenText.Invoke($null, [object[]]@('DEV02', $utc, $same))
+        $otherText = [string]$whenText.Invoke($null, [object[]]@('DEV02', $utc, $other))
+        Test-Same 'Scheduled restart: same time zone, one time' 'True False' ('{0} {1}' -f $sameText.StartsWith('Restart at '), $sameText.Contains('clock'))
+        Test-Same 'Scheduled restart: another time zone shows its clock too, and a fast clock is called out' 'True True' ('{0} {1}' -f $otherText.Contains("on DEV02's clock"), $otherText.Contains("DEV02's clock is 12m fast"))
+        $defaultTime = Get-Method $device.GetType('Layer8.Device.RestartDialog', $true) 'DefaultTime'
+        Test-Same 'Scheduled restart: the dialog offers 10 PM tonight' '2026-12-06 22:00' ($defaultTime.Invoke($null, [object[]]@([datetime]'2026-12-06 20:07')).ToString('yyyy-MM-dd HH:mm'))
+        Test-Same 'Scheduled restart: late in the evening, 10 PM tomorrow' '2026-12-07 22:00' ($defaultTime.Invoke($null, [object[]]@([datetime]'2026-12-06 21:30')).ToString('yyyy-MM-dd HH:mm'))
+
+        # Online Status's What to fix (Reachability), on made-up answers: the first blocker wins, in a fix's order.
+        $reach = $device.GetType('Layer8.Device.Reachability', $true)
+        $resultType = $device.GetType('Layer8.Device.Reachability+Result', $true)
+        $wmiType = $device.GetType('Layer8.Device.Reachability+WmiAnswer', $true)
+        $whatToFix = Get-Method $reach 'WhatToFix'
+        function New-Reach([int[]]$Open, [string]$Wmi = 'Ok', $Share = $true, [string]$Actual = 'PC1', [string]$Reverse = 'PC1') {
+            $r = [Activator]::CreateInstance($resultType)
+            $r.Host = 'PC1'; $r.Address = [Net.IPAddress]::Parse('10.0.0.5'); $r.PingMs = $null
+            foreach ($port in $Open) { [void]$r.OpenPorts.Add($port) }
+            $r.Wmi = [Enum]::Parse($wmiType, $Wmi); $r.WmiError = 'The RPC server is unavailable'
+            if ($Wmi -eq 'Ok') { $r.ActualName = $Actual }
+            $r.AdminShare = $Share; $r.ReverseName = $Reverse
+            $r
+        }
+        $all = 135, 445, 3389, 5985, 2701
+        foreach ($case in @(
+                @((New-Reach $all), 'Everything Layer8 uses answers', 'everything answers'),
+                @((New-Reach 135, 445, 3389, 2701), 'Everything Layer8 needs answers. Not answering: PowerShell Session (5985)', 'only WinRM is off'),
+                @((New-Reach $all -Actual 'DEV07'), 'Wrong computer: DNS sends PC1 to 10.0.0.5, which is DEV07.', 'stale DNS sends it to another PC'),
+                @((New-Reach 445, 3389 -Wmi 'NotChecked'), 'Port 135 doesn''t answer', 'port 135 closed'),
+                @((New-Reach $all -Wmi 'Blocked'), 'Port 135 answers but WMI doesn''t', 'WMI''s dynamic ports blocked'),
+                @((New-Reach $all -Wmi 'Denied'), 'Access denied: ', 'not a local administrator'),
+                @((New-Reach $all -Wmi 'Blocked' -Reverse 'DEV07'), 'Port 135 answers but WMI doesn''t', 'a firewall before stale reverse DNS'),
+                @((New-Reach 135, 3389 -Share $null), 'Port 445 doesn''t answer', 'port 445 closed'),
+                @((New-Reach $all -Share $false), 'C$ refused', 'C$ refused'))) {
+            $text = [string]$whatToFix.Invoke($null, [object[]]@($case[0]))
+            if ($text.StartsWith($case[1])) { Add-Check PASS "Online Status: What to fix when $($case[2])" $text } else { Add-Check FAIL "Online Status: What to fix when $($case[2])" "expected '$($case[1])...', got '$text'" }
+        }
+        $columns = (Get-Method $reach 'Columns').Invoke($null, [object[]]@((New-Reach $all)))
+        Test-Same 'Online Status: the columns, in order' 'Answered|Ping (ms)|IP address|DNS|WMI|Files (C$)|Remote Desktop|PowerShell|Remote Control|What to fix' (@($columns.Cells | ForEach-Object Column) -join '|')
+        Test-Same 'Online Status: ping blocked, the log line keeps its old start' 'Online: ping blocked, port 445 answers (10.0.0.5). Everything Layer8 uses answers' $columns.Summary
+
+        # Processes: End Process refuses Windows' core processes and CcmExec, and nothing else.
+        $protected = $device.GetType('Layer8.Device.ProcessReader', $true).GetField('Protected', $flags).GetValue($null)
+        Test-Same 'End Process: refuses lsass, csrss, svchost and CcmExec' 'True' (@('lsass.exe', 'CSRSS.EXE', 'svchost.exe', 'CcmExec.exe' | Where-Object { $protected.Contains($_) }).Count -eq 4)
+        Test-Same 'End Process: a normal app can be ended' 'False' ($protected.Contains('notepad.exe'))
+
+        # Registry tab: the paths it takes, and values shown as regedit shows them.
+        $registry = $device.GetType('Layer8.Device.RegistryBrowser', $true)
+        $normalize = Get-Method $registry 'Normalize'
+        foreach ($case in @(
+                @('HKLM\SOFTWARE\Microsoft', 'HKLM\SOFTWARE\Microsoft'), @('HKEY_LOCAL_MACHINE\SOFTWARE\', 'HKLM\SOFTWARE'),
+                @('Computer\HKEY_USERS\S-1-5-18', 'HKU\S-1-5-18'), @('hklm\\software', 'HKLM\software'),
+                @('HKCU\Software', ''), @('SOFTWARE\Microsoft', ''), @('', ''))) {
+            Test-Same "Registry: '$($case[0])' opens as '$($case[1])'" $case[1] ([string]$normalize.Invoke($null, [object[]]@($case[0])))
+        }
+        $formatData = Get-Method $registry 'FormatData'
+        Test-Same 'Registry: a DWORD in hex and decimal' '0x00000001 (1)' ([string]$formatData.Invoke($null, [object[]]@(4, [uint32]1)))
+        Test-Same 'Registry: a multi-string joined' 'a | b' ([string]$formatData.Invoke($null, [object[]]@(7, [string[]]@('a', 'b'))))
+        Test-Same 'Registry: a long binary value is cut at 64 bytes' 'True' (([string]$formatData.Invoke($null, [object[]]@(3, [byte[]](1..70)))).EndsWith('... (70 bytes)'))
+
         # Warranty's rules (WarrantyReader, 1.4.0): which vendor a manufacturer name means, which serials are real enough
         # to look up, each vendor's page, and the columns for a device. Nothing here calls a vendor.
         $warranty = $device.GetType('Layer8.Device.WarrantyReader', $true)
@@ -2548,6 +2645,62 @@ function Get-OnlineStatus([string]$Name) {
     finally { $ping.Dispose() }
     if (Test-AnyPort $address @(445) 1000) { return "Online: ping blocked, port 445 answers ($address)" }
     "Offline: no ping reply, port 445 closed ($address)"
+}
+
+# Online Status's checks since 1.5 (Reachability.cs), read again here: DNS both ways, ping, the ports Layer8 uses, the
+# WMI sign-in and C$, and the What to fix line the same rules give. Returns the columns Online Status should show.
+function Get-Reachability([string]$Name) {
+    $want = [ordered]@{}
+    try { $address = [Net.Dns]::GetHostAddresses($Name) | Sort-Object { $_.AddressFamily -ne 'InterNetwork' } | Select-Object -First 1 }
+    catch { $address = $null }
+    if (-not $address) { return $null }
+    $reverse = $null
+    try {
+        $host_ = [Net.Dns]::GetHostEntry($address).HostName
+        $parsed = $null
+        if ($host_ -and -not [Net.IPAddress]::TryParse($host_, [ref]$parsed)) { $reverse = $host_.Split('.')[0] }
+    }
+    catch { }
+    $open = @(foreach ($port in 135, 445, 3389, 5985, 2701) { if (Test-AnyPort $address @($port) 1000) { $port } })
+    $wmi = 'NotChecked'; $wmiError = ''; $actual = $null
+    if ($open -contains 135) {
+        try {
+            $session = New-CimSession -ComputerName $Name -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 10
+            try { $actual = (Get-CimInstance -CimSession $session -ClassName Win32_ComputerSystem -Property Name).Name; $wmi = 'Ok' }
+            finally { Remove-CimSession $session }
+        }
+        catch {
+            $e = $_.Exception
+            if ($e -is [UnauthorizedAccessException] -or "$($e.NativeErrorCode)" -eq 'AccessDenied' -or $e.HResult -eq -2147024891) { $wmi = 'Denied' }
+            elseif ("$($e.NativeErrorCode)" -in 'ServerUnavailable', 'Timeout' -or $e.HResult -eq -2147023174) { $wmi = 'Blocked' }
+            else { $wmi = 'Failed' }
+            $wmiError = $e.Message.Trim()
+        }
+    }
+    $share = $null
+    if ($open -contains 445) { $share = Test-Path -LiteralPath "FileSystem::\\$Name\C$\Windows" }
+    $wrong = $actual -and $actual.Split('.')[0] -ne $Name.Split('.')[0]
+    $mismatch = $reverse -and $reverse -ne $Name.Split('.')[0]
+    $want['DNS'] = $(if ($wrong) { 'Wrong computer' } elseif ($mismatch) { "Reverse says $reverse" } elseif (-not $reverse) { 'OK (no reverse record)' } else { 'OK' })
+    $want['WMI'] = $(if ($open -notcontains 135) { 'Port 135 closed' } else { @{ Ok = 'OK'; Blocked = 'Blocked'; Denied = 'Denied'; Failed = 'Error' }[$wmi] })
+    $want['Files (C$)'] = $(if ($open -notcontains 445) { 'Port 445 closed' } elseif ($share) { 'OK' } else { 'Denied' })
+    $want['Remote Desktop'] = $(if ($open -contains 3389) { 'Open' } else { 'Closed' })
+    $want['PowerShell'] = $(if ($open -contains 5985) { 'Open' } else { 'Closed' })
+    $want['Remote Control'] = $(if ($open -contains 2701) { 'Open' } else { 'Closed' })
+    $closed = @(foreach ($tool in @(@(3389, 'Remote Desktop'), @(5985, 'PowerShell Session'), @(2701, 'ConfigMgr Remote Control'))) { if ($open -notcontains $tool[0]) { "$($tool[1]) ($($tool[0]))" } })
+    # The first word of What to fix is enough to tell the rules apart; the rest is wording the Library doesn't need to hold.
+    $want['What to fix'] = $(
+        if ($wrong) { 'Wrong computer:' }
+        elseif ($open -notcontains 135) { 'Port 135 doesn''t answer' }
+        elseif ($wmi -eq 'Blocked') { 'Port 135 answers but WMI doesn''t' }
+        elseif ($wmi -eq 'Denied') { 'Access denied' }
+        elseif ($wmi -eq 'Failed') { 'WMI on the device answered with an error' }
+        elseif ($mismatch -and -not $actual) { 'DNS may be stale' }
+        elseif ($open -notcontains 445) { 'Port 445 doesn''t answer' }
+        elseif (-not $share) { 'C$ refused' }
+        elseif ($closed.Count -eq 0) { 'Everything Layer8 uses answers' }
+        else { 'Everything Layer8 needs answers. Not answering: ' + ($closed -join ', ') })
+    [pscustomobject]@{ Columns = $want; WmiError = $wmiError }
 }
 
 function Get-RegistryValue($Session, [string]$Method, [string]$Key, [string]$Value) {
@@ -4096,8 +4249,35 @@ function Test-ToolAnswer([string]$Tool, $Row, $Call, [string]$Check, $Reads) {
     }
     switch ($Tool) {
         'OnlineStatus' {
+            # Since 1.5 the log line is what it always said, then the What to fix line; an offline device says why.
+            if (([string]$Row.Online).StartsWith('Offline')) {
+                $address = [regex]::Match([string]$Row.Online, '\(([^)]+)\)$').Groups[1].Value
+                $want = "Offline: no ping reply and no port answers ($address). It's off, asleep or off this network"
+                if (([string]$Call.Text).StartsWith($want)) { Add-Result PASS $Check $Call.Text } else { Add-Result FAIL $Check "expected '$want...', got '$($Call.Text)'" }
+                return
+            }
+            if ([string]$Row.Online -eq 'Not found in DNS') {
+                if (([string]$Call.Text).StartsWith('Not found in DNS: ')) { Add-Result PASS $Check $Call.Text } else { Add-Result FAIL $Check "expected 'Not found in DNS: ...', got '$($Call.Text)'" }
+                return
+            }
             # Two pings don't take the same time.
-            Test-Answer $Check $Row.Online $Call { param($text) $text -replace 'ping \d+ ms', 'ping # ms' }
+            $first = ([string]$Call.Text) -replace '^(Online: [^)]*\)).*$', '$1'
+            $wrong = New-Object System.Collections.Generic.List[string]
+            if (($first -replace 'ping \d+ ms', 'ping # ms') -cne (([string]$Row.Online) -replace 'ping \d+ ms', 'ping # ms')) { $wrong.Add("said '$first', the script reads '$($Row.Online)'") }
+            $read = Get-Reachability $Row.Device
+            $cell = @{}
+            foreach ($entry in $Call.Cells) { $cell[$entry.Column] = "$($entry.Text)" }
+            if ($read) {
+                foreach ($column in $read.Columns.Keys) {
+                    $have = $cell[$column]
+                    $fits = if ($column -eq 'What to fix') { $have -and $have.StartsWith($read.Columns[$column]) } else { $have -ceq $read.Columns[$column] }
+                    if (-not $fits) { $wrong.Add("$column '$have', the script reads '$($read.Columns[$column])'") }
+                }
+                if (-not ([string]$Call.Text).EndsWith('. ' + $cell['What to fix'])) { $wrong.Add("the log line doesn't end with What to fix") }
+            }
+            else { $wrong.Add("the script couldn't look $($Row.Device) up in DNS") }
+            if ($wrong.Count) { Add-Result FAIL $Check ($wrong -join '; ') } else { Add-Result PASS $Check $Call.Text }
+            return
         }
         'QuickStatus' {
             if ($Call.State -ne 'Completed') { Add-Result FAIL $Check "expected 'Online' and its columns, got '$($Call.Text)'"; return }
