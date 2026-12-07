@@ -1066,6 +1066,13 @@ $libraryChecks = {
             if ($null -eq $problem) { Add-Check PASS 'Lenovo catalog: Lenovo''s copy passes' "downloaded $copyDate" }
             else { Add-Check FAIL 'Lenovo catalog: Lenovo''s copy passes' "$problem (downloaded $copyDate)" }
 
+            # Every pack needs a SHA-256 in the catalog now (finding 35): one without is refused before it runs.
+            $crcs = @([regex]::Matches($text, '<SCCM\b[^>]*\bcrc="([^"]*)"') | ForEach-Object { $_.Groups[1].Value })
+            $packs = [regex]::Matches($text, '<SCCM\b').Count
+            $short = @($crcs | Where-Object { $_ -notmatch '^[0-9A-Fa-f]{64}$' }).Count
+            if ($packs -gt 0 -and $crcs.Count -eq $packs -and $short -eq 0) { Add-Check PASS 'Lenovo catalog: every pack has a SHA-256' "$packs packs" }
+            else { Add-Check FAIL 'Lenovo catalog: every pack has a SHA-256' "$packs packs, $($crcs.Count) with a crc, $short of those not 64 hex digits: those packs would be refused" }
+
             $link = ([regex]'(<SCCM\b[^>]*>)https://download\.lenovo\.com/').Replace($text, '${1}https://download.example.com/', 1)
             Test-Refused 'Lenovo catalog: a changed download link is refused' $link 'has been changed since Lenovo signed it'
             $hash = ([regex]'(<SCCM\b[^>]*\bcrc=")([0-9a-fA-F])').Replace($text, [Text.RegularExpressions.MatchEvaluator]{

@@ -420,7 +420,7 @@ namespace Layer8.DriverManager
                 // An hour is far past any real unpack, and stops a hung one holding the wizard.
                 int exitCode = Authenticode.RunCopy(data.Value, copy =>
                 {
-                    Authenticode.RequireHash(copy, package.Crc, "Lenovo", required: false);
+                    Authenticode.RequireHash(copy, package.Crc, "Lenovo", required: true);
                     Authenticode.RequireSignedBy(copy, Authenticode.LenovoSigner, "Lenovo");
                 }, LenovoDriverPackage.ExtractArguments(tempFolder), elevate: true, timeout: TimeSpan.FromHours(1));
 
