@@ -43,14 +43,14 @@ Written for the lab STATUS.md describes: a site server, the client the console r
 Files: `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/HealthCheck.cs`, `Layer8.Device/HealthRun.cs`, `Layer8.Device/Tile.cs`, `Layer8/ListViewSorter.cs`, `Layer8.Device/WindowsSecurity.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
 - [ ] **Layer8 Dev:** both clients checked in a few seconds. BitLocker reads as BitLocker Status reads it ("Suspended (encrypted)" when not protected but fully encrypted, "Off" when fully decrypted).
-- [ ] **All Systems:** the placeholders are skipped by name. The site server shows Client "Not installed" (its management point runs CcmExec without a client), BitLocker "Not available" and not counted, and Updates "No client".
+- [ ] **All Systems:** the placeholders are left out of the grid and the Devices count (1.5), and the line above the grid ends "(left out 4 placeholder records)". The site server shows Client "Not installed" (its management point runs CcmExec without a client), BitLocker "Not available" and not counted, and Updates "No client".
 - [ ] **Devices selected under Devices** (the Layer8 menu): the same checks for just those.
 - [ ] **Tiles:**
   - Clicking a tile filters the grid, and it works with the filter box: BitLocker off and the second client's name give one row.
   - Devices shows them all again.
   - Each tile shows its rule on hover.
-- [ ] **Sorting:** C: free sorts by size both ways. Policy request sorts newest or oldest first. Issues, most first, puts devices with issues ahead of the placeholders.
-- [ ] **Policy request:** matches the times the console's Devices view shows, and stays blank for the site server and the placeholders.
+- [ ] **Sorting:** C: free sorts by size both ways. Policy request sorts newest or oldest first. Issues, most first, puts devices with issues first.
+- [ ] **Policy request:** matches the times the console's Devices view shows, and stays blank for the site server.
 - [ ] **An offline client** (shut down DEV02 first, and note when):
   - Status reads "Offline, last seen ...", matching when it went down, and the row is grey.
   - Signed in, Restart, Client and Windows show ConfigMgr's last values. C: free shows the last hardware inventory's value and its age. Up, BitLocker, Defender, Blue screen and the update columns stay blank.
@@ -93,7 +93,7 @@ Files: `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/HealthCheck.cs`, `Laye
   - Right-click > Windows Security... opens it for the selected device, and is greyed out with two selected.
 - [ ] **Why? (1.4.0):** on Missing updates and Not scanning, a **Why? (n)** button sits beside Fix (on Missing updates, where Fix is). It runs Why Isn't It Patched? on the devices the tile shows, straight away with no question, and is off while a check runs. It's gone on the other tiles, and the status line moves over for it. Right-click > Client Actions has Why Isn't It Patched? too, after List Missing Updates.
 - [ ] **The log:** the script's `-Since` run passes each tile fix: the right action for its tile (Why Isn't It Patched? on the two update tiles), and a restart on 50 devices at most and never on a server or the console's own computer.
-- [ ] **Changes something:** with the second client switched off, Offline counts it and its Issues cell says Offline. The long placeholder names don't widen the Device column, and hovering the row shows the full offline reason.
+- [ ] **Changes something:** with the second client switched off, Offline counts it and its Issues cell says Offline. Hovering the row shows the full offline reason.
 - [ ] **Step timing:** with Layer8 Settings > General > Log level at Debug, every check on every device logs its time. The script's `-Since` run lists any step over 10 seconds, which is logged at any level.
 
 ### B. Layer8 Settings
@@ -190,6 +190,8 @@ Files: `Layer8.Device/ApplicationInstall.cs`, `Extensions/Actions/*/Layer8Device
   - Maximize, restore, and resizing bigger and smaller leave no horizontal scrollbar.
   - Selecting the failed app shows its 1603 in the status line.
   - Refresh reloads.
+
+- [ ] **Device tabs sort by value (1.5):** on a device's properties, Maintenance Windows' Upcoming list sorts by date (not weekday name) and shows each window's next start in one format, "None ahead" for a one-off in the past; Software Updates sorts Article ID as numbers; Software Update Compliance, Collections, Client Health and Driver Compliance sort on a header click, with the arrow.
 
 ### I. Client cache
 
