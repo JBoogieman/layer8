@@ -1014,6 +1014,19 @@ $libraryChecks = {
             Test-Text 'Download signature check: an unsigned file is refused' (Test-Signed (Join-Path $BuildDir 'Layer8.IniFileParser.dll') $lenovoSigner 'Lenovo') "isn't validly signed"
         }
 
+        # Revocation (finding 33): checked over the whole chain. Only "couldn't find out" falls back to no revocation
+        # check (logged); revoked never does. The Microsoft-signed file above passed with revocation on.
+        $revocationUnknown = Get-Method $authenticode 'RevocationUnknown'
+        foreach ($case in @(
+                @('800B010E', $true, 'CERT_E_REVOCATION_FAILURE'), @('80092013', $true, 'CRYPT_E_REVOCATION_OFFLINE'),
+                @('80092012', $true, 'CRYPT_E_NO_REVOCATION_CHECK'), @('800B010C', $false, 'CERT_E_REVOKED'),
+                @('800B0100', $false, 'TRUST_E_NOSIGNATURE'), @('00000000', $false, 'valid'))) {
+            $code = [BitConverter]::ToInt32([BitConverter]::GetBytes([Convert]::ToUInt32($case[0], 16)), 0)
+            $label = "Revocation: $($case[2]) counts as $(if ($case[1]) { 'couldn''t check' } else { 'an answer' })"
+            $got = $revocationUnknown.Invoke($null, @($code))
+            if ($got -eq $case[1]) { Add-Check PASS $label "0x$($case[0])" } else { Add-Check FAIL $label "expected $($case[1]), got $got" }
+        }
+
         # Lenovo's catalog: signed by Lenovo as a whole, or not used (the Lenovo row in STATUS.md).
         if (-not $Catalog -or -not (Test-Path -LiteralPath $Catalog)) {
             Add-Check SKIP 'Lenovo catalog checks' "no copy at $Catalog`: open the Lenovo Driver Pack wizard once, or pass -LenovoCatalog"

@@ -174,7 +174,43 @@ namespace Layer8.DriverManager
                    (link.Scheme == Uri.UriSchemeHttps || link.Scheme == Uri.UriSchemeHttp);
         }
 
+        /// <summary>
+        /// WinVerifyTrust's answer for the file, with revocation checked over the whole chain: a vendor certificate
+        /// that was stolen and revoked fails. When the revocation lists can't be reached (a site server with no way
+        /// out to the internet), that's logged and the file is checked again without them, so downloads that got this
+        /// far still work offline; a certificate known to be revoked never passes.
+        /// </summary>
         private static int Verify(string path)
+        {
+            int result = Verify(path, WTD_REVOKE_WHOLECHAIN, WTD_REVOCATION_CHECK_CHAIN);
+            if (RevocationUnknown(result))
+            {
+                Layer8.Layer8Log.GetLogger(typeof(Authenticode)).WarnFormat(
+                    "Couldn't check whether the certificate that signed {0} was revoked (0x{1:X8}): the revocation lists can't be reached. Checked without them.",
+                    path, result);
+                result = Verify(path, WTD_REVOKE_NONE, 0);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// True for the answers that mean "couldn't find out whether it's revoked", not "revoked" (CERT_E_REVOKED,
+        /// 0x800B010C, is never one of them).
+        /// </summary>
+        internal static bool RevocationUnknown(int result)
+        {
+            switch (unchecked((uint)result))
+            {
+                case 0x800B010E: // CERT_E_REVOCATION_FAILURE
+                case 0x80092013: // CRYPT_E_REVOCATION_OFFLINE
+                case 0x80092012: // CRYPT_E_NO_REVOCATION_CHECK
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static int Verify(string path, uint revocationChecks, uint providerFlags)
         {
             WINTRUST_FILE_INFO file = new WINTRUST_FILE_INFO
             {
@@ -189,10 +225,11 @@ namespace Layer8.DriverManager
                 {
                     cbStruct = (uint)Marshal.SizeOf(typeof(WINTRUST_DATA)),
                     dwUIChoice = WTD_UI_NONE,
-                    fdwRevocationChecks = WTD_REVOKE_NONE,
+                    fdwRevocationChecks = revocationChecks,
                     dwUnionChoice = WTD_CHOICE_FILE,
                     pFile = filePointer,
-                    dwStateAction = WTD_STATEACTION_VERIFY
+                    dwStateAction = WTD_STATEACTION_VERIFY,
+                    dwProvFlags = providerFlags
                 };
                 int result = WinVerifyTrust(IntPtr.Zero, GenericVerifyV2, ref data);
 
@@ -211,6 +248,8 @@ namespace Layer8.DriverManager
         private static readonly Guid GenericVerifyV2 = new Guid("00AAC56B-CD44-11d0-8CC2-00C04FC295EE");
         private const uint WTD_UI_NONE = 2;
         private const uint WTD_REVOKE_NONE = 0;
+        private const uint WTD_REVOKE_WHOLECHAIN = 1;
+        private const uint WTD_REVOCATION_CHECK_CHAIN = 0x40;
         private const uint WTD_CHOICE_FILE = 1;
         private const uint WTD_STATEACTION_VERIFY = 1;
         private const uint WTD_STATEACTION_CLOSE = 2;

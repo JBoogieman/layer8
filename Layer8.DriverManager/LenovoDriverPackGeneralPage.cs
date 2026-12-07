@@ -354,6 +354,11 @@ namespace Layer8.DriverManager
             }
         }
 
+        /// <summary>Revocation that couldn't be checked, at any level of the chain: logged, not held against it.</summary>
+        private const X509VerificationFlags RevocationUnknownFlags =
+            X509VerificationFlags.IgnoreEndRevocationUnknown | X509VerificationFlags.IgnoreCertificateAuthorityRevocationUnknown |
+            X509VerificationFlags.IgnoreRootRevocationUnknown | X509VerificationFlags.IgnoreCtlSignerRevocationUnknown;
+
         private static void RequireLenovoSignature(XmlDocument document)
         {
             XmlNodeList signatures = document.GetElementsByTagName("Signature", SignedXml.XmlDsigNamespaceUrl);
@@ -388,10 +393,13 @@ namespace Layer8.DriverManager
                 using (X509Chain chain = new X509Chain())
                 {
                     // Lenovo signs the catalog with a code signing certificate. The XML signature carries no timestamp,
-                    // so the certificate's dates aren't held against it; the same goes for revocation, as with the packs.
+                    // so the certificate's dates aren't held against it. Revocation is checked over the whole chain, as
+                    // for the packs: a revoked certificate fails, and lists that can't be reached (no way out to the
+                    // internet) are logged, not held against it.
                     chain.ChainPolicy.ApplicationPolicy.Add(new Oid("1.3.6.1.5.5.7.3.3"));
-                    chain.ChainPolicy.RevocationMode = X509RevocationMode.NoCheck;
-                    chain.ChainPolicy.VerificationFlags = X509VerificationFlags.IgnoreNotTimeValid;
+                    chain.ChainPolicy.RevocationMode = X509RevocationMode.Online;
+                    chain.ChainPolicy.RevocationFlag = X509RevocationFlag.EntireChain;
+                    chain.ChainPolicy.VerificationFlags = X509VerificationFlags.IgnoreNotTimeValid | RevocationUnknownFlags;
                     // The issuing CA Lenovo includes, so the chain builds without downloading it. It still has to lead
                     // to a root Windows trusts.
                     foreach (XmlNode issuer in signatures[0].SelectNodes(".//*[local-name()='IssuerCertificate']"))
@@ -406,6 +414,8 @@ namespace Layer8.DriverManager
                         string status = string.Join("; ", chain.ChainStatus.Select(s => s.StatusInformation.Trim()).Where(s => s.Length > 0).Distinct());
                         throw new InvalidOperationException(string.Format("Lenovo's catalog is signed with a certificate Windows doesn't trust ({0}), so Layer8 won't use it.", status));
                     }
+                    if (chain.ChainElements.Cast<X509ChainElement>().SelectMany(e => e.ChainElementStatus).Any(s => (s.Status & (X509ChainStatusFlags.RevocationStatusUnknown | X509ChainStatusFlags.OfflineRevocation)) != 0))
+                        Layer8.Layer8Log.GetLogger(typeof(LenovoDriverPackGeneralPage)).Warn("Couldn't check whether the certificate that signed Lenovo's catalog was revoked: the revocation lists can't be reached.");
                 }
             }
         }
