@@ -450,7 +450,6 @@ namespace Layer8
 
         public static ManagementScope GetWMIScope(string host, string space, string username = null, string password = null)
         {
-            // TODO update to have all the wmi connection catch here, so we can remove it from the other places
             ConnectionOptions options = new ConnectionOptions
             {
                 Authentication = AuthenticationLevel.PacketPrivacy,

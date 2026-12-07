@@ -256,33 +256,6 @@ namespace Layer8.DriverManager
                 }
             }
 
-            // TODO: will implement when I have an HP device to test with
-            //string query = "SELECT DISTINCT Model FROM SMS_G_System_COMPUTER_SYSTEM WHERE Manufacturer = 'HP' OR Manufacturer = 'Hewlett-Packard'";
-            //List<IResultObject> models = Utility.SearchWMIToList(ConnectionManager, query);
-
-            //foreach (IResultObject model in models)
-            //{
-            //    string testModel = model["Model"].StringValue;
-            //    testModel = Regex.Replace(testModel, "HP", "", RegexOptions.IgnoreCase);
-            //    testModel = Regex.Replace(testModel, "COMPAQ", "", RegexOptions.IgnoreCase);
-            //    testModel = Regex.Replace(testModel, "SFF", "Small Form Factor");
-            //    testModel = Regex.Replace(testModel, "USDT", "Desktop");
-            //    testModel = Regex.Replace(testModel, " TWR", " Tower");
-            //    testModel = testModel.TrimEnd("PC").Trim();
-
-            //    DataGridViewRow row = dataGridViewDriverPackages.Rows
-            //        .Cast<DataGridViewRow>()
-            //        .Where(r => r.Cells[1].Value.ToString().Equals(testModel, StringComparison.CurrentCultureIgnoreCase))
-            //        .FirstOrDefault();
-
-            //    if (row != null)
-            //    {
-            //        row.Cells[0].Value = true;
-            //        row.Cells[4].Value = "Model detected";
-            //        known = true;
-            //    }
-            //}
-
             foreach (DataGridViewRow dataGridViewRow in dataGridViewDriverPackages.Rows)
             {
                 HPDriverPackage package = (HPDriverPackage)dataGridViewRow.Tag;
@@ -450,7 +423,7 @@ namespace Layer8.DriverManager
                     string versionFile = Path.Combine(tempFolderPath, "extract", package.FolderName, package.VersionFile);
                     File.Create(versionFile).Close();
 
-                    // wipe old soruce folder
+                    // Wipe the old source folder (Options)
                     if (registry.ReadBool("WipeSource") && Directory.Exists(destinationFolder))
                         Directory.Delete(destinationFolder, true);
 

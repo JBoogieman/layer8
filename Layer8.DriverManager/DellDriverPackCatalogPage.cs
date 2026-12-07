@@ -477,7 +477,7 @@ namespace Layer8.DriverManager
                     string versionFile = Path.Combine(tempFolderPath, "extract", package.FolderName, package.VersionFile);
                     File.Create(versionFile).Close();
 
-                    // wipe old soruce folder
+                    // Wipe the old source folder (Options)
                     if (registry.ReadBool("WipeSource") && Directory.Exists(destinationFolder))
                         Directory.Delete(destinationFolder, true);
 
