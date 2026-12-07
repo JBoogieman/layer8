@@ -1389,9 +1389,9 @@ $libraryChecks = {
 
         # Driver Manager's folder checks (December 6, 2026): a folder that isn't there says so, not "Access denied".
         $folderProblem = Get-Method $utility 'FolderProblem'
-        $missingFolder = Join-Path $Work 'no-such-folder'
+        $missingFolder = [string](Join-Path $Work 'no-such-folder')
         Test-Text 'Driver folder check: a missing folder says it doesn''t exist' ($folderProblem.Invoke($null, [object[]]@('source folder', $missingFolder))) "The source folder $missingFolder doesn't exist or can't be reached"
-        Test-Same 'Driver folder check: a folder you can write to passes' '' ($folderProblem.Invoke($null, [object[]]@('source folder', $Work)))
+        Test-Same 'Driver folder check: a folder you can write to passes' '' ($folderProblem.Invoke($null, [object[]]@('source folder', [string]$Work)))
 
         $getWmiScope = Get-Method $utility 'GetWMIScope'
         try { [void]$getWmiScope.Invoke($null, [object[]]@('..\..\evil', 'cimv2', $null, $null)); $refused = $null } catch { $refused = Get-Message $_.Exception }
