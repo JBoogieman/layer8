@@ -1421,7 +1421,7 @@ namespace Layer8.Device
             string message = lastMessage;
             while (true)
             {
-                message = InputPrompt.Ask("Send Message", "Message for whoever is signed in. It pops up on their screen and stays for an hour or until they close it.", message);
+                message = InputPrompt.Ask("Send Message", "Message for whoever is signed in. It pops up on their screen and stays for an hour or until they close it.", message, allowEmpty: true);
                 if (message == null) return null;
                 string problem = MessageProblem(message);
                 if (problem == null)

@@ -53,8 +53,11 @@ namespace Layer8.Device
             }
         }
 
-        /// <summary>The trimmed answer, or null when the user cancels or leaves it empty.</summary>
-        public static string Ask(string title, string question, string initialAnswer)
+        /// <summary>
+        /// The trimmed answer, or null when the user cancels or leaves it empty. With <paramref name="allowEmpty"/>,
+        /// OK on an empty box gives "" instead, so the caller can say what's missing instead of closing as if cancelled.
+        /// </summary>
+        public static string Ask(string title, string question, string initialAnswer, bool allowEmpty = false)
         {
             using (Form form = new Form())
             {
@@ -82,7 +85,7 @@ namespace Layer8.Device
 
                 if (form.ShowDialog() != DialogResult.OK) return null;
                 string text = answer.Text.Trim();
-                return text.Length == 0 ? null : text;
+                return text.Length == 0 && !allowEmpty ? null : text;
             }
         }
     }
