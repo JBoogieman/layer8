@@ -71,7 +71,7 @@ Files: `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/HealthCheck.cs`, `Laye
 - [ ] **Client Actions from the right-click menu:**
   - Machine Policy Retrieval and Evaluation Cycle on the console's computer completes.
   - Client Info on both clients, with the second one switched off, answers for one, reports the other offline, and offers Run Again on Failed.
-  - Restart Computer asks the console menu's question ("Restart <name> in 5 minutes?"), and No runs nothing.
+  - Restart Computer opens its dialog (In 5 minutes chosen, the message filled in, At offering 10 PM tonight with its UTC beside it); Cancel runs nothing. OK with In 5 minutes asks the console menu's question ("Restart <name> in 5 minutes?"), and No runs nothing. At a time in the past or more than 14 days ahead says so in red and stays open.
   - Find Software asks for its search first.
   - With only a placeholder record selected, Client Actions is greyed out.
 - [ ] **The Fix button:**
@@ -127,6 +127,7 @@ Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/RestartReader.cs`, `Laye
 - [ ] **Changes something:** Defender Quick Scan starts a scan.
 - [ ] **Changes something:** Repair Client on the second client. ccmrepair.log ends "Repair complete" after several minutes.
 - [ ] **Changes something:** Restart, then Cancel Restart, on the second client. It doesn't reboot, and its uptime keeps counting.
+- [ ] **Changes something: a scheduled restart (1.5).** Restart Computer on the second client, At 10 minutes from now: the question names the time and UTC, the row says "Restart at <time> your time", and `\Layer8\Restart` is in the second client's Task Scheduler with that moment (Task Scheduler shows it on the device's clock, with "Synchronize across time zones" ticked). Cancel Restart then says "Removed the restart scheduled for <time>", and the task is gone. Then schedule it again 10 minutes out, signed in on the second client, and let it run: the 5-minute warning shows the message, and the device restarts. The task removes itself within the hour after.
 - [ ] **Changes something:** Restart SMS Agent Host Service on the second client.
 - [ ] **Changes something (a device), for the release checks: a stopped client service (1.4.0).** Stop DEV02's client service from an elevated prompt (`sc.exe \\DEV02 stop CcmExec`), then Check Pending Restart and List Missing Updates on DEV02: both fail with "Its ConfigMgr client service (SMS Agent Host) is stopped..." and point at Fix > Restart SMS Agent Host Service, not "UnauthorizedAccessException" or "WMI error: Generic failure". The script's Tools section expects that text while the service is down. Start it again with that menu item.
 - [ ] **Check Pending Restart's columns (1.5):** on Layer8 Dev, one row per device with Pending, Reasons, Type, Deadline (device time), Waiting on, Up, Signed in, Next window and Source; each sorts, and Copy Results and Export carry them. A device with only pending file renames says "File renames only", not Yes. The script's Tools section checks the same columns against its own read of every source.
@@ -139,10 +140,10 @@ Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/RestartReader.cs`, `Laye
 Files: `Layer8.Device/DeviceProgressDialog*`, `Layer8.Device/DeviceColumns.cs`, `Layer8/ListViewSorter.cs`, `Layer8.Device/RemoteTools.cs`, `Layer8.Device/Device.cs`, `Extensions/Actions/*/Layer8Collections.xml`
 
 - [ ] **A client tool on All Systems and on Layer8 Dev:** the four placeholder records are skipped by name and counted as Skipped.
-- [ ] **Online Status:** on both clients and the site server it reads what the script's Online line says. The site server: "ping blocked, port 445 answers".
-- [ ] **Changes something:** with the second client switched off, Online Status says "no ping reply, port 445 closed", and Quick Status says "ports 135 and 445 don't answer".
-- [ ] **WMI blocked:** with its WMI firewall rules off, the second client reads "Online, but WMI is blocked (RPC server unavailable)". That's a firewall change, so it's yours to make and undo.
-- [ ] **Columns on the other status tools (1.4.0):** Online Status (Answered, Ping (ms), IP address), BitLocker Status (C: protection, Conversion), Defender Status (Antivirus, Real-time, Signatures (days), Signatures updated, Quick scan (days ago), Mode) and Client Info (Site, Management point, Client, Client ID) on All Systems. Each column sorts (Ping and the day counts as numbers, Signatures updated as a date, Client as a version, C: protection with Not protected first), and Export writes them. The script checks each tool's whole answer (the log line) as before, and that the columns are there.
+- [ ] **Online Status:** on both clients and the site server it reads what the script's Online line says, then What to fix. The site server: "ping blocked, port 445 answers". The script's Tools section checks DNS, WMI, Files (C$), Remote Desktop, PowerShell, Remote Control and What to fix against its own read of each port, the WMI sign-in and C$.
+- [ ] **Changes something:** with the second client switched off, Online Status says "Offline: no ping reply and no port answers (<address>). It's off, asleep or off this network" with its last online time, and Quick Status says "ports 135 and 445 don't answer".
+- [ ] **WMI blocked:** with its WMI firewall rules off, the second client reads "Online, but WMI is blocked (RPC server unavailable)" in the other tools, and Online Status's What to fix names the 'Windows Management Instrumentation (WMI)' rules (WMI column Blocked or Port 135 closed). That's a firewall change, so it's yours to make and undo.
+- [ ] **Columns on the other status tools (1.4.0):** Online Status (Answered, Ping (ms), IP address, and since 1.5 DNS, WMI, Files (C$), Remote Desktop, PowerShell, Remote Control, What to fix), BitLocker Status (C: protection, Conversion), Defender Status (Antivirus, Real-time, Signatures (days), Signatures updated, Quick scan (days ago), Mode) and Client Info (Site, Management point, Client, Client ID) on All Systems. Each column sorts (Ping and the day counts as numbers, Signatures updated as a date, Client as a version, C: protection with Not protected first), and Export writes them. The script checks each tool's whole answer (the log line) as before, and that the columns are there.
 - [ ] **Quick Status on All Systems:**
   - The Signed in, Up, C: free, C: size, IP address and Client columns are all there.
   - C: free sorts as sizes, not as text, and Up sorts both ways with blanks last. Ties go by name, and there's one sort arrow at a time.
@@ -222,9 +223,12 @@ Files: `Layer8/AddResourcesListDialog*`, `Layer8/RemoveResourcesListDialog*`, `E
 
 ### L. System Information
 
-Files: `Layer8.Device/SystemInfo.cs`, `Extensions/Actions/*/Layer8Devices.xml`
+Files: `Layer8.Device/SystemInfo.cs`, `Layer8.Device/ProcessReader.cs`, `Layer8.Device/RegistryBrowser.cs`, `Extensions/Actions/*/Layer8Devices.xml`
 
-- [ ] **Both clients:** all eight tabs load, Sign-ins among them (since 1.2.0.36).
+- [ ] **Both clients:** all ten tabs load, Sign-ins (since 1.2.0.36), Processes and Registry (1.5) among them.
+- [ ] **Processes (1.5):** CcmExec.exe is there as NT AUTHORITY\SYSTEM; CPU % and Memory sort as numbers. End Process on lsass.exe or CcmExec.exe says why it won't, and runs nothing.
+- [ ] **Changes something: End Process (1.5).** Start Notepad on the second client, then End Process on it: the question names it, its PID and user, No is the default, and Yes says "notepad.exe (PID n) ended" and the list refreshes without it.
+- [ ] **Registry (1.5):** opens at HKLM\SOFTWARE; Jump to > Uninstall lists the uninstall keys, and double-clicking the ConfigMgr client's key shows its DisplayName and UninstallString. Up goes back. Pasting `Computer\HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\SMS` works; `HKCU\Software` says it can't. Find... "CcmExec" below HKLM\SOFTWARE\Microsoft\SMS lists hits as full paths, and the status line says how many keys it searched. Copy key path copies the key. The script's Security section checks the tab only calls StdRegProv's Enum and Get methods.
 - [ ] **Overview against the script:** its build, C: and client version match the script's columns. Its uptime is read from the counter first, so on the second client it can differ from the dashboard by about 10 minutes, because that client's clock was set after it booted.
 - [ ] **Programs:** lists the 64-bit programs once each, the ConfigMgr client and the Teams Meeting Add-in among them.
 - [ ] **Filter, sorting and Export:** filtering works, sorting goes both ways with an arrow, and Export writes the filtered rows in sorted order.
