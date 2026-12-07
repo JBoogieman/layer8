@@ -1094,7 +1094,7 @@ namespace Layer8.Device
                 string.IsNullOrEmpty(tab.ActionResult) ? string.Empty : ". " + tab.ActionResult.TrimEnd('.'));
         }
 
-        private static string Count(int count, string noun) => count + " " + (count == 1 ? noun : noun + "s");
+        private static string Count(int count, string noun) => count + " " + (count == 1 ? noun : noun.EndsWith("s", StringComparison.Ordinal) ? noun + "es" : noun + "s");
 
         /// <summary>Each column as wide as its header or its widest cell, whichever is wider, up to a limit.</summary>
         private void FitColumns(ListView list, string[] columns)

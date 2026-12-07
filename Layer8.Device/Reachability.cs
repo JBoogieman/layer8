@@ -228,9 +228,10 @@ namespace Layer8.Device
                 return "C$ didn't answer in " + CheckLimit.TotalSeconds + " seconds: Browse C$ and Collect Logs may hang. Check file sharing on the device";
             if (r.AdminShare != true)
                 return "C$ refused: Browse C$ and Collect Logs need a local administrator and the admin shares (AutoShareWks) turned on";
-            List<string> closed = RemoteToolPorts.Where(p => !r.OpenPorts.Contains(p.Port)).Select(p => string.Format("{0} ({1})", p.Feature, p.Port)).ToList();
-            if (closed.Count == 0) return "Everything Layer8 uses answers";
-            return "Everything Layer8 needs answers. Not answering: " + string.Join(", ", closed);
+            // Short on purpose: it's the last column of a results window. The remote tools are optional, so they're only named.
+            List<string> closed = RemoteToolPorts.Where(p => !r.OpenPorts.Contains(p.Port)).Select(p => string.Format("{0} ({1})", p.Column, p.Port)).ToList();
+            if (closed.Count == 0) return "Nothing to fix";
+            return "Nothing to fix; closed: " + string.Join(", ", closed);
         }
 
         private static string CurrentAccount()

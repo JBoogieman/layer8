@@ -1926,8 +1926,8 @@ $libraryChecks = {
         }
         $all = 135, 445, 3389, 5985, 2701
         foreach ($case in @(
-                @((New-Reach $all), 'Everything Layer8 uses answers', 'everything answers'),
-                @((New-Reach 135, 445, 3389, 2701), 'Everything Layer8 needs answers. Not answering: PowerShell Session (5985)', 'only WinRM is off'),
+                @((New-Reach $all), 'Nothing to fix', 'everything answers'),
+                @((New-Reach 135, 445, 3389, 2701), 'Nothing to fix; closed: PowerShell (5985)', 'only WinRM is off'),
                 @((New-Reach $all -Actual 'DEV07'), 'Wrong computer: DNS sends PC1 to 10.0.0.5, which is DEV07.', 'stale DNS sends it to another PC'),
                 @((New-Reach 445, 3389 -Wmi 'NotChecked'), 'Port 135 doesn''t answer', 'port 135 closed'),
                 @((New-Reach $all -Wmi 'Blocked'), 'Port 135 answers but WMI doesn''t', 'WMI''s dynamic ports blocked'),
@@ -1940,7 +1940,7 @@ $libraryChecks = {
         }
         $columns = (Get-Method $reach 'Columns').Invoke($null, [object[]]@((New-Reach $all)))
         Test-Same 'Online Status: the columns, in order' 'Answered|Ping (ms)|IP address|DNS|WMI|Files (C$)|Remote Desktop|PowerShell|Remote Control|What to fix' (@($columns.Cells | ForEach-Object Column) -join '|')
-        Test-Same 'Online Status: ping blocked, the log line keeps its old start' 'Online: ping blocked, port 445 answers (10.0.0.5). Everything Layer8 uses answers' $columns.Summary
+        Test-Same 'Online Status: ping blocked, the log line keeps its old start' 'Online: ping blocked, port 445 answers (10.0.0.5). Nothing to fix' $columns.Summary
 
         # Processes: End Process refuses Windows' core processes and CcmExec, and nothing else.
         $protected = $device.GetType('Layer8.Device.ProcessReader', $true).GetField('Protected', $flags).GetValue($null)
@@ -2687,7 +2687,7 @@ function Get-Reachability([string]$Name) {
     $want['Remote Desktop'] = $(if ($open -contains 3389) { 'Open' } else { 'Closed' })
     $want['PowerShell'] = $(if ($open -contains 5985) { 'Open' } else { 'Closed' })
     $want['Remote Control'] = $(if ($open -contains 2701) { 'Open' } else { 'Closed' })
-    $closed = @(foreach ($tool in @(@(3389, 'Remote Desktop'), @(5985, 'PowerShell Session'), @(2701, 'ConfigMgr Remote Control'))) { if ($open -notcontains $tool[0]) { "$($tool[1]) ($($tool[0]))" } })
+    $closed = @(foreach ($tool in @(@(3389, 'Remote Desktop'), @(5985, 'PowerShell'), @(2701, 'Remote Control'))) { if ($open -notcontains $tool[0]) { "$($tool[1]) ($($tool[0]))" } })
     # The first word of What to fix is enough to tell the rules apart; the rest is wording the Library doesn't need to hold.
     $want['What to fix'] = $(
         if ($wrong) { 'Wrong computer:' }
@@ -2698,8 +2698,8 @@ function Get-Reachability([string]$Name) {
         elseif ($mismatch -and -not $actual) { 'DNS may be stale' }
         elseif ($open -notcontains 445) { 'Port 445 doesn''t answer' }
         elseif (-not $share) { 'C$ refused' }
-        elseif ($closed.Count -eq 0) { 'Everything Layer8 uses answers' }
-        else { 'Everything Layer8 needs answers. Not answering: ' + ($closed -join ', ') })
+        elseif ($closed.Count -eq 0) { 'Nothing to fix' }
+        else { 'Nothing to fix; closed: ' + ($closed -join ', ') })
     [pscustomobject]@{ Columns = $want; WmiError = $wmiError }
 }
 

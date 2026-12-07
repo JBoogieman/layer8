@@ -301,7 +301,9 @@ namespace Layer8.Device
         /// </summary>
         internal Control Header(Action reload, Func<IList<object>> selected)
         {
-            Panel bar = new Panel { Dock = DockStyle.Top, Height = 30 };
+            // Laid out at its design width before the controls go in: docked, it then stretches to the tab, and the
+            // right-anchored buttons move with its right edge. Created at the default 200 px, they moved off screen.
+            Panel bar = new Panel { Height = 30, Width = 780 };
             Label keyLabel = new Label { Text = "Key:", Location = new Point(3, 8), AutoSize = true };
             TextBox key = new TextBox { Text = CurrentKey, Location = new Point(35, 5), Size = new Size(330, 20), Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right };
             keyBox = key;
@@ -323,6 +325,7 @@ namespace Layer8.Device
                 catch (ArgumentException ex)
                 {
                     MessageBox.Show(bar.FindForm(), ex.Message, "Registry", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    key.Text = CurrentKey;   // back to the key the list shows
                     return;
                 }
                 key.Text = CurrentKey;
@@ -366,6 +369,7 @@ namespace Layer8.Device
             };
 
             bar.Controls.AddRange(new Control[] { keyLabel, key, go, up, jump, find, copyPath });
+            bar.Dock = DockStyle.Top;
             return bar;
         }
 
