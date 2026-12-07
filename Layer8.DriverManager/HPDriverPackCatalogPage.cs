@@ -444,6 +444,8 @@ namespace Layer8.DriverManager
                 catch (Exception ex)
                 {
                     error[currentModel] = "Couldn't extract the driver pack: " + ex.Message;
+                    // In the log too, not only on the Completion page: a pack refused on its hash or signature is worth finding later.
+                    Layer8.Layer8Log.GetLogger(GetType()).Warn("HP driver pack " + currentModel + ": " + ex.Message);
                     Utility.DeleteTempFolder(Path.Combine(tempFolderPath, "extract"), tempFolder);
                     downloads.Failed(data.Value, currentModel);
 
