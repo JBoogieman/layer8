@@ -104,6 +104,26 @@ namespace Layer8.Device
                 title = "Find Software: " + search;
                 run = device => FindSoftware(device, search);
             }
+            else if (tool == nameof(RestartComputer))
+            {
+                RestartChoice choice = RestartDialog.Ask();
+                if (choice == null) return false;
+                string message = choice.Message;
+                if (choice.AtUtc.HasValue)
+                {
+                    DateTime atUtc = choice.AtUtc.Value;
+                    DateTime mine = atUtc.ToLocalTime();
+                    title = string.Format("Restart Computer at {0:t} {0:ddd M/d}", mine);
+                    confirmQuestion = string.Format("Restart {{0}} at {0:t} on {0:dddd, MMM d} (your time; {1:HH:mm} UTC)?\n\n"
+                        + "Each device gets a one-time task that restarts it then, after a 5-minute warning to whoever is signed in, even if programs have unsaved work. "
+                        + "A device that's off at that time isn't restarted later. Cancel Restart removes it.", mine, atUtc);
+                    run = device => ScheduleRestart(device, atUtc, message);
+                }
+                else
+                {
+                    run = device => RestartComputerNow(device, message);
+                }
+            }
             else if (tool == nameof(SendMessage))
             {
                 string message = AskForMessage();
@@ -1335,10 +1355,28 @@ namespace Layer8.Device
                 .Add("Client ID", clientId);
         }
 
-        /// <summary>Restarts the device after a 5-minute warning to whoever is signed in.</summary>
+        /// <summary>Restarts the device after a 5-minute warning to whoever is signed in, with the usual message.</summary>
         public static string RestartComputer(IResultObject resultObject)
         {
+            return RestartComputerNow(resultObject, RestartSchedule.DefaultMessage);
+        }
+
+        /// <summary>
+        /// Restarts the device after a 5-minute warning with this message. A restart Layer8 scheduled for later is
+        /// removed first: the device is restarting now, and the old task would restart it again.
+        /// </summary>
+        internal static string RestartComputerNow(IResultObject resultObject, string message)
+        {
             string host = resultObject["Name"].StringValue;
+            DateTime? replaced = null;
+            try
+            {
+                replaced = RestartSchedule.Remove(host);
+            }
+            catch (ManagementException ex)
+            {
+                log.Warn("Couldn't check " + host + " for a scheduled restart", ex);
+            }
             ManagementScope cimv2 = Utility.GetWMIScope(host, "cimv2");
             using (ManagementObject os = Utility.GetFirstWMIInstance(cimv2, "SELECT * FROM Win32_OperatingSystem"))
             {
@@ -1346,7 +1384,7 @@ namespace Layer8.Device
                 using (ManagementBaseObject inParams = os.GetMethodParameters("Win32ShutdownTracker"))
                 {
                     inParams["Timeout"] = 300u;                                  // seconds of warning
-                    inParams["Comment"] = "IT is restarting this computer in 5 minutes. Save your work now.";
+                    inParams["Comment"] = RestartSchedule.CleanMessage(message);
                     inParams["ReasonCode"] = 0x80040001u;                        // planned, application, maintenance
                     inParams["Flags"] = 6;                                       // 2 restart + 4 force
                     using (ManagementBaseObject outParams = os.InvokeMethod("Win32ShutdownTracker", inParams, null))
@@ -1357,16 +1395,29 @@ namespace Layer8.Device
                 }
             }
             log.InfoFormat("Restart requested on {0}, in 5 minutes", host);
-            return "Restarting in 5 minutes";
+            return replaced.HasValue ? "Restarting in 5 minutes (replaces the restart scheduled for later)" : "Restarting in 5 minutes";
         }
 
-        /// <summary>Cancels a restart Windows has scheduled (shutdown /a). ConfigMgr's own restart countdown is not affected.</summary>
+        /// <summary>Schedules the restart for a time (UTC) as a one-time task on the device; RestartSchedule has how.</summary>
+        internal static string ScheduleRestart(IResultObject resultObject, DateTime atUtc, string message)
+        {
+            return RestartSchedule.Schedule(resultObject["Name"].StringValue, atUtc, message);
+        }
+
+        /// <summary>
+        /// Removes a restart Layer8 scheduled for later, and cancels a restart countdown Windows is running (shutdown /a),
+        /// such as Restart Computer's 5 minutes. ConfigMgr's own restart countdown is not affected.
+        /// </summary>
         public static string CancelRestart(IResultObject resultObject)
         {
             string host = resultObject["Name"].StringValue;
+            DateTime? scheduled = RestartSchedule.Remove(host);
             StartRemoteProcess(host, "shutdown.exe /a", "shutdown.exe");
-            log.InfoFormat("Restart cancel requested on {0}", host);
-            return "Asked Windows to cancel its scheduled restart";
+            log.InfoFormat("Restart cancel requested on {0}{1}", host, scheduled.HasValue ? string.Format(" (removed the restart scheduled for {0:u})", scheduled) : string.Empty);
+            if (!scheduled.HasValue) return "No restart scheduled from Layer8; asked Windows to stop any restart countdown";
+            return scheduled.Value == DateTime.MinValue
+                ? "Removed the scheduled restart, and asked Windows to stop any restart countdown"
+                : string.Format("Removed the restart scheduled for {0:t} {0:ddd M/d} (your time), and asked Windows to stop any restart countdown", scheduled.Value.ToLocalTime());
         }
 
         /// <summary>The longest message msg.exe passes on whole.</summary>

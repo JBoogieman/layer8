@@ -464,7 +464,7 @@
         <ImageResourceName>tools</ImageResourceName>
       </ImagesDescription>
       <ActionGroups>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Cancel Restart" MnemonicDisplayName="Cancel Restart" Description="Cancel a restart Windows has scheduled, such as Restart Computer (not ConfigMgr restart countdowns)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Cancel Restart" MnemonicDisplayName="Cancel Restart" Description="Cancel a restart from Restart Computer, now or scheduled (not ConfigMgr restart countdowns)">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
@@ -476,7 +476,7 @@
           </ActionAssembly>
           <DialogId>CancelRestart</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Restart Computer" MnemonicDisplayName="Restart Computer" Description="Restart the device after a 5-minute warning to whoever is signed in">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Restart Computer" MnemonicDisplayName="Restart Computer" Description="Restart the device now or at a time you pick, after a 5-minute warning to whoever is signed in">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
