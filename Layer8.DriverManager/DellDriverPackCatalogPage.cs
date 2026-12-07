@@ -80,6 +80,7 @@ namespace Layer8.DriverManager
                     if (package.Unsupported != null)
                     {
                         error[package.Model] = package.Unsupported;
+                        Layer8.Layer8Log.GetLogger(GetType()).Warn("Dell driver pack " + package.Model + ": " + package.Unsupported);
                         continue;
                     }
 
@@ -372,6 +373,7 @@ namespace Layer8.DriverManager
                 if (e.Error != null)
                 {
                     error[currentModel] = "Couldn't download the driver pack: " + e.Error.Message;
+                    Layer8.Layer8Log.GetLogger(GetType()).Warn("Dell driver pack " + currentModel + ": couldn't download it: " + e.Error.Message);
                 }
                 else
                 {

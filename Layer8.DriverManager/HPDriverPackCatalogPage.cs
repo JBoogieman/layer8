@@ -344,6 +344,7 @@ namespace Layer8.DriverManager
                 if (e.Error != null)
                 {
                     error[currentModel] = "Couldn't download the driver pack: " + e.Error.Message;
+                    Layer8.Layer8Log.GetLogger(GetType()).Warn("HP driver pack " + currentModel + ": couldn't download it: " + e.Error.Message);
                 }
                 else
                 {
