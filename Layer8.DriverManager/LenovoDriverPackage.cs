@@ -47,6 +47,16 @@ namespace Layer8.DriverManager
             LegacyVersionFile = fileName + ".version";
         }
 
+        /// <summary>
+        /// The command line that has a Lenovo pack (an Inno Setup self-extractor) unpack its drivers into folder,
+        /// silently and without installing anything.
+        /// </summary>
+        public static string ExtractArguments(string folder)
+        {
+            // No trailing backslash: a backslash right before the closing quote would escape the quote.
+            return string.Format("/VERYSILENT /DIR=\"{0}\" /EXTRACT=YES", folder.TrimEnd('\\', '/'));
+        }
+
         /// <summary>What Layer8 0.7.0 named the version file: the pack's file name, too long for a package's Version.</summary>
         public string LegacyVersionFile { get; private set; }
 

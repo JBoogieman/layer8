@@ -430,6 +430,14 @@ function Get-FindingPlace([string]$Path, $Line) {
 }
 
 function Test-Security {
+    # A vendor's pack that runs elevated has to run from Authenticode.RunCopy's private folder: started from the
+    # download folder, a DLL left beside it would run as administrator too (finding 32: Lenovo's packs did).
+    $elevated = @(Get-ChildItem -LiteralPath $repo -Recurse -Filter *.cs -File |
+        Where-Object { $_.FullName -notmatch '\\(Build|obj|bin)\\' -and $_.Name -ne 'Authenticode.cs' } |
+        Select-String -Pattern 'Verb\s*=\s*"RunAs"')
+    if ($elevated) { Add-Result FAIL 'Elevated runs only through RunCopy' (($elevated | ForEach-Object { '{0}:{1}' -f $_.Filename, $_.LineNumber }) -join ', ') }
+    else { Add-Result PASS 'Elevated runs only through RunCopy' 'no "RunAs" outside Authenticode.cs' }
+
     # C#: the analyzers run inside the build and write each project's results as SARIF (Directory.Build.*).
     $analysisDir = Join-Path $repo 'Build\Analysis\Release'
     foreach ($project in $analyzedProjects.Keys) {
