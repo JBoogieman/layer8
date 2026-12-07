@@ -1183,6 +1183,30 @@ $libraryChecks = {
             Test-Same "Plain file name: $($case[2])" $case[1] $plainFile.Invoke($null, [object[]]@($case[0]))
         }
 
+        # Maintenance Windows tab's next start (audit U2): counted from the schedule's own start, last week of the month
+        # works, hourly windows work, and a date already gone this month moves to the next one. "Now" is Monday
+        # 2026-12-07 10:00.
+        $nextStart = Get-Method ($device.GetType('Layer8.Device.PropertiesDialog.ResultMaintenanceWindowsControl', $true)) 'NextStart'
+        $now = New-Object DateTime 2026, 12, 7, 10, 0, 0
+        $none = [TimeSpan]::Zero
+        foreach ($case in @(
+                @('a one-off ahead', 1, '2026-12-10 02:00', $none, 0, 0, 0, 0, 0, '2026-12-10 02:00'),
+                @('a one-off gone', 1, '2026-12-01 02:00', $none, 0, 0, 0, 0, 0, ''),
+                @('every day', 2, '2026-12-01 02:00', [TimeSpan]::FromDays(1), 0, 0, 0, 0, 0, '2026-12-08 02:00'),
+                @('every 4 hours', 2, '2026-12-07 00:00', [TimeSpan]::FromHours(4), 0, 0, 0, 0, 0, '2026-12-07 12:00'),
+                @('every Sunday', 3, '2026-11-01 03:00', $none, 1, 1, 0, 0, 0, '2026-12-13 03:00'),
+                @('every other Sunday', 3, '2026-11-08 03:00', $none, 1, 2, 0, 0, 0, '2026-12-20 03:00'),
+                @('the last Saturday', 4, '2026-01-01 22:00', $none, 7, 0, 0, 0, 1, '2026-12-26 22:00'),
+                @('the second Tuesday', 4, '2026-01-01 22:00', $none, 3, 0, 2, 0, 1, '2026-12-08 22:00'),
+                @('the 5th, gone this month', 5, '2026-01-01 01:00', $none, 0, 0, 0, 5, 1, '2027-01-05 01:00'),
+                @('the last day', 5, '2026-01-01 01:00', $none, 0, 0, 0, 0, 1, '2026-12-31 01:00'))) {
+            $start = [DateTime]::ParseExact($case[2], 'yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture)
+            $got = $nextStart.Invoke($null, [object[]]@([int]$case[1], $start, $now, [TimeSpan]$case[3], [int]$case[4], [int]$case[5], [int]$case[6], [int]$case[7], [int]$case[8]))
+            $shown = if ($null -eq $got) { '' } else { ([DateTime]$got).ToString('yyyy-MM-dd HH:mm', [Globalization.CultureInfo]::InvariantCulture) }
+            if ($shown -eq $case[9]) { Add-Check PASS "Maintenance window next start: $($case[0])" $(if ($shown) { $shown } else { 'none ahead' }) }
+            else { Add-Check FAIL "Maintenance window next start: $($case[0])" "expected '$($case[9])', got '$shown'" }
+        }
+
         # Send Message (finding 38): msg.exe reads a leading / as an option and a leading @ as a file to send.
         $messageProblem = Get-Method ($device.GetType('Layer8.Device.ClientActions', $true)) 'MessageProblem'
         foreach ($case in @(
