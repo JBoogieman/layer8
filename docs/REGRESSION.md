@@ -117,7 +117,7 @@ Open it from a collection's Client Actions menu. Every change below is set back 
 
 ### C. Client actions and client tools
 
-Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/RestartReader.cs`, `Layer8.Device/ClientActionProgressBar.cs`, `Layer8.Device/ResultClientHealthControl*`, `Layer8.Device/ResultSoftwareUpdatesControl*`, `Layer8.Device/ResultSUComplianceControl*`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
+Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/RestartReader.cs`, `Layer8.Device/RestartSchedule.cs`, `Layer8.Device/ClientActionProgressBar.cs`, `Layer8.Device/ResultClientHealthControl*`, `Layer8.Device/ResultSoftwareUpdatesControl*`, `Layer8.Device/ResultSUComplianceControl*`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
 - [ ] **Evaluation cycles:** Machine Policy and App Deployment Evaluation fire on both clients.
 - [ ] **List Missing Updates on a client that has scanned:** lists the deployed and the needed updates, not "No update scan yet". An update its scan calls missing that a deployment targets is "Deployed, missing", even when the client's own list leaves it out (DEV01's KB5132061 since 1.2.0.40).
@@ -137,7 +137,7 @@ Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/RestartReader.cs`, `Laye
 
 ### D. Collection runs, Online Status and Quick Status columns
 
-Files: `Layer8.Device/DeviceProgressDialog*`, `Layer8.Device/DeviceColumns.cs`, `Layer8/ListViewSorter.cs`, `Layer8.Device/RemoteTools.cs`, `Layer8.Device/Device.cs`, `Extensions/Actions/*/Layer8Collections.xml`
+Files: `Layer8.Device/DeviceProgressDialog*`, `Layer8.Device/DeviceColumns.cs`, `Layer8.Device/Reachability.cs`, `Layer8/ListViewSorter.cs`, `Layer8.Device/RemoteTools.cs`, `Layer8.Device/Device.cs`, `Extensions/Actions/*/Layer8Collections.xml`
 
 - [ ] **A client tool on All Systems and on Layer8 Dev:** the four placeholder records are skipped by name and counted as Skipped.
 - [ ] **Online Status:** on both clients and the site server it reads what the script's Online line says, then What to fix. The site server: "ping blocked, port 445 answers". The script's Tools section checks DNS, WMI, Files (C$), Remote Desktop, PowerShell, Remote Control and What to fix against its own read of each port, the WMI sign-in and C$.
