@@ -158,6 +158,7 @@ Files: `Layer8.Device/RemoteTools.cs`, `Layer8.Device/InputPrompt.cs`, `Extensio
 - [ ] **Send Message, nobody signed in:** to the second client it says "Nobody signed in; not sent".
 - [ ] **Changes something:** Send Message to the console's computer says "Sent to <account>", and the pop-up shows.
 - [ ] **A 258-character message:** refused with the 255 limit, and the prompt keeps the text.
+- [ ] **A message starting with / or @ (1.5):** refused with the reason (msg.exe would read it as an option or a file name), and the prompt keeps the text.
 
 ### F. Copy and export
 
@@ -258,7 +259,7 @@ The script checks the parsing and the text from the console's catalog (its Libra
 
 Files: `Layer8.DriverManager/*`, `Extensions/Actions/0ae7814c-*/*`, `Extensions/Actions/3ad39fd0-*/*`, `Extensions/Forms/Layer8*Driver*.xml`, `Extensions/Forms/Layer8Options.xml`
 
-The script checks Lenovo's catalog signature, the signature check on downloads, the lock on a pack while it's checked and run, the Dell pack hash check, Dell's and HP's catalog signatures on the copies their wizards keep (open each wizard once first), and the folder names and path checks the packs, Driver Grabber and the legacy importer use (its Library section).
+The script checks Lenovo's catalog signature (and that every pack in it has a SHA-256), the signature check on downloads (the vendors' signer names in full, and which revocation answers count as couldn't-check), that nothing runs elevated outside Authenticode.RunCopy (its Security section), the lock on a pack while it's checked and run, the Dell pack hash check, Dell's and HP's catalog signatures on the copies their wizards keep (open each wizard once first), and the folder names and path checks the packs, Driver Grabber and the legacy importer use (its Library section).
 
 - [ ] **Dell:** the catalog downloads, and lists Windows 11 and 10. An .exe pack is downloaded and unpacked since 1.4.0 (X9 runs one).
 - [ ] **HP:** the catalog downloads, and lists Windows 11.
@@ -464,6 +465,8 @@ Once per ConfigMgr release (2509 to 2609, and the 2609 client). After the next u
 Files: `Layer8.DriverManager/LenovoDriverPack*`, `Layer8.DriverManager/Authenticode.cs`
 
 The script checks the catalog's signature and the download signature check every run.
+
+Since 1.5 the pack runs elevated from a copy in its own folder under %TEMP% (Authenticode.RunCopy), never from the download folder, and only with the catalog's SHA-256 matching. Watch Layer8.log for "is signed by" (the pack's full certificate subject) and any "Couldn't check whether the certificate ... was revoked" warning.
 
 ### X3. The Driver Package Importer with the Lenovo pack (215 drivers, about 30 minutes)
 
