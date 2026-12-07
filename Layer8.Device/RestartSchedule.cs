@@ -94,7 +94,7 @@ namespace Layer8.Device
             using (ManagementBaseObject input = tasks.GetMethodParameters("RegisterByXml"))
             {
                 input["Force"] = true;          // one Layer8 restart per device: a new one replaces the old
-                input["Path"] = TaskFolder;
+                input["TaskPath"] = TaskFolder;
                 input["TaskName"] = TaskName;
                 input["Xml"] = xml;
                 using (ManagementBaseObject output = tasks.InvokeMethod("RegisterByXml", input, null))
