@@ -92,11 +92,13 @@ namespace Layer8.DriverManager.PropertiesDialog
             ComplianceResult result = new ComplianceResult();
             foreach (ManagementObject item in signedDriver)
             {
+                // Win32_PnPSignedDriver leaves these empty for some devices: such a row is skipped, not an error.
+                string provider = item["DriverProviderName"] as string ?? string.Empty;
+                string description = item["DeviceName"] as string ?? string.Empty;
+                string oeminf = item["InfName"] as string ?? string.Empty;
+                string installedVersion = item["DriverVersion"] as string ?? string.Empty;
                 try
                 {
-                    string provider = item["DriverProviderName"].ToString();
-                    string description = item["DeviceName"].ToString();
-                    string oeminf = item["InfName"].ToString();
 
                     if (provider.Length > 0 && description.Length > 0)
                     {
@@ -110,17 +112,17 @@ namespace Layer8.DriverManager.PropertiesDialog
                             string remoteINFFile = string.Format(@"\\{0}\admin$\inf\{1}", host, oeminf);
                             Driver iniDriver = new Driver(remoteINFFile);
 
-                            IResultObject driver = driverObjects?.Where(x => x.Properties["LocalizedDisplayName"].StringValue.Equals(iniDriver.Model)).FirstOrDefault();
+                            IResultObject driver = driverObjects?.Where(x => string.Equals(x.Properties["LocalizedDisplayName"].StringValue, iniDriver.Model)).FirstOrDefault();
       
                             string driverVersion = driver?["DriverVersion"].StringValue;
-                            Color textColor = driverVersion == null ? Color.Black : driverVersion == item["DriverVersion"].ToString() ? Color.Green : Color.Red;
+                            Color textColor = driverVersion == null ? Color.Black : driverVersion == installedVersion ? Color.Green : Color.Red;
 
                             result.Rows.Add(new ListViewItem()
                             {
                                 Text = provider,
                                 SubItems = {
                                     description,
-                                    item["DriverVersion"].ToString(),
+                                    installedVersion,
                                     driverVersion
                                 },
                                 Tag = oeminf,
@@ -134,14 +136,18 @@ namespace Layer8.DriverManager.PropertiesDialog
                                 Text = provider,
                                 SubItems = {
                                     description,
-                                    item["DriverVersion"].ToString(),
+                                    installedVersion,
                                  },
                                 Tag = oeminf
                             });
                         }
                     }
                 }
-                catch { }
+                catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException || ex is ManagementException)
+                {
+                    // One driver's INF that couldn't be read over admin$ leaves that row out, and says why in the log.
+                    Layer8.Layer8Log.GetLogger(typeof(ResultDriverComplianceControl)).Warn(string.Format("Driver Compliance on {0}: left out {1} ({2}): {3}", host, description, oeminf, ex.Message));
+                }
             }
 
             query = new ObjectQuery("SELECT * FROM Win32_ComputerSystem");
