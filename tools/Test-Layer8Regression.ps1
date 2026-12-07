@@ -1885,7 +1885,10 @@ $libraryChecks = {
         Test-Same 'Scheduled restart: the task removes itself an hour after' 'True' ($xmlText.Contains('<EndBoundary>2026-12-07T05:00:00Z</EndBoundary>') -and $xmlText.Contains('<DeleteExpiredTaskAfter>PT1H</DeleteExpiredTaskAfter>'))
         try {
             $taskXml = [xml]$xmlText
-            Test-Same 'Scheduled restart: shutdown.exe''s arguments, quotes in the message made safe' '/r /f /t 300 /d p:4:1 /c "Save ''now'', please"' $taskXml.Task.Actions.Exec.Arguments
+            $exec = @($taskXml.Task.Actions.Exec)
+            Test-Same 'Scheduled restart: shutdown.exe first, then msg.exe' 'shutdown.exe msg.exe' (($exec | ForEach-Object { Split-Path $_.Command -Leaf }) -join ' ')
+            Test-Same 'Scheduled restart: shutdown.exe''s arguments, quotes in the message made safe' '/r /f /t 300 /d p:4:1 /c "Save ''now'', please"' $exec[0].Arguments
+            Test-Same 'Scheduled restart: the message on every signed-in screen for the 5 minutes' '* /TIME:300 Save ''now'', please' $exec[1].Arguments
         }
         catch { Add-Check FAIL 'Scheduled restart: the task XML parses' $_.Exception.Message }
         $clean = Get-Method $restart 'CleanMessage'

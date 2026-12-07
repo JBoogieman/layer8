@@ -65,14 +65,25 @@ namespace Layer8.Device
                    "    <DeleteExpiredTaskAfter>PT1H</DeleteExpiredTaskAfter>\n" +
                    "    <Enabled>true</Enabled>\n" +
                    "  </Settings>\n" +
+                   // shutdown.exe first: the restart mustn't hang on the message. Its own warning comes from session 0,
+                   // and on DEV02 (Windows 11 build 26300, Dec 6) nobody signed in saw it, so msg.exe puts the message on
+                   // every signed-in user's screen too, as Send Message does. msg.exe failing (nobody signed in, or a
+                   // Home edition without it) doesn't stop the restart, which has already started.
                    "  <Actions Context=\"System\">\n" +
                    "    <Exec>\n" +
                    "      <Command>%SystemRoot%\\System32\\shutdown.exe</Command>\n" +
                    "      <Arguments>" + SecurityElement.Escape(arguments) + "</Arguments>\n" +
                    "    </Exec>\n" +
+                   "    <Exec>\n" +
+                   "      <Command>%SystemRoot%\\System32\\msg.exe</Command>\n" +
+                   "      <Arguments>" + SecurityElement.Escape(MessageArguments(message)) + "</Arguments>\n" +
+                   "    </Exec>\n" +
                    "  </Actions>\n" +
                    "</Task>\n";
         }
+
+        /// <summary>msg.exe's arguments: every session, gone after the 5 minutes. msg.exe reads the rest of its line as the message.</summary>
+        internal static string MessageArguments(string message) => "* /TIME:300 " + CleanMessage(message);
 
         /// <summary>The message as shutdown.exe can take it: one line, no quotes, not too long.</summary>
         internal static string CleanMessage(string message)

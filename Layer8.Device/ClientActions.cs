@@ -1394,6 +1394,17 @@ namespace Layer8.Device
                     }
                 }
             }
+            // Windows' own warning for a remote restart comes from session 0, and on DEV02 (Windows 11 build 26300)
+            // the signed-in user saw nothing; msg.exe puts the message on their screen, as Send Message does. Best effort:
+            // the restart is already under way.
+            try
+            {
+                StartRemoteProcess(host, "msg.exe " + RestartSchedule.MessageArguments(message), "msg.exe");
+            }
+            catch (Exception ex) when (ex is ManagementException || ex is UnauthorizedAccessException || ex is FileNotFoundException || ex is InvalidOperationException)
+            {
+                log.Warn("Couldn't show the restart message on " + host, ex);
+            }
             log.InfoFormat("Restart requested on {0}, in 5 minutes", host);
             return replaced.HasValue ? "Restarting in 5 minutes (replaces the restart scheduled for later)" : "Restarting in 5 minutes";
         }
