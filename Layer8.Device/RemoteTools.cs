@@ -84,7 +84,7 @@ namespace Layer8.Device
         private static string lastLog = "AppEnforce";
 
         // A log name typed into the picker ends up in a path, so only plain file-name characters.
-        private static readonly Regex ValidLogName = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,99}$");
+        private static readonly Regex ValidLogName = new Regex(@"^[A-Za-z0-9][A-Za-z0-9_.\-]{0,99}\z");
 
         private static void OpenClientLogs(ActionDescription action, List<string> names)
         {

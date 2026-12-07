@@ -100,7 +100,7 @@ namespace Layer8.Device
     /// <summary>A program on the Programs tab, for Uninstall.</summary>
     internal sealed class InstalledProgram
     {
-        private static readonly Regex ProductCode = new Regex(@"^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}$", RegexOptions.Compiled);
+        private static readonly Regex ProductCode = new Regex(@"^\{[0-9A-Fa-f]{8}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{4}-[0-9A-Fa-f]{12}\}\z", RegexOptions.Compiled);
 
         public string Name, Version;
 

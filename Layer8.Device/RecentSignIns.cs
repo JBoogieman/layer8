@@ -207,10 +207,10 @@ namespace Layer8.Device
 
         // Domain and local accounts, the only people. Windows' own sessions have S-1-5-90- (DWM) and S-1-5-96- (UMFD)
         // SIDs. Digits only, since a ProfileList SID becomes part of a WMI path.
-        private static readonly Regex AccountSid = new Regex(@"^S-1-5-21(-\d+)+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex AccountSid = new Regex(@"^S-1-5-21(-\d+)+\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         // Windows setup's temporary account: DESKTOP-VK8SRNF\defaultuser0 signed in during DEV02's setup (Nov 8).
-        private static readonly Regex SetupAccount = new Regex(@"^defaultuser\d+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex SetupAccount = new Regex(@"^defaultuser\d+\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
         /// <summary>
         /// One device's sign-ins: from the device when it answers, from the site's record when it's offline. The two

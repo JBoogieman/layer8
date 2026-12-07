@@ -1335,6 +1335,7 @@ $libraryChecks = {
                 @('..\evil', $false, 'a name with ..\'),
                 @('\\CM01\Share', $false, 'a share'),
                 @('x64 Unknown Computer (x64 Unknown Computer)', $false, 'an unknown computer record'),
+                @("DEV02`n", $false, 'a name with a newline after it'),
                 @($null, $false, 'nothing'))) {
             Test-Same "Computer name: $($case[2])" $case[1] $isComputer.Invoke($null, [object[]]@($case[0]))
         }

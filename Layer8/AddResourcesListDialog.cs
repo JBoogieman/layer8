@@ -23,7 +23,7 @@ namespace Layer8.CollectionManagement
         // The rule Layer8.Device.RemoteTools.IsComputerName uses: letters, digits, dots, hyphens, underscores.
         // A line with anything else (an apostrophe, a second pasted column) isn't a computer name, and in the
         // query it would break the WQL or change what it matches.
-        private static readonly Regex ComputerName = new Regex(@"^[A-Za-z0-9][A-Za-z0-9.\-_]{0,254}$");
+        private static readonly Regex ComputerName = new Regex(@"^[A-Za-z0-9][A-Za-z0-9.\-_]{0,254}\z");
 
         public AddResourcesListDialog()
         {

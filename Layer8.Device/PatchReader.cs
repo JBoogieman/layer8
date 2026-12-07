@@ -214,7 +214,7 @@ namespace Layer8.Device
         private const string Restart = "Power and Users > Restart Computer";
         private const string RestartService = "Fix > Restart SMS Agent Host Service";
 
-        private static readonly Regex GuidText = new Regex(@"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex GuidText = new Regex(@"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex Guids = new Regex(@"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex ExtensionError = new Regex(@"<ErrorCode>\s*(-?\d+)\s*</ErrorCode>", RegexOptions.CultureInvariant);
 

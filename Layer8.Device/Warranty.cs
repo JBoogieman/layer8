@@ -88,7 +88,7 @@ namespace Layer8.Device
 
         // What a real serial looks like: letters, digits and dashes, 4 to 30 of them. Anything else (a VM's
         // "VMware-56 4d ..." or a QEMU UUID with spaces) gets no link. Checked before the serial goes in an address.
-        private static readonly Regex SerialShape = new Regex(@"^[A-Za-z0-9-]{4,30}$", RegexOptions.CultureInvariant);
+        private static readonly Regex SerialShape = new Regex(@"^[A-Za-z0-9-]{4,30}\z", RegexOptions.CultureInvariant);
 
         /// <summary>The vendor a manufacturer name means, as hardware inventory spells it ("Dell Inc.", "LENOVO", "HP", "Hewlett-Packard").</summary>
         internal static WarrantyVendor VendorOf(string manufacturer)

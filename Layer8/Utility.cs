@@ -427,7 +427,7 @@ namespace Layer8
 
         // Letters, digits, dots, hyphens and underscores: a NetBIOS name or an FQDN, never a path or a command line.
         private static readonly System.Text.RegularExpressions.Regex ComputerNamePattern =
-            new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9][A-Za-z0-9.\-_]{0,254}$");
+            new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9][A-Za-z0-9.\-_]{0,254}\z");
 
         /// <summary>
         /// True for names that can be a computer name. ConfigMgr also lists placeholder records such as
