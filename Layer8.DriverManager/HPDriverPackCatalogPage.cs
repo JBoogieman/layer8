@@ -29,7 +29,7 @@ namespace Layer8.DriverManager
         private readonly DriverPackDownloads downloads = new DriverPackDownloads();
         private int totalPacks;
         private int downloadedPacks = 0;
-        private readonly int extracted = 1;
+        private int extractedPacks;
         private string currentDownloadFileName;
         private string currentModel;
         private HPDriverPackage currentPackage;
@@ -354,14 +354,14 @@ namespace Layer8.DriverManager
 
         private void Client_DownloadProgressChanged(object sender, DownloadProgressChangedEventArgs e)
         {
-            // I hate calculating progress bars
-            double bytesIn = double.Parse(e.BytesReceived.ToString());
-            double totalBytes = double.Parse(e.TotalBytesToReceive.ToString());
-            double percentage = bytesIn / totalBytes * 100;
-            double start = 100 / totalPacks * downloadedPacks;
-            backgroundWorker.ReportProgress(Convert.ToInt32((start + (percentage / totalPacks)) * 0.5),
-                string.Format("Downloading: {0} - {1} of {2}", currentModel, Utility.FormatBytes(bytesIn, "0"), Utility.FormatBytes(totalBytes, "0")
-                ));
+            // TotalBytesToReceive is -1 when the server sends no length; the division is in doubles, so packs past the
+            // first move the bar too.
+            double bytesIn = e.BytesReceived;
+            double totalBytes = e.TotalBytesToReceive > 0 ? e.TotalBytesToReceive : 1;
+            double percentage = Math.Min(100, bytesIn / totalBytes * 100);
+            double start = 100.0 / Math.Max(1, totalPacks) * downloadedPacks;
+            backgroundWorker.ReportProgress(Convert.ToInt32((start + (percentage / Math.Max(1, totalPacks))) * 0.5),
+                string.Format("Downloading: {0} - {1} of {2}", currentModel, Utility.FormatBytes(bytesIn, "0"), Utility.FormatBytes(totalBytes, "0")));
         }
 
         private void Client_DownloadFileCompleted(object sender, AsyncCompletedEventArgs e)
@@ -370,7 +370,7 @@ namespace Layer8.DriverManager
             {
                 if (e.Error != null)
                 {
-                    error.Add(currentModel, "Could download driver pack: " + e.Error.Message);
+                    error[currentModel] = "Could download driver pack: " + e.Error.Message;
                 }
                 else
                 {
@@ -415,8 +415,7 @@ namespace Layer8.DriverManager
                 HPDriverPackage package = data.Key;
                 currentModel = package.Model;
 
-                // update my best friend the progress bar
-                backgroundWorker.ReportProgress(Convert.ToInt32(50 + ((50 / totalPacks * extracted) * 0.5)), string.Format("Processing {0} : extracting to temp folder", currentModel));
+                backgroundWorker.ReportProgress(ExtractProgress(0), string.Format("Processing {0} : extracting to temp folder", currentModel));
                 // generate model folder name
 
                 // hp sp extract does not work directly to network share, put in temp folder first and than copy to share
@@ -440,8 +439,7 @@ namespace Layer8.DriverManager
                     int exitCode = Authenticode.RunCopy(data.Value, copy => Authenticode.RequireSignedBy(copy, Authenticode.HPSigner, "HP"),
                         HPDriverPackage.ExtractArguments(tempFolder), elevate: true, timeout: TimeSpan.FromHours(1));
 
-                    // update my best friend the progress bar
-                    backgroundWorker.ReportProgress(Convert.ToInt32(50 + ((100 / totalPacks * extracted) * 0.5) - 1), string.Format("Processing {0} : moving to destination folder", currentModel));
+                    backgroundWorker.ReportProgress(ExtractProgress(0.5), string.Format("Processing {0} : moving to destination folder", currentModel));
 
                     // A SoftPaq can exit having unpacked nothing (HP's wrapper did, given switches it doesn't
                     // know). An empty folder would be copied in with its .version file and reported as imported.
@@ -472,7 +470,7 @@ namespace Layer8.DriverManager
                 }
                 catch (Exception ex)
                 {
-                    error.Add(currentModel, "Cannot extract driver pack: " + ex.Message);
+                    error[currentModel] = "Cannot extract driver pack: " + ex.Message;
                     Utility.DeleteTempFolder(Path.Combine(tempFolderPath, "extract"), tempFolder);
                     downloads.Failed(data.Value, currentModel);
 
@@ -492,8 +490,15 @@ namespace Layer8.DriverManager
             }
         }
 
+        /// <summary>The bar's second half: step 0 when a pack starts unpacking, 0.5 when it's being copied.</summary>
+        private int ExtractProgress(double step)
+        {
+            return Convert.ToInt32(50 + 50.0 * (extractedPacks + step) / Math.Max(1, totalPacks));
+        }
+
         private void CheckExtractQueueCompleted()
         {
+            ++extractedPacks;
             // if queue is still active download next file
             if (_extractFiles.Count > 0)
             {

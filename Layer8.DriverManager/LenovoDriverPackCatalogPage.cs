@@ -37,7 +37,7 @@ namespace Layer8.DriverManager
         private readonly DriverPackDownloads downloads = new DriverPackDownloads();
         private int totalPacks;
         private int downloadedPacks = 0;
-        private readonly int extracted = 1;
+        private int extractedPacks;
         private string currentDownloadFileName;
         private string currentModel;
         private LenovoDriverPackage currentPackage;
@@ -344,11 +344,13 @@ namespace Layer8.DriverManager
 
         private void Client_DownloadProgressChanged(object sender, DownloadProgressChangedEventArgs e)
         {
+            // TotalBytesToReceive is -1 when the server sends no length; the division is in doubles, so packs past the
+            // first move the bar too.
             double bytesIn = e.BytesReceived;
             double totalBytes = e.TotalBytesToReceive > 0 ? e.TotalBytesToReceive : 1;
-            double percentage = bytesIn / totalBytes * 100;
-            double start = 100.0 / totalPacks * downloadedPacks;
-            backgroundWorker.ReportProgress(Convert.ToInt32((start + (percentage / totalPacks)) * 0.5),
+            double percentage = Math.Min(100, bytesIn / totalBytes * 100);
+            double start = 100.0 / Math.Max(1, totalPacks) * downloadedPacks;
+            backgroundWorker.ReportProgress(Convert.ToInt32((start + (percentage / Math.Max(1, totalPacks))) * 0.5),
                 string.Format("Downloading: {0} - {1} of {2}", currentModel, Utility.FormatBytes(bytesIn, "0"), Utility.FormatBytes(totalBytes, "0")));
         }
 
@@ -398,7 +400,7 @@ namespace Layer8.DriverManager
             LenovoDriverPackage package = data.Key;
             currentModel = package.DisplayName;
 
-            backgroundWorker.ReportProgress(Convert.ToInt32(50 + ((50.0 / totalPacks * extracted) * 0.5)), string.Format("Processing {0} : extracting to temp folder", currentModel));
+            backgroundWorker.ReportProgress(ExtractProgress(0), string.Format("Processing {0} : extracting to temp folder", currentModel));
 
             // Extract to the local temp folder first, then copy to the (often network) source folder.
             string tempFolder = Path.Combine(tempFolderPath, "extract", package.FolderName);
@@ -424,7 +426,7 @@ namespace Layer8.DriverManager
                     Authenticode.RequireSignedBy(copy, Authenticode.LenovoSigner, "Lenovo");
                 }, LenovoDriverPackage.ExtractArguments(tempFolder), elevate: true, timeout: TimeSpan.FromHours(1));
 
-                backgroundWorker.ReportProgress(Convert.ToInt32(50 + ((100.0 / totalPacks * extracted) * 0.5) - 1), string.Format("Processing {0} : moving to destination folder", currentModel));
+                backgroundWorker.ReportProgress(ExtractProgress(0.5), string.Format("Processing {0} : moving to destination folder", currentModel));
 
                 if (!Directory.Exists(tempFolder) || !Directory.EnumerateFileSystemEntries(tempFolder).Any())
                     throw new DirectoryNotFoundException(string.Format("The pack extracted nothing into {0} (exit code {1})", tempFolder, exitCode));
@@ -463,8 +465,15 @@ namespace Layer8.DriverManager
             CheckExtractQueueCompleted();
         }
 
+        /// <summary>The bar's second half: step 0 when a pack starts unpacking, 0.5 when it's being copied.</summary>
+        private int ExtractProgress(double step)
+        {
+            return Convert.ToInt32(50 + 50.0 * (extractedPacks + step) / Math.Max(1, totalPacks));
+        }
+
         private void CheckExtractQueueCompleted()
         {
+            ++extractedPacks;
             if (_extractFiles.Count > 0)
             {
                 ExtractFiles();
