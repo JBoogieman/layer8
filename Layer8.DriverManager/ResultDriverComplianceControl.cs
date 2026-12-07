@@ -20,6 +20,9 @@ namespace Layer8.DriverManager.PropertiesDialog
         // The package picked with Browse: the box shows its display name (name and version), which no query matches.
         private string selectedPackageId;
 
+        private readonly ListSorting sorting;
+
+
         public ResultDriverComplianceControl(SmsPageData pageData)
           : base(pageData)
         {
@@ -28,6 +31,8 @@ namespace Layer8.DriverManager.PropertiesDialog
             buttonRefresh.Image = new Icon(Properties.Resources.reload, new Size(16, 16)).ToBitmap();
 
             Title = "Driver Compliance";
+            // Sorts numbers by value and names the way Explorer does, not by the console's text sort (issue #3).
+            sorting = new ListSorting(listViewDrivers);
         }
 
         public override void InitializePageControl()
@@ -179,6 +184,7 @@ namespace Layer8.DriverManager.PropertiesDialog
                     backgroundWorker = null;
                     UseWaitCursor = false;
                     listViewDrivers.IsLoading = false;
+                    sorting.Apply();
                     listViewDrivers.UpdateColumnWidth(columnHeaderDescription);
                     buttonRefresh.Enabled = true;
                 }

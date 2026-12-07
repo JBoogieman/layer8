@@ -15,6 +15,9 @@ namespace Layer8.Device.PropertiesDialog
     {
         private BackgroundWorker backgroundWorker;
 
+        private readonly ListSorting sorting;
+
+
         public ResultSUComplianceControl(SmsPageData pageData)
           : base(pageData)
         {
@@ -23,6 +26,8 @@ namespace Layer8.Device.PropertiesDialog
             buttonSURefresh.Image = new Icon(Properties.Resources.reload, new Size(16, 16)).ToBitmap();
 
             Title = "Software Updates Compliance";
+            // Sorts numbers by value and names the way Explorer does, not by the console's text sort (issue #3).
+            sorting = new ListSorting(listViewSoftwareUpdates);
         }
 
         public override void InitializePageControl()
@@ -154,6 +159,7 @@ namespace Layer8.Device.PropertiesDialog
                     backgroundWorker = null;
                     UseWaitCursor = false;
                     listViewSoftwareUpdates.IsLoading = false;
+                    sorting.Apply();
                     listViewSoftwareUpdates.UpdateColumnWidth(columnHeaderAssignment);
                     buttonSURefresh.Enabled = true;
                 }

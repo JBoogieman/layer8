@@ -18,6 +18,9 @@ namespace Layer8.Device.PropertiesDialog
     {
         private BackgroundWorker backgroundWorker;
 
+        private readonly ListSorting sorting;
+
+
         public ResultClientHealthControl(SmsPageData pageData)
           : base(pageData)
         {
@@ -27,6 +30,8 @@ namespace Layer8.Device.PropertiesDialog
             buttonEval.Image = new Icon(Properties.Resources.activate, new Size(16, 16)).ToBitmap();
 
             Title = "Client Health";
+            // Sorts numbers by value and names the way Explorer does, not by the console's text sort (issue #3).
+            sorting = new ListSorting(listViewClientHealth);
         }
 
         public override void InitializePageControl()
@@ -128,6 +133,7 @@ namespace Layer8.Device.PropertiesDialog
                     backgroundWorker = null;
                     UseWaitCursor = false;
                     listViewClientHealth.IsLoading = false;
+                    sorting.Apply();
                     listViewClientHealth.UpdateColumnWidth(columnHeaderDescription);
                     buttonRefresh.Enabled = true;
                 }
