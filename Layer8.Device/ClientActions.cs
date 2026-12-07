@@ -1414,10 +1414,11 @@ namespace Layer8.Device
             DateTime? scheduled = RestartSchedule.Remove(host);
             StartRemoteProcess(host, "shutdown.exe /a", "shutdown.exe");
             log.InfoFormat("Restart cancel requested on {0}{1}", host, scheduled.HasValue ? string.Format(" (removed the restart scheduled for {0:u})", scheduled) : string.Empty);
-            if (!scheduled.HasValue) return "No restart scheduled from Layer8; asked Windows to stop any restart countdown";
+            // Short: it's the Status column. The log line above has the whole story.
+            if (!scheduled.HasValue) return "No scheduled restart; countdown stopped if any";
             return scheduled.Value == DateTime.MinValue
-                ? "Removed the scheduled restart, and asked Windows to stop any restart countdown"
-                : string.Format("Removed the restart scheduled for {0:t} {0:ddd M/d} (your time), and asked Windows to stop any restart countdown", scheduled.Value.ToLocalTime());
+                ? "Removed the scheduled restart; countdown stopped if any"
+                : string.Format("Removed the {0:t} {0:ddd M/d} restart; countdown stopped if any", scheduled.Value.ToLocalTime());
         }
 
         /// <summary>The longest message msg.exe passes on whole.</summary>
