@@ -1347,6 +1347,14 @@ $libraryChecks = {
                 @($null, $false, 'nothing'))) {
             Test-Same "Computer name: $($case[2])" $case[1] $isComputer.Invoke($null, [object[]]@($case[0]))
         }
+        # Catalog download times in the registry (audit C2): round-trip format, old region-format values still read,
+        # and anything unreadable means "long ago" (download again) instead of an error opening the HP wizard.
+        $parseSaved = Get-Method $utility 'ParseSavedTime'
+        $sample = New-Object DateTime 2026, 12, 6, 19, 30, 5
+        Test-Same 'Saved time: round-trip format reads back' $sample ($parseSaved.Invoke($null, [object[]]@($sample.ToString('o', [Globalization.CultureInfo]::InvariantCulture))))
+        Test-Same 'Saved time: the old region format still reads' $sample ($parseSaved.Invoke($null, [object[]]@($sample.ToString())))
+        Test-Same 'Saved time: something unreadable is long ago' ([DateTime]::MinValue) ($parseSaved.Invoke($null, [object[]]@('31.31.2026 99:99')))
+
         $getWmiScope = Get-Method $utility 'GetWMIScope'
         try { [void]$getWmiScope.Invoke($null, [object[]]@('..\..\evil', 'cimv2', $null, $null)); $refused = $null } catch { $refused = Get-Message $_.Exception }
         Test-Text 'WMI connection: a name that isn''t a computer name is refused' $refused "isn't a computer name"

@@ -96,7 +96,7 @@ namespace Layer8.DriverManager
                 comboBoxOS.Enabled = true;
             }
             // A catalog downloaded in the last hour is used again.
-            else if (File.Exists(CatalogFile) && DateTime.TryParse(registry.ReadString("LenovoCatalogDownloadTime"), out DateTime downloaded) && downloaded.AddHours(1) > DateTime.Now)
+            else if (File.Exists(CatalogFile) && Utility.ParseSavedTime(registry.ReadString("LenovoCatalogDownloadTime")).AddHours(1) > DateTime.Now)
             {
                 downloadedCatalog = true;
                 comboBoxOS.Enabled = true;
@@ -205,7 +205,7 @@ namespace Layer8.DriverManager
                 Layer8.Layer8Log.GetLogger(GetType()).InfoFormat("Downloaded the Lenovo catalog ({0})", Utility.FormatBytes(new FileInfo(CatalogFile).Length));
 
                 downloadedCatalog = true;
-                registry.Write("LenovoCatalogDownloadTime", DateTime.Now.ToString());
+                registry.Write("LenovoCatalogDownloadTime", DateTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture));
             }
 
             worker.ReportProgress(100, "Done");

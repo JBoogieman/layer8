@@ -861,6 +861,18 @@ namespace Layer8
             return -1;
         }
 
+        /// <summary>
+        /// A local time Layer8 saved in the registry: round-trip format ("o") since 1.5, or the region format older
+        /// versions wrote. Anything that doesn't read, such as a region-format time after the region changed, is
+        /// DateTime.MinValue, which only means "long ago": the catalog is downloaded again.
+        /// </summary>
+        public static DateTime ParseSavedTime(string text)
+        {
+            if (DateTime.TryParseExact(text, "o", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime saved)) return saved;
+            if (DateTime.TryParse(text, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.None, out saved)) return saved;
+            return DateTime.MinValue;
+        }
+
         public static long GetFileSize(string url)
         {
             return GetFileSize(new Uri(url)); 
