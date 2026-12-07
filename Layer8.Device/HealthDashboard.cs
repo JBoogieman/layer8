@@ -379,7 +379,8 @@ namespace Layer8.Device
                 WrapContents = true,
                 Padding = new Padding(9, 10, 9, 2),
             };
-            allTile = AddTile("Devices", "Every device in " + scope + ". Click to show them all", Tone.Neutral, row => true);
+            // Placeholder records (x64 Unknown Computer, Provisioning Device) aren't machines: not counted, not listed.
+            allTile = AddTile("Devices", "Every device in " + scope + ". Click to show them all", Tone.Neutral, row => RemoteTools.IsComputerName(row.Host));
             allTile.Selected = true;
             AddTile("Healthy", "Checked, with none of the issues on the other tiles", Tone.Good,
                 row => row.State == RowState.Checked && row.IssueNames().Count == 0);
@@ -690,6 +691,8 @@ namespace Layer8.Device
 
         private bool Matches(Row row)
         {
+            // Placeholder records stay out of the list; the line above it says how many were left out.
+            if (!RemoteTools.IsComputerName(row.Host)) return false;
             if (activeTile != null && !activeTile.Match(row)) return false;
             string text = filter.Text.Trim();
             if (text.Length == 0) return true;
@@ -838,7 +841,7 @@ namespace Layer8.Device
                 {
                     // Placeholder records (Unknown Computer, Provisioning Device) aren't machines.
                     state = RowState.Skipped;
-                    text = "Skipped: not a computer name";
+                    text = "Skipped: placeholder record, not a device";
                 }
                 else
                 {
@@ -1146,9 +1149,12 @@ namespace Layer8.Device
             if (actionNote != null) status.Text = actionNote + ". " + status.Text;
 
             int visible = list.Items.Count;
-            shown.Text = visible == rows.Count
-                ? "Showing all " + Count(rows.Count, "device")
-                : string.Format("Showing {0} of {1}{2}", visible, Count(rows.Count, "device"), activeTile != null ? ": " + activeTile.Caption : string.Empty);
+            int machines = rows.Count(row => RemoteTools.IsComputerName(row.Host));
+            int placeholders = rows.Count - machines;
+            shown.Text = (visible == machines
+                ? "Showing all " + Count(machines, "device")
+                : string.Format("Showing {0} of {1}{2}", visible, Count(machines, "device"), activeTile != null ? ": " + activeTile.Caption : string.Empty))
+                + (placeholders > 0 ? string.Format(" (left out {0})", Count(placeholders, "placeholder record")) : string.Empty);
             UpdateFixButton();
             UpdateWhyButton();
         }

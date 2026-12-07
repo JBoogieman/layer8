@@ -488,13 +488,20 @@ function Test-Dashboard {
         $list = $window.Find('List', '', 2000)
         $shown = @(Read-Grid $list)
         $script:dashboardRows = $shown
-        Test-Equal 'Devices in the grid' $expected.Rows.Count $shown.Count
-
-        # Placeholders: skipped by name, nothing read.
-        $skipped = @($shown | Where-Object { $_['Status'] -eq 'Skipped: not a computer name' } | ForEach-Object { $_['Device'] })
-        $expectedSkipped = @($expected.Rows.Values | Where-Object { $_['Status'] -eq 'Skipped: not a computer name' } | ForEach-Object { $_['Device'] })
-        if ((@($skipped | Sort-Object) -join '|') -ceq (@($expectedSkipped | Sort-Object) -join '|')) { Add-Result PASS 'Placeholders skipped by name' ($skipped -join ', ') }
-        else { Add-Result FAIL 'Placeholders skipped by name' "shown: $($skipped -join ', '); the script: $($expectedSkipped -join ', ')" }
+        # Placeholders (Unknown Computer, Provisioning Device) are skipped by name and, since 1.5, left out of the
+        # grid; the line above it says how many.
+        $expectedSkipped = @($expected.Rows.Values | Where-Object { $_['Status'] -like 'Skipped:*' } | ForEach-Object { $_['Device'] })
+        Test-Equal 'Devices in the grid' ($expected.Rows.Count - $expectedSkipped.Count) $shown.Count
+        $listed = @($shown | Where-Object { $expectedSkipped -contains $_['Device'] } | ForEach-Object { $_['Device'] })
+        if ($listed) { Add-Result FAIL 'Placeholders left out of the grid' "still listed: $($listed -join ', ')" }
+        else { Add-Result PASS 'Placeholders left out of the grid' $(if ($expectedSkipped) { $expectedSkipped -join ', ' } else { 'none in this collection' }) }
+        if ($expectedSkipped) {
+            $note = $window.FindLike('Text', 'Showing .*', 2000)
+            $want = '(left out {0} placeholder record{1})' -f $expectedSkipped.Count, $(if ($expectedSkipped.Count -eq 1) { '' } else { 's' })
+            if ($note -and $note.Name.EndsWith($want)) { Add-Result PASS 'Placeholders counted above the grid' $note.Name }
+            else { Add-Result FAIL 'Placeholders counted above the grid' "expected the line to end '$want', got '$(if ($note) { $note.Name })'" }
+        }
+        $skipped = @()
 
         # The columns that must read what the script read, and those that move with the clock.
         $exact = [ordered]@{ Status = 'Status'; 'Signed in' = 'Signed in'; 'C: free' = 'C: free'; Restart = 'Restart'; BitLocker = 'BitLocker'

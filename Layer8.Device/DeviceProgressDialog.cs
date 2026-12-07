@@ -431,7 +431,7 @@ namespace Layer8.Device
             if (!RemoteTools.IsComputerName(item.Text))
             {
                 Interlocked.Increment(ref skipped);
-                SetStatus(item, "Skipped: not a computer name");
+                SetStatus(item, "Skipped: placeholder record, not a device");
                 OnUiThread(UpdateProgress);
                 return;
             }

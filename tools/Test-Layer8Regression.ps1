@@ -2963,7 +2963,7 @@ function Test-Devices {
 
     $rows = foreach ($member in $members) {
         if ($member.Name -notmatch $computerName) {
-            $row = [pscustomobject]@{ Device = $member.Name; State = 'Skipped'; Status = 'Skipped: not a computer name'; IssueSet = (New-Object 'System.Collections.Generic.HashSet[string]'); Unread = @(); NotReporting = $false; 'Policy request' = ''; Issues = ''; Raw = @{} }
+            $row = [pscustomobject]@{ Device = $member.Name; State = 'Skipped'; Status = 'Skipped: placeholder record, not a device'; IssueSet = (New-Object 'System.Collections.Generic.HashSet[string]'); Unread = @(); NotReporting = $false; 'Policy request' = ''; Issues = ''; Raw = @{} }
         }
         else {
             Write-Host "  ...  reading $($member.Name)" -ForegroundColor DarkGray
@@ -3167,7 +3167,7 @@ public static class Layer8ToolRunner
         if (!(bool)isComputerName.Invoke(null, new object[] { call.Device }))
         {
             state = "Skipped";
-            text = "Skipped: not a computer name";
+            text = "Skipped: placeholder record, not a device";
         }
         else
         {
