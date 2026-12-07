@@ -371,7 +371,7 @@ namespace Layer8.DriverManager
             {
                 if (e.Error != null)
                 {
-                    error[currentModel] = "Could download driver pack: " + e.Error.Message;
+                    error[currentModel] = "Couldn't download the driver pack: " + e.Error.Message;
                 }
                 else
                 {

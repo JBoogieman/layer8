@@ -114,7 +114,7 @@
             this.columnNotification.Items.AddRange(new object[] {
             "Hide all notifications",
             "Show only restart notification",
-            "Show all notifactions"});
+            "Show all notifications"});
             this.columnNotification.Name = "columnNotification";
             this.columnNotification.Resizable = System.Windows.Forms.DataGridViewTriState.True;
             this.columnNotification.Width = 66;

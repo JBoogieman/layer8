@@ -438,6 +438,14 @@ function Test-Security {
     if ($elevated) { Add-Result FAIL 'Elevated runs only through RunCopy' (($elevated | ForEach-Object { '{0}:{1}' -f $_.Filename, $_.LineNumber }) -join ', ') }
     else { Add-Result PASS 'Elevated runs only through RunCopy' 'no "RunAs" outside Authenticode.cs' }
 
+    # Misspellings found in what admins read (audit U1), so they don't come back. Not a security check; it reads the
+    # same source files, so it lives here.
+    $typos = @(Get-ChildItem -LiteralPath $repo -Recurse -Filter *.cs -File |
+        Where-Object { $_.FullName -notmatch '\\(Build|obj|bin)\\' } |
+        Select-String -Pattern 'requirments|retrive|admininistrator|notifcation|notifaction|"Could download')
+    if ($typos) { Add-Result FAIL 'Spelling in what admins read' (($typos | ForEach-Object { '{0}:{1}' -f $_.Filename, $_.LineNumber }) -join ', ') }
+    else { Add-Result PASS 'Spelling in what admins read' 'none of the misspellings fixed in 1.5' }
+
     # C#: the analyzers run inside the build and write each project's results as SARIF (Directory.Build.*).
     $analysisDir = Join-Path $repo 'Build\Analysis\Release'
     foreach ($project in $analyzedProjects.Keys) {

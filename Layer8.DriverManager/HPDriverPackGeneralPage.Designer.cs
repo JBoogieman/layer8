@@ -85,7 +85,7 @@
             // 
             this.comboBoxOS.FormattingEnabled = true;
             this.comboBoxOS.Items.AddRange(new object[] {
-            "Click here to retrive OS list"});
+            "Click here to retrieve the OS list"});
             this.comboBoxOS.Location = new System.Drawing.Point(21, 162);
             this.comboBoxOS.Name = "comboBoxOS";
             this.comboBoxOS.Size = new System.Drawing.Size(188, 21);
