@@ -150,6 +150,7 @@
       <DependentUpon>RemoveRetiredContentPage.cs</DependentUpon>
     </Compile>
     <Compile Include="TaskSequenceImportExport.cs" />
+    <Compile Include="FilterTextBox.cs" />
     <Compile Include="ListViewSorter.cs" />
     <Compile Include="Utility.cs" />
   </ItemGroup>

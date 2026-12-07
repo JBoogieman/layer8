@@ -57,8 +57,7 @@ namespace Layer8.Device
             MinimizeBox = false;
 
             Label question = new Label { Text = "Move the computer objects to:", Location = new Point(12, 12), AutoSize = true };
-            Label filterLabel = new Label { Text = "Filter:", Location = new Point(12, 39), AutoSize = true };
-            filter = new TextBox { Location = new Point(52, 36), Size = new Size(260, 20) };
+            filter = new FilterTextBox { Location = new Point(12, 36), Size = new Size(300, 20) };
             list = new ListView
             {
                 Location = new Point(12, 64),
@@ -83,7 +82,7 @@ namespace Layer8.Device
             };
             ok = new Button { Text = "OK", Location = new Point(452, 386), Size = new Size(75, 23), Anchor = AnchorStyles.Bottom | AnchorStyles.Right, Enabled = false };
             Button cancelButton = new Button { Text = "Cancel", DialogResult = DialogResult.Cancel, Location = new Point(533, 386), Size = new Size(75, 23), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
-            Controls.AddRange(new Control[] { question, filterLabel, filter, list, status, ok, cancelButton });
+            Controls.AddRange(new Control[] { question, filter, list, status, ok, cancelButton });
             AcceptButton = ok;
             CancelButton = cancelButton;
 

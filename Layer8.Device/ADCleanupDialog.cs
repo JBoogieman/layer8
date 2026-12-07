@@ -117,12 +117,11 @@ namespace Layer8.Device
                 "Site records from another domain or a workgroup (only this domain is read), and records two computer objects could be: the Notes column says which");
 
             Panel filterBar = new Panel { Dock = DockStyle.Top, Height = 32 };
-            Label filterLabel = new Label { Text = "Filter:", Location = new Point(12, 9), AutoSize = true };
-            filter = new TextBox { Location = new Point(52, 6), Size = new Size(260, 20) };
+            filter = new FilterTextBox { Location = new Point(12, 6), Size = new Size(300, 20) };
             workstationsOnly = new CheckBox { Text = "Workstations only", Location = new Point(326, 7), AutoSize = true };
             tips.SetToolTip(workstationsOnly, "Leave out servers and domain controllers, by the operating system AD or the site has for them. Many have no client on purpose");
             shown = new Label { Location = new Point(460, 9), AutoSize = true };
-            filterBar.Controls.AddRange(new Control[] { filterLabel, filter, workstationsOnly, shown });
+            filterBar.Controls.AddRange(new Control[] { filter, workstationsOnly, shown });
 
             list = new ListView
             {

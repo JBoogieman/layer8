@@ -779,8 +779,7 @@ namespace Layer8.Device
             ShowIcon = false;
             MinimizeBox = false;
 
-            Label filterLabel = new Label { Text = "Filter:", Location = new Point(12, 15), AutoSize = true };
-            filter = new TextBox { Location = new Point(52, 12), Size = new Size(260, 20) };
+            filter = new FilterTextBox { Location = new Point(12, 12), Size = new Size(300, 20) };
             tabs = new TabControl { Location = new Point(12, 40), Size = new Size(876, 472), Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right };
             status = new Label { Location = new Point(12, 524), Size = new Size(540, 23), Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, AutoEllipsis = true, TextAlign = ContentAlignment.MiddleLeft };
             Button refresh = new Button { Text = "Refresh", Location = new Point(570, 524), Size = new Size(75, 23), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
@@ -795,7 +794,7 @@ namespace Layer8.Device
             export.Click += (s, e) => Export(Current);
             Shown += (s, e) => { ShowButtons(); LoadIfNeeded(Current); };
 
-            Controls.AddRange(new Control[] { filterLabel, filter, tabs, status, refresh, copy, export, close });
+            Controls.AddRange(new Control[] { filter, tabs, status, refresh, copy, export, close });
             CancelButton = close;
             ResumeLayout(false);
         }

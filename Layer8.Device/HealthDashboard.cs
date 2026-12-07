@@ -420,10 +420,9 @@ namespace Layer8.Device
             ShowPrevious();
 
             Panel filterBar = new Panel { Dock = DockStyle.Top, Height = 32 };
-            Label filterLabel = new Label { Text = "Filter:", Location = new Point(12, 9), AutoSize = true };
-            filter = new TextBox { Location = new Point(52, 6), Size = new Size(260, 20) };
+            filter = new FilterTextBox { Location = new Point(12, 6), Size = new Size(300, 20) };
             shown = new Label { Location = new Point(324, 9), AutoSize = true };
-            filterBar.Controls.AddRange(new Control[] { filterLabel, filter, shown });
+            filterBar.Controls.AddRange(new Control[] { filter, shown });
 
             list = new ListView
             {
