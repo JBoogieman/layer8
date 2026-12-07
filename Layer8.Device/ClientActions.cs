@@ -1264,7 +1264,16 @@ namespace Layer8.Device
         /// <summary>Runs the client's own health check (CcmEval.exe), which repairs what it can and writes CcmEval.log.</summary>
         public static string ClientHealthCheck(IResultObject resultObject)
         {
-            string host = resultObject["Name"].StringValue;
+            return StartHealthCheck(resultObject["Name"].StringValue);
+        }
+
+        /// <summary>
+        /// Starts the client's own health check (CcmEval.exe) on the device, hidden, through the checked WMI connection.
+        /// Also the device's Client Health tab's Run button. Not an overload of ClientHealthCheck: the menu finds that
+        /// by name.
+        /// </summary>
+        internal static string StartHealthCheck(string host)
+        {
             ManagementObject os = Utility.GetFirstWMIInstance(Utility.GetWMIScope(host, "cimv2"), "SELECT WindowsDirectory FROM Win32_OperatingSystem");
             string windows = os?["WindowsDirectory"] as string ?? @"C:\Windows";
             StartRemoteProcess(host, "\"" + Path.Combine(windows, @"CCM\CcmEval.exe") + "\"", "CcmEval.exe");
