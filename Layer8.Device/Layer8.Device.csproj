@@ -118,6 +118,7 @@
     <Compile Include="RestartReader.cs" />
     <Compile Include="RestartSchedule.cs" />
     <Compile Include="Reachability.cs" />
+    <Compile Include="ProcessReader.cs" />
     <Compile Include="RecentSignIns.cs" />
     <Compile Include="Warranty.cs" />
     <Compile Include="WindowsSecurity.cs" />

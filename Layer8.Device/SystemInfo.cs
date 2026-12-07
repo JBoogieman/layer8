@@ -20,11 +20,10 @@ namespace Layer8.Device
     /// <summary>
     /// System Information on a device's Layer8 menu: one window with what you'd otherwise remote in for. Tabs for
     /// an overview (model, serial, Windows build, uptime, memory, disks, battery), installed programs, installed
-    /// updates, services, drivers, user profiles, recent sign-ins and local administrators. Each tab is read from the
-    /// device the first time it's opened (over WMI; sign-ins from its event logs), sorts by any column, filters as you
-    /// type, and copies or exports what's shown.
-    /// Reading changes nothing on the device. The one thing that does is Uninstall on the Programs tab, for a
-    /// Windows Installer program, after asking.
+    /// updates, services, running processes, drivers, user profiles, recent sign-ins and local administrators. Each tab is read from the device the first time it's opened (over WMI; sign-ins from its
+    /// event logs), sorts by any column, filters as you type, and copies or exports what's shown.
+    /// Reading changes nothing on the device. The two things that do ask first: Uninstall on the Programs tab, for a
+    /// Windows Installer program, and End Process on the Processes tab.
     /// </summary>
     public static class SystemInfo
     {
@@ -757,10 +756,19 @@ namespace Layer8.Device
             AddTabButton("Uninstall...", PrepareUninstall);
             AddTab("Updates", "update", SystemInfoReader.Updates);
             AddTab("Services", "service", SystemInfoReader.Services);
+            AddTab("Processes", "process", ProcessReader.Table);
+            AddTabButton("End Process...", ProcessReader.PrepareEnd);
             AddTab("Drivers", "driver", SystemInfoReader.Drivers);
             AddTab("Profiles", "profile", SystemInfoReader.Profiles);
             AddTab("Sign-ins", "user", SystemInfoReader.SignIns);
             AddTab("Administrators", "member", SystemInfoReader.Administrators);
+        }
+
+        /// <summary>What the selected rows of a tab stand for (their tags), in list order.</summary>
+        private static List<object> SelectedTags(Tab tab)
+        {
+            return tab.Table == null ? new List<object>() : tab.List.SelectedItems.Cast<ListViewItem>()
+                .Select(item => tab.Table.TagOf(item.Tag as InfoCell[])).Where(t => t != null).ToList();
         }
 
         /// <summary>An empty window titled "title: host"; AddTab fills it.</summary>
@@ -862,8 +870,7 @@ namespace Layer8.Device
         private void Act(Tab tab, string text, Func<IWin32Window, string, IList<object>, Func<string>> prepare)
         {
             if (acting || tab.Loading) return;
-            List<object> selected = tab.Table == null ? new List<object>() : tab.List.SelectedItems.Cast<ListViewItem>()
-                .Select(item => tab.Table.TagOf(item.Tag as InfoCell[])).Where(t => t != null).ToList();
+            List<object> selected = SelectedTags(tab);
             Func<string> run = prepare(this, host, selected);
             if (run == null) return;
             string name = text.TrimEnd('.');
