@@ -498,7 +498,7 @@ function Test-Security {
         $writes = @([regex]::Matches($source, '\.(Put|Delete|Terminate|ClearLog|Create|SetPropertyValue)\(|StartRemoteProcess|Process\.Start|eventcreate|RegisterByXml') | ForEach-Object Value | Sort-Object -Unique)
         $calls = @($methods | Where-Object { $_ -ne 'GetInfoByName' }) + $writes
         if ($calls) { Add-Result FAIL "$file is read-only" "it names $($calls -join ', '): only queries, GetInfoByName and event log reads are allowed" }
-        else { Add-Result PASS "$file is read-only" $(if ($methods) { "queries and $($methods -join ', ') only" } else { 'queries and event log reads only' }) }
+        else { Add-Result PASS "$file is read-only" $(if ($methods) { "only reads: queries and $($methods -join ', ')" } else { 'only reads: no method calls, writes or processes' }) }
     }
 
     # PowerShell: tools\*.ps1 through PSScriptAnalyzer's security rules (tools\PSScriptAnalyzerSettings.psd1), then every
@@ -1978,7 +1978,7 @@ $libraryChecks = {
         # System Information's Startup, Events and Client Settings tabs (1.5): their rules on made-up answers.
         $startupType = $device.GetType('Layer8.Device.StartupReader', $true)
         Test-Same 'Startup: \Microsoft\Windows\ tasks are Windows'' own' 'True' ([string](Get-Method $startupType 'IsWindowsOwn').Invoke($null, [object[]]@('\Microsoft\Windows\UpdateOrchestrator\')))
-        Test-Same 'Startup: \Layer8\ and \ tasks are shown' 'False False' ('{0} {1}' -f (Get-Method $startupType 'IsWindowsOwn').Invoke($null, [object[]]@('\Layer8\')), (Get-Method $startupType 'IsWindowsOwn').Invoke($null, [object[]]@('\')))
+        Test-Same 'Startup: \Layer8\ and \ tasks aren''t Windows'' own, so they show' 'False False' ('{0} {1}' -f (Get-Method $startupType 'IsWindowsOwn').Invoke($null, [object[]]@('\Layer8\')), (Get-Method $startupType 'IsWindowsOwn').Invoke($null, [object[]]@('\')))
         Test-Same 'Startup: weekdays in short' 'Mon, Tue, Wed, Thu, Fri' ([string](Get-Method $startupType 'Days').Invoke($null, [object[]]@([int]62)))
         $resultCell = Get-Method $startupType 'ResultCell'
         Test-Same 'Startup: a running task''s result in words' '0x41301: running now' ($resultCell.Invoke($null, [object[]]@([uint32]0x41301))).Text
@@ -3688,7 +3688,9 @@ $toolChecks = {
         # device Online Status reached: each reader's Read(host), with the Client Settings tab given this run's site
         # connection and the device's ResourceID for its From column. First a known event goes into one device's
         # Application log (eventcreate: a warning from source Layer8Test, ID 999; Windows can't delete one event, and
-        # it's harmless), so the Events tab has something to find. DEV02 when the run reaches it.
+        # it's harmless), so the Events tab has something to find. DEV02 when the run reaches it. eventcreate runs on
+        # the device itself, started over WMI: its /S switch needs Remote Registry, which is off on DEV02 (as on most
+        # PCs). A write that fails only leaves the test event out; the check says so.
         $startupType = $device.GetType('Layer8.Device.StartupReader', $true)
         $eventType = $device.GetType('Layer8.Device.EventReader', $true)
         $settingsType = $device.GetType('Layer8.Device.ClientSettingsReader', $true)
@@ -3697,8 +3699,20 @@ $toolChecks = {
         $eventWritten = $null
         if ($eventDevice) {
             $eventText = "Layer8 regression: System Information's Events tab test event, $(Get-Date -Format s)"
-            $null = & eventcreate.exe /S $eventDevice /ID 999 /L APPLICATION /T WARNING /SO Layer8Test /D $eventText 2>&1
-            if ($LASTEXITCODE -eq 0) { $eventWritten = $eventText }
+            try {
+                $eventCim = New-CimSession -ComputerName $eventDevice -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 30
+                try {
+                    $started = Invoke-CimMethod -CimSession $eventCim -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "eventcreate.exe /ID 999 /L APPLICATION /T WARNING /SO Layer8Test /D `"$eventText`"" }
+                    if ($started.ReturnValue -eq 0) {
+                        # Wait for it to finish (a second or two), so the tab reads after the event is there.
+                        $until = (Get-Date).AddSeconds(20)
+                        while ((Get-Date) -lt $until -and @(Get-CimInstance -CimSession $eventCim -ClassName Win32_Process -Filter "ProcessId = $($started.ProcessId)").Count) { Start-Sleep -Milliseconds 500 }
+                        $eventWritten = $eventText
+                    }
+                }
+                finally { Remove-CimSession $eventCim }
+            }
+            catch { $eventWritten = $null }
         }
         function Read-Tab([string]$Name, [string]$Tab, $Reader, $Type) {
             $tabWatch = [Diagnostics.Stopwatch]::StartNew()
