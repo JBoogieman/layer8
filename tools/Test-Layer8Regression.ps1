@@ -490,6 +490,17 @@ function Test-Security {
     elseif (-not $registryCalls) { Add-Result FAIL 'Registry tab is read-only' "RegistryBrowser.cs names no StdRegProv methods at all (moved?)" }
     else { Add-Result PASS 'Registry tab is read-only' "RegistryBrowser.cs calls only $($registryCalls -join ', ')" }
 
+    # The Startup, Events and Client Settings tabs are read-only (1.5): their readers may run queries, Task Scheduler's
+    # GetInfoByName and event log reads, nothing else. A method call, a write or a process here would change the device.
+    foreach ($file in 'StartupReader.cs', 'EventReader.cs', 'ClientSettingsReader.cs') {
+        $source = Get-Content -LiteralPath (Join-Path $repo "Layer8.Device\$file") -Raw
+        $methods = @([regex]::Matches($source, 'GetMethodParameters\("(\w+)"\)|InvokeMethod\("(\w+)"') | ForEach-Object { $_.Groups[1].Value + $_.Groups[2].Value } | Sort-Object -Unique)
+        $writes = @([regex]::Matches($source, '\.(Put|Delete|Terminate|ClearLog|Create|SetPropertyValue)\(|StartRemoteProcess|Process\.Start|eventcreate|RegisterByXml') | ForEach-Object Value | Sort-Object -Unique)
+        $calls = @($methods | Where-Object { $_ -ne 'GetInfoByName' }) + $writes
+        if ($calls) { Add-Result FAIL "$file is read-only" "it names $($calls -join ', '): only queries, GetInfoByName and event log reads are allowed" }
+        else { Add-Result PASS "$file is read-only" $(if ($methods) { "queries and $($methods -join ', ') only" } else { 'queries and event log reads only' }) }
+    }
+
     # PowerShell: tools\*.ps1 through PSScriptAnalyzer's security rules (tools\PSScriptAnalyzerSettings.psd1), then every
     # InjectionHunter rule in a second pass. Both read the scripts; neither runs them.
     $analyzer = Get-Module -ListAvailable PSScriptAnalyzer | Where-Object Version -eq $scriptAnalyzerVersion | Select-Object -First 1
@@ -1964,6 +1975,51 @@ $libraryChecks = {
         Test-Same 'Registry: a multi-string joined' 'a | b' ([string]$formatData.Invoke($null, [object[]]@(7, [string[]]@('a', 'b'))))
         Test-Same 'Registry: a long binary value is cut at 64 bytes' 'True' (([string]$formatData.Invoke($null, [object[]]@(3, [byte[]](1..70)))).EndsWith('... (70 bytes)'))
 
+        # System Information's Startup, Events and Client Settings tabs (1.5): their rules on made-up answers.
+        $startupType = $device.GetType('Layer8.Device.StartupReader', $true)
+        Test-Same 'Startup: \Microsoft\Windows\ tasks are Windows'' own' 'True' ([string](Get-Method $startupType 'IsWindowsOwn').Invoke($null, [object[]]@('\Microsoft\Windows\UpdateOrchestrator\')))
+        Test-Same 'Startup: \Layer8\ and \ tasks are shown' 'False False' ('{0} {1}' -f (Get-Method $startupType 'IsWindowsOwn').Invoke($null, [object[]]@('\Layer8\')), (Get-Method $startupType 'IsWindowsOwn').Invoke($null, [object[]]@('\')))
+        Test-Same 'Startup: weekdays in short' 'Mon, Tue, Wed, Thu, Fri' ([string](Get-Method $startupType 'Days').Invoke($null, [object[]]@([int]62)))
+        $resultCell = Get-Method $startupType 'ResultCell'
+        Test-Same 'Startup: a running task''s result in words' '0x41301: running now' ($resultCell.Invoke($null, [object[]]@([uint32]0x41301))).Text
+        Test-Same 'Startup: success' '0: success' ($resultCell.Invoke($null, [object[]]@([uint32]0))).Text
+        Test-Same 'Startup: a task state' 'Ready Disabled Running' ('{0} {1} {2}' -f (Get-Method $startupType 'State').Invoke($null, [object[]]@([uint32]3)), (Get-Method $startupType 'State').Invoke($null, [object[]]@([uint32]1)), (Get-Method $startupType 'State').Invoke($null, [object[]]@([uint32]4)))
+
+        $eventType = $device.GetType('Layer8.Device.EventReader', $true)
+        $xpath = Get-Method $eventType 'XPath'
+        Test-Same 'Events: errors and warnings in the last 24 hours, filtered on the device' '*[System[(Level=1 or Level=2 or Level=3) and TimeCreated[timediff(@SystemTime) <= 86400000]]]' ([string]$xpath.Invoke($null, [object[]]@(24, $false)))
+        Test-Same 'Events: Critical only asks for Kernel-Power 41 and BugCheck 1001' 'True' ([string]((([string]$xpath.Invoke($null, [object[]]@(168, $true))).Contains("(Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41)")) -and ([string]$xpath.Invoke($null, [object[]]@(168, $true))).Contains("(Provider[@Name='BugCheck'] and EventID=1001)") -and ([string]$xpath.Invoke($null, [object[]]@(168, $true))).Contains('<= 604800000')))
+        $isCritical = Get-Method $eventType 'IsCritical'
+        foreach ($case in @(@(1, 'Anything', 99, 'True', 'a Critical event'), @(2, 'disk', 7, 'True', 'a bad block'), @(2, 'EventLog', 6008, 'True', 'an unexpected shutdown'),
+                @(3, 'Microsoft-Windows-DistributedCOM', 10016, 'False', 'DCOM 10016'), @(2, 'Service Control Manager', 7000, 'False', 'a service that didn''t start'))) {
+            Test-Same "Events: Critical only and $($case[4])" $case[3] ([string]$isCritical.Invoke($null, [object[]]@([int]$case[0], [string]$case[1], [long]$case[2])))
+        }
+        $infoCell = $device.GetType('Layer8.Device.InfoCell', $true)
+        $long = (Get-Method $infoCell 'Long').Invoke($null, [object[]]@("First line`r`nSecond line"))
+        Test-Same 'Events: a message shows its first line, and Copy gets all of it' "First line|First line`r`nSecond line" ('{0}|{1}' -f $long.Text, $long.Full)
+
+        $settingsType = $device.GetType('Layer8.Device.ClientSettingsReader', $true)
+        $scheduleToken = Get-Method $settingsType 'ScheduleToken'
+        Test-Same 'Client Settings: a 7-day schedule token' 'Every 7 days' ([string]$scheduleToken.Invoke($null, [object[]]@('0001200000100038')))
+        Test-Same 'Client Settings: a one-time schedule token' 'Once' ([string]$scheduleToken.Invoke($null, [object[]]@('91EFBE0000080001')))
+        Test-Same 'Client Settings: the policy polling schedule' 'Every 1 hour' ([string](Get-Method $settingsType 'ScheduleText').Invoke($null, [object[]]@(, [string[]]@('SimpleInterval;Minutes=60;MaxRandomDelayMinutes=60'))))
+        $secondsText = Get-Method $settingsType 'Seconds'
+        Test-Same 'Client Settings: the restart countdown in words' '90 minutes 15 minutes 2 days' ('{0} {1} {2}' -f $secondsText.Invoke($null, [object[]]@([uint32]5400)), $secondsText.Invoke($null, [object[]]@([uint32]900)), $secondsText.Invoke($null, [object[]]@([uint32]172800)))
+        # Which setting wins: the lowest priority number that configures the area, else Default Client Settings.
+        $answerType = $device.GetType('Layer8.Device.ClientSettingsReader+SiteAnswer', $true)
+        $deployedType = $device.GetType('Layer8.Device.ClientSettingsReader+Deployed', $true)
+        $siteAnswer = [Activator]::CreateInstance($answerType)
+        foreach ($made in @(@('Lab workstations', 5, 'SMS_PolicyAgentConfig', 'SMS_ClientRestartAgentConfig'), @('Pilot', 2, 'SMS_PolicyAgentConfig'), @('Users', 1, 'SMS_SoftwareCenterConfig'))) {
+            $deployed = [Activator]::CreateInstance($deployedType)
+            $deployed.Name = $made[0]; $deployed.Priority = [uint32]$made[1]
+            foreach ($class in $made[2..($made.Count - 1)]) { [void]$deployed.Areas.Add($class) }
+            $siteAnswer.Settings.Add($deployed)
+        }
+        $winner = { param($field) [string]$siteAnswer.Winner($settingsType.GetField($field, $flags).GetValue($null)) }
+        Test-Same 'Client Settings: two settings configure Client Policy, priority 2 beats 5' 'Pilot' (& $winner 'ClientPolicy')
+        Test-Same 'Client Settings: only one configures Computer Restart' 'Lab workstations' (& $winner 'Restart')
+        Test-Same 'Client Settings: nobody configures Hardware Inventory' 'Default Client Settings' (& $winner 'Hardware')
+
         # Warranty's rules (WarrantyReader, 1.4.0): which vendor a manufacturer name means, which serials are real enough
         # to look up, each vendor's page, and the columns for a device. Nothing here calls a vendor.
         $warranty = $device.GetType('Layer8.Device.WarrantyReader', $true)
@@ -3380,7 +3436,7 @@ $toolChecks = {
     param([string]$BuildDir, [string]$ConsoleBin, [string]$Server, [string]$CollectionId, [string[]]$Tools, [int]$TimeoutSeconds, [string]$ResolverSource, [string]$RunnerSource, [string]$OfflineName)
     $ErrorActionPreference = 'Stop'
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $answer = [pscustomobject]@{ Calls = @(); Registry = @(); Values = @(); SignInTabs = @(); SignInOffline = $null; SignInOverlap = $null; PatchOffline = $null; RestartOffline = $null; Error = $null; ReadySeconds = 0; Seconds = 0; Reachable = '' }
+    $answer = [pscustomobject]@{ Calls = @(); Registry = @(); Values = @(); SysInfoTabs = @(); SignInTabs = @(); SignInOffline = $null; SignInOverlap = $null; PatchOffline = $null; RestartOffline = $null; Error = $null; ReadySeconds = 0; Seconds = 0; Reachable = '' }
     function Get-Message($Exception) {
         while ($Exception.InnerException -and ($Exception -is [Management.Automation.MethodInvocationException] -or $Exception -is [Reflection.TargetInvocationException])) { $Exception = $Exception.InnerException }
         $Exception.Message
@@ -3627,6 +3683,56 @@ $toolChecks = {
                 catch { [pscustomobject]@{ Check = $read.Check; Method = $read.Method; Means = $read.Means; Device = $name; Layer8 = $null; Windows = $null; Error = (Get-Message $_.Exception) } }
             }
         })
+
+        # System Information's Startup, Events and Client Settings tabs (1.5), read as the window reads them, on each
+        # device Online Status reached: each reader's Read(host), with the Client Settings tab given this run's site
+        # connection and the device's ResourceID for its From column. First a known event goes into one device's
+        # Application log (eventcreate: a warning from source Layer8Test, ID 999; Windows can't delete one event, and
+        # it's harmless), so the Events tab has something to find. DEV02 when the run reaches it.
+        $startupType = $device.GetType('Layer8.Device.StartupReader', $true)
+        $eventType = $device.GetType('Layer8.Device.EventReader', $true)
+        $settingsType = $device.GetType('Layer8.Device.ClientSettingsReader', $true)
+        $instanceFlags = [Reflection.BindingFlags]'Instance, Public, NonPublic'
+        $eventDevice = if ($reached -contains 'DEV02') { 'DEV02' } else { @($reached | Where-Object { $_ -ne ($Server -split '\.')[0] }) | Select-Object -First 1 }
+        $eventWritten = $null
+        if ($eventDevice) {
+            $eventText = "Layer8 regression: System Information's Events tab test event, $(Get-Date -Format s)"
+            $null = & eventcreate.exe /S $eventDevice /ID 999 /L APPLICATION /T WARNING /SO Layer8Test /D $eventText 2>&1
+            if ($LASTEXITCODE -eq 0) { $eventWritten = $eventText }
+        }
+        function Read-Tab([string]$Name, [string]$Tab, $Reader, $Type) {
+            $tabWatch = [Diagnostics.Stopwatch]::StartNew()
+            try {
+                $table = $Type.GetMethod('Read', $instanceFlags).Invoke($Reader, [object[]]@($Name))
+                [pscustomobject]@{ Device = $Name; Tab = $Tab; Columns = @($table.Columns); Rows = @(foreach ($row in $table.Rows) { (@(foreach ($cell in $row) { if ($cell.Full) { $cell.Full -replace '\s+', ' ' } else { "$($cell.Text)" } }) -join "`t") }); Note = $table.Note; Error = $null; Seconds = $tabWatch.Elapsed.TotalSeconds; Finished = Get-Date; EventDevice = $eventDevice; EventText = $eventWritten }
+            }
+            catch { [pscustomobject]@{ Device = $Name; Tab = $Tab; Columns = @(); Rows = @(); Note = $null; Error = (Get-Message $_.Exception); Seconds = $tabWatch.Elapsed.TotalSeconds; Finished = Get-Date; EventDevice = $eventDevice; EventText = $eventWritten } }
+        }
+        $resourceIds = @{}
+        foreach ($record in $clientRecords) { $resourceIds[$record.Name] = $record.ResourceId }
+        # Its own connection to the SMS Provider: the tool run's is closed by now.
+        $site = New-Object Microsoft.ConfigurationManagement.ManagementProvider.WqlQueryEngine.WqlConnectionManager (New-Object Microsoft.ConfigurationManagement.ManagementProvider.SmsNamedValuesDictionary)
+        if (-not $site.Connect($Server)) { $site = $null }
+        $answer.SysInfoTabs = @(foreach ($name in $reached) {
+            $startup = [Activator]::CreateInstance($startupType)
+            Read-Tab $name 'Startup' $startup $startupType
+            $startupType.GetField('ShowWindowsOwn', $instanceFlags).SetValue($startup, $true)
+            Read-Tab $name 'Startup, Windows'' own shown' $startup $startupType
+            $events = [Activator]::CreateInstance($eventType)
+            Read-Tab $name 'Events' $events $eventType
+            $eventType.GetField('CriticalOnly', $instanceFlags).SetValue($events, $true)
+            $eventType.GetField('Hours', $instanceFlags).SetValue($events, 168)
+            Read-Tab $name 'Events, critical only, 7 days' $events $eventType
+            $id = 0
+            if ($resourceIds.ContainsKey($name)) { $id = [int]$resourceIds[$name] }
+            $siteObject = $null
+            if ($site) { $siteObject = $site.PSObject.BaseObject }
+            $settingsReader = $settingsType.GetConstructors($instanceFlags)[0].Invoke(@($siteObject, $id))
+            $settingsTab = Read-Tab $name 'Client Settings' $settingsReader $settingsType
+            $settingsTab | Add-Member -NotePropertyName ResourceId -NotePropertyValue $id
+            $settingsTab
+        })
+        if ($site -is [IDisposable]) { $site.Dispose() }
     }
     catch {
         $answer.Error = "script error at line {0}: {1}" -f $_.InvocationInfo.ScriptLineNumber, (Get-Message $_.Exception)
@@ -4529,6 +4635,10 @@ function Test-Tools {
         else { Add-Result FAIL $check "$($read.Method) reads $layer8Text where Windows has $windowsText. It's reading another registry view (the 32-bit one, from the 32-bit console), so $($read.Means)" }
     }
 
+    # System Information's Startup, Events and Client Settings tabs (1.5).
+    if ($answer.SysInfoTabs) { Test-SysInfoTabs $answer.SysInfoTabs }
+    else { Add-Result WARN "System Information's Startup, Events and Client Settings tabs" 'not run: the run reached no device' }
+
     # Time per device, and any call the dashboard would call slow. Recent Sign-ins over WMI is always slow: it waits out
     # an event log service that doesn't answer, then reads the whole Security log (a known limit, STATUS.md).
     foreach ($call in $calls | Where-Object { $_.Seconds -ge $slowSeconds }) {
@@ -4539,6 +4649,155 @@ function Test-Tools {
     foreach ($group in $devices | Where-Object { @($_.Group | Where-Object State -ne 'Skipped').Count }) {
         $slowest = $group.Group | Sort-Object Seconds -Descending | Select-Object -First 1
         Add-Result INFO "Time on $($group.Name)" ("{0:0.0} s for the {1} tools; the longest {2}, {3:0.0} s" -f ($group.Group | Measure-Object Seconds -Sum).Sum, $group.Count, $clientTools[$slowest.Tool], $slowest.Seconds)
+    }
+}
+
+# --- System Information tabs ---------------------------------------------------------------------------------------
+
+# Startup, Events and Client Settings (1.5) as the tool job read them, each against this script's own read of the
+# same device: Task Scheduler and Win32_StartupCommand, the event logs, and the client's policy and the site.
+
+# ClientSettingsReader.Span: "1 hour", "90 minutes", "7 days".
+function Format-SettingSpan([double]$Minutes) {
+    $plural = { param($n, $noun) if ($n -eq 1) { "$n $noun" } else { '{0:N0} {1}s' -f $n, $noun } }
+    if ($Minutes -lt 1) { return (& $plural ([int]($Minutes * 60)) 'second') }
+    if ($Minutes -ge 1440 -and $Minutes % 1440 -eq 0) { return (& $plural ($Minutes / 1440) 'day') }
+    if ($Minutes -ge 60 -and $Minutes % 60 -eq 0) { return (& $plural ($Minutes / 60) 'hour') }
+    & $plural ([int][Math]::Floor($Minutes)) 'minute'
+}
+
+# The area each custom setting's AgentConfigurations class configures, as ClientSettingsReader has it.
+$settingAreas = [ordered]@{
+    'Client Policy' = 'SMS_PolicyAgentConfig'; 'Computer Agent' = 'SMS_ConfigMgrClientAgentConfig'; 'Computer Restart' = 'SMS_ClientRestartAgentConfig'
+    'Software Updates' = 'SMS_SoftwareUpdatesAgentConfig'; 'Software Center' = 'SMS_SoftwareCenterConfig'; 'Hardware Inventory' = 'SMS_HardwareInventoryAgentConfig'
+    'Software Inventory' = 'SMS_SoftwareInventoryAgentConfig'; 'Remote Tools' = 'SMS_RemoteToolsAgentConfig'; 'Power Management' = 'SMS_PowerAgentConfig'
+    'Client Cache Settings' = 'SMS_WinPEPeerCacheConfig'; 'Endpoint Protection' = 'SMS_EndpointProtectionAgentConfig'
+    'Background Intelligent Transfer' = 'SMS_BITS2Config'; 'Compliance Settings' = 'SMS_DCMAgentConfig'; 'Software Metering' = 'SMS_SoftwareMeteringAgentConfig'
+}
+
+# Which client setting should win each area on a device: the custom device settings deployed to its collections, the
+# lowest priority number that configures the area, otherwise Default Client Settings. Read straight from the site.
+function Get-ExpectedSettingSources([int]$ResourceId) {
+    $siteRead = Get-Site
+    $namespace = $siteRead.Namespace
+    $cim = New-CimSession -ComputerName $siteRead.Server -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60
+    try {
+        $collections = @(Get-CimInstance -CimSession $cim -Namespace $namespace -Query "SELECT CollectionID FROM SMS_FullCollectionMembership WHERE ResourceID = $ResourceId" | ForEach-Object CollectionID)
+        $ids = @(Get-CimInstance -CimSession $cim -Namespace $namespace -ClassName SMS_ClientSettingsAssignment | Where-Object { $collections -contains $_.CollectionID } | ForEach-Object ClientSettingsID | Sort-Object -Unique)
+        $custom = @(foreach ($id in $ids) {
+            $setting = Get-CimInstance -CimSession $cim -Namespace $namespace -Query "SELECT * FROM SMS_ClientSettings WHERE SettingsID = $([uint32]$id)" | Get-CimInstance
+            if (-not $setting -or $setting.Type -ne 1 -or $setting.Enabled -eq $false) { continue }
+            [pscustomobject]@{ Name = $setting.Name; Priority = [uint32]$setting.Priority; Classes = @($setting.AgentConfigurations | ForEach-Object { $_.CimClass.CimClassName }) }
+        })
+        $sources = @{}
+        foreach ($area in $settingAreas.Keys) {
+            $winner = $custom | Where-Object { $_.Classes -contains $settingAreas[$area] } | Sort-Object Priority | Select-Object -First 1
+            $sources[$area] = if ($winner) { $winner.Name } else { 'Default Client Settings' }
+        }
+        [pscustomobject]@{ Sources = $sources; Custom = $custom.Count }
+    }
+    finally { Remove-CimSession $cim }
+}
+
+function Test-SysInfoTabs($Tabs) {
+    foreach ($tab in $Tabs) {
+        $check = "System Information's $($tab.Tab) tab on $($tab.Device)"
+        if ($tab.Error) { Add-Result FAIL $check "it threw: $($tab.Error)"; continue }
+        $rows = @($tab.Rows | ForEach-Object { , ($_ -split "`t") })
+        try {
+            $cim = New-CimSession -ComputerName $tab.Device -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60
+            try {
+                switch -Wildcard ($tab.Tab) {
+                    'Startup*' {
+                        Test-Equal "$check, its columns" 'Name|Kind|Folder or location|Runs|When|State|Run as|Last run|Last result|Next run' ($tab.Columns -join '|')
+                        $all = @(Get-CimInstance -CimSession $cim -Namespace root/Microsoft/Windows/TaskScheduler -ClassName MSFT_ScheduledTask)
+                        $windowsOwn = $tab.Tab -like '*shown'
+                        $expected = @($all | Where-Object { $windowsOwn -or $_.TaskPath -notlike '\Microsoft\*' } | ForEach-Object { $_.TaskPath + $_.TaskName } | Sort-Object)
+                        $tasks = @($rows | Where-Object { $_[1] -eq 'Scheduled task' })
+                        $shown = @($tasks | ForEach-Object { $_[2] + $_[0] } | Sort-Object)
+                        $missing = @($expected | Where-Object { $shown -notcontains $_ })
+                        $extra = @($shown | Where-Object { $expected -notcontains $_ })
+                        if ($missing.Count -le 2 -and $extra.Count -le 2 -and $shown.Count -gt 0 -and ($missing.Count + $extra.Count) -eq 0) { Add-Result PASS "$check, its scheduled tasks" "$($shown.Count) tasks, the same as Task Scheduler lists" }
+                        elseif (($missing.Count + $extra.Count) -le 2 -and $shown.Count -gt 0) { Add-Result WARN "$check, its scheduled tasks" "$($shown.Count) shown; Task Scheduler has $($expected.Count) (missing: $($missing -join ', '); extra: $($extra -join ', ')): a task that came or went between the reads?" }
+                        else { Add-Result FAIL "$check, its scheduled tasks" "$($shown.Count) shown where Task Scheduler has $($expected.Count). Missing: $(@($missing | Select-Object -First 5) -join ', '); extra: $(@($extra | Select-Object -First 5) -join ', ')" }
+                        if (-not $windowsOwn) {
+                            $hidden = $all.Count - $expected.Count
+                            if ($hidden -gt 0) { Test-Equal "$check, the hidden count" "$hidden of Windows' own tasks hidden" (@($tab.Note -split '; ' | Where-Object { $_ -like "*of Windows' own tasks hidden" }) -join '') }
+                            $restartTask = $all | Where-Object { $_.TaskPath -eq '\Layer8\' -and $_.TaskName -eq 'Restart' }
+                            if ($restartTask) { Test-Equal "$check, Layer8's scheduled restart shows" 'True' ([string]($shown -contains '\Layer8\Restart')) }
+                            else { Add-Result INFO "$check, Layer8's scheduled restart" 'none scheduled on the device, so nothing to find' }
+                            $startupCommands = @(Get-CimInstance -CimSession $cim -ClassName Win32_StartupCommand)
+                            Test-Equal "$check, its Run at sign-in rows" "$($startupCommands.Count)" "$(@($rows | Where-Object { $_[1] -eq 'Run at sign-in' }).Count)"
+                            # Last run as Task Scheduler gives it: Never only for a task that hasn't run.
+                            $wrong = @(foreach ($task in $all | Where-Object { $_.TaskPath -notlike '\Microsoft\*' }) {
+                                $info = Get-ScheduledTaskInfo -CimSession $cim -TaskPath $task.TaskPath -TaskName $task.TaskName -ErrorAction SilentlyContinue
+                                if (-not $info) { continue }
+                                $row = $tasks | Where-Object { ($_[2] + $_[0]) -eq ($task.TaskPath + $task.TaskName) } | Select-Object -First 1
+                                if (-not $row) { continue }
+                                $ran = $info.LastRunTime -and $info.LastRunTime.Year -gt 2000
+                                if ($ran -eq ($row[7] -eq 'Never' -or -not $row[7])) { "$($task.TaskName): Last run '$($row[7])' where Task Scheduler says $($info.LastRunTime)" }
+                                elseif ($ran -and $info.LastTaskResult -eq 0 -and $row[8] -ne '0: success') { "$($task.TaskName): Last result '$($row[8])' where Task Scheduler says 0" }
+                            })
+                            if ($wrong) { Add-Result FAIL "$check, last run and result" ($wrong -join '; ') } else { Add-Result PASS "$check, last run and result" 'each task''s as Task Scheduler gives it' }
+                        }
+                    }
+                    'Events*' {
+                        Test-Equal "$check, its columns" 'Time|Level|Log|Source|Event ID|Message' ($tab.Columns -join '|')
+                        $critical = $tab.Tab -like '*critical*'
+                        if ($critical) {
+                            $odd = @($rows | Where-Object { $_[1] -ne 'Critical' -and -not ((@('Microsoft-Windows-Kernel-Power|41', 'BugCheck|1001', 'Microsoft-Windows-WER-SystemErrorReporting|1001', 'EventLog|6008', 'disk|7', 'disk|11', 'disk|51', 'disk|153', 'Ntfs|55', 'Microsoft-Windows-Ntfs|55')) -contains "$($_[3])|$($_[4])") })
+                            if ($odd) { Add-Result FAIL "$check, only crash events" "$($odd.Count) other row(s), such as $($odd[0][3]) $($odd[0][4])" } else { Add-Result PASS "$check, only crash events" "$($rows.Count) row(s) in 7 days, each Critical or a known crash event" }
+                            continue
+                        }
+                        if ($tab.Note -like '*over WMI*') { Add-Result INFO "$check, the route" "read over WMI: $($tab.Note)" }
+                        else {
+                            # The same filter through the event log service, up to when the tab finished reading.
+                            $xpath = '*[System[(Level=1 or Level=2 or Level=3) and TimeCreated[timediff(@SystemTime) <= 86400000]]]'
+                            $count = 0
+                            foreach ($log in 'System', 'Application') {
+                                try { $count += @(Get-WinEvent -ComputerName $tab.Device -LogName $log -FilterXPath $xpath -ErrorAction Stop | Where-Object { $_.TimeCreated -le $tab.Finished -and $_.TimeCreated -ge $tab.Finished.AddHours(-24).AddMinutes(1) }).Count }
+                                catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw } }
+                            }
+                            $shownCount = $rows.Count
+                            if ($shownCount -eq [Math]::Min($count, 2000)) { Add-Result PASS "$check, its errors and warnings" "$shownCount in the last 24 hours, as the event logs have them" }
+                            elseif ([Math]::Abs($shownCount - $count) -le 2) { Add-Result WARN "$check, its errors and warnings" "$shownCount shown, the logs have ${count}: events at the edge of the 24 hours?" }
+                            else { Add-Result FAIL "$check, its errors and warnings" "$shownCount shown, the logs have $count in the same 24 hours" }
+                        }
+                        if ($tab.Device -eq $tab.EventDevice) {
+                            if (-not $tab.EventText) { Add-Result WARN "$check, the test event" "eventcreate couldn't write it on $($tab.Device)" }
+                            else {
+                                $found = @($rows | Where-Object { $_[2] -eq 'Application' -and $_[3] -eq 'Layer8Test' -and $_[4] -eq '999' -and $_[1] -eq 'Warning' -and $_[5] -like "*$($tab.EventText)*" })
+                                if ($found) { Add-Result PASS "$check, the test event" "Layer8Test 999, a warning in Application, with its message" } else { Add-Result FAIL "$check, the test event" "the warning this run wrote (Layer8Test, ID 999) isn't on the tab" }
+                            }
+                        }
+                    }
+                    'Client Settings' {
+                        Test-Equal "$check, its columns" 'Area|Setting|Value|From' ($tab.Columns -join '|')
+                        $value = { param($area, $setting) @($rows | Where-Object { $_[0] -eq $area -and $_[1] -eq $setting } | ForEach-Object { $_[2] }) -join '' }
+                        $policy = 'root/ccm/Policy/Machine/ActualConfig'
+                        $triggers = (Get-CimInstance -CimSession $cim -Namespace $policy -Query "SELECT Triggers FROM CCM_Scheduler_ScheduledMessage WHERE ScheduledMessageID = '{00000000-0000-0000-0000-000000000021}'").Triggers -join ';'
+                        if ($triggers -match 'SimpleInterval;Minutes=(\d+)') { Test-Equal "$check, Client Policy polling interval" ('Every ' + (Format-SettingSpan ([int]$Matches[1]))) (& $value 'Client Policy' 'Polling interval') }
+                        else { Add-Result INFO "$check, Client Policy polling interval" "the client's schedule is '$triggers'" }
+                        $reboot = Get-CimInstance -CimSession $cim -Namespace $policy -ClassName CCM_RebootSettings | Select-Object -First 1
+                        if ($reboot) { Test-Equal "$check, restart countdown" (Format-SettingSpan ($reboot.RebootCountdown / 60)) (& $value 'Computer Restart' 'Restart countdown') }
+                        $cache = Get-CimInstance -CimSession $cim -Namespace root/ccm/SoftMgmtAgent -ClassName CacheConfig | Select-Object -First 1
+                        if ($cache) { Test-Equal "$check, cache size" ('{0:N0} MB' -f [double]$cache.Size) (& $value 'Client Cache Settings' 'Cache size') }
+                        $updates = Get-CimInstance -CimSession $cim -Namespace $policy -ClassName CCM_SoftwareUpdatesClientConfig | Select-Object -First 1
+                        if ($updates) { Test-Equal "$check, software updates enabled" $(if ($updates.Enabled) { 'Yes' } else { 'No' }) (& $value 'Software Updates' 'Enabled') }
+                        if ($tab.ResourceId -le 0) { Test-Equal "$check, From without a site record" '-' (@($rows | ForEach-Object { $_[3] } | Sort-Object -Unique) -join ',') }
+                        else {
+                            $expectedSources = Get-ExpectedSettingSources $tab.ResourceId
+                            $wrong = @(@(foreach ($row in $rows) { if ($expectedSources.Sources[$row[0]] -ne $row[3]) { "$($row[0]) from '$($row[3])', the site says '$($expectedSources.Sources[$row[0]])'" } }) | Sort-Object -Unique)
+                            if ($wrong) { Add-Result FAIL "$check, From" ($wrong -join '; ') }
+                            else { Add-Result PASS "$check, From" ("each area from the setting that wins it ({0} custom device setting(s) deployed to its collections)" -f $expectedSources.Custom) }
+                        }
+                    }
+                }
+            }
+            finally { Remove-CimSession $cim }
+        }
+        catch { Add-Result WARN $check "this script couldn't read the device to compare: $($_.Exception.Message)" }
+        if ($tab.Seconds -ge $slowSeconds) { Add-Result INFO "Slow: $check" ('{0:0.0} s' -f $tab.Seconds) }
     }
 }
 
