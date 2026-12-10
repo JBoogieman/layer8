@@ -23,6 +23,8 @@ Where Layer8 might go next. These are ideas, not promises: Layer8 is built in sp
 - **Why can't Layer8 reach it?** Online Status checks DNS, the ports Layer8 uses, the WMI sign-in and C$, and says what to fix; INSTALL.md lists the firewall ports.
 - **Restart later:** Restart Computer at a time you pick, the same moment on every device whatever its time zone; Cancel Restart removes it.
 - **Processes and Registry in System Information:** see what's running and end a hung app (asks first), and browse the registry read-only.
+- **Deployment Status:** every device of a deployment and where it stands (success, in progress, error with what it means, requirements not met, unknown), with counts to click, Copy and Export, for apps, updates, baselines, packages and task sequences.
+- **Why Isn't It Installed?** The twin of Why Isn't It Patched? for an application deployment: one verdict per device (no policy yet, requirements, content, a window or deadline, the install error, a restart) and what to do next. Read-only.
 - **Fixes:** a stopped client service named in Check Pending Restart and List Missing Updates; offline devices' deployment times in Why Isn't It Patched?; Check Pending Restart's restart deadline on the device's clock; the Driver Manager wizards' first page can no longer be skipped.
 
 Before that, [1.3.0](https://github.com/JBoogieman/layer8/releases/tag/v1.3.0): Why Isn't It Patched?, Recent Sign-ins, tidier menus, and List Missing Updates and the Software Updates Compliance tab counting updates deployed without a group.

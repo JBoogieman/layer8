@@ -203,12 +203,18 @@ Files: `Layer8.Device/ClientCache.cs`, `Layer8.Device/ResultCacheControl*`, `Lay
 - [ ] **Client Cache sorting** (issue #3): Size sorts by size both ways (3 KB below 8 MB below 670 MB, whatever the decimal separator), and Last Used by date, not by day of the month. The arrow follows the sorted column.
 - [ ] **Device tabs sort by value (1.5):** on a device's properties, Maintenance Windows' Upcoming list sorts by date (not weekday name) and shows each window's next start in one format, "None ahead" for a one-off in the past; Software Updates sorts Article ID as numbers; Software Update Compliance, Collections, Client Health and Driver Compliance sort on a header click, with the arrow.
 
-### J. Deployments: Retry, Copy Failed, Delete, Redistribute
+### J. Deployments: Status, Why Isn't It Installed?, Retry, Copy Failed, Delete, Redistribute
 
-Files: `Layer8.Device/DeploymentRetry.cs`, `Layer8.Device/ContentRedistribute.cs`, `Layer8.Device/ErrorCodes.cs`, `Extensions/Actions/d1621955-*/*`, `Extensions/Actions/14214306-*/*`, `Extensions/Actions/*/Layer8*Msg.xml`
+Files: `Layer8.Device/DeploymentRetry.cs`, `Layer8.Device/DeploymentStatus.cs`, `Layer8.Device/AppDiagnosis.cs`, `Layer8.Device/ContentRedistribute.cs`, `Layer8.Device/ErrorCodes.cs`, `Extensions/Actions/d1621955-*/*`, `Extensions/Actions/14214306-*/*`, `Extensions/Actions/*/Layer8*Msg.xml`
 
 The test data comes from `tools\New-Layer8LabTestData.ps1`. Retry uses summarized status, so run Summarization first.
 
+The script's Deployments section checks the site's classes and columns, Why Isn't It Installed?'s rules, each deployment's rows against the console's counts, and Why Isn't It Installed? on each device of the app deployments (and offline). These steps are what it can't see.
+
+- [ ] **Deployment Status (1.5)** on Layer8 Fail App: the tiles' counts match the console's own Deployment Status for it; the Error tile shows the clients in Error with 1603 (0x643) and its meaning; the status line says "As of" the site's last summarization. Export opens in Excel with the same rows. Retry Failed on the Error tile asks first; No runs nothing.
+- [ ] **Deployment Status on the other kinds (1.5):** a software update deployment (Compliant, Unknown), a baseline (Non-compliant names the CI), a package or task sequence. Each opens with rows, or says the site has none.
+- [ ] **Why Isn't It Installed? (1.5)** on Layer8 Fail App: the question offers the devices that aren't installed (tick for all); the client in Error says Install failed with 1603's meaning and AppEnforce.log; a client where it's installed says Installed. With the second client switched off: Can't reach, with the site's last word. The Why? button in Deployment Status runs it on the selected rows.
+- [ ] **Menus (1.5):** on an app deployment the Layer8 menu has Deployment Status and Why Isn't It Installed?; on a package or task sequence deployment it has Deployment Status, Error Lookup and Layer8 Settings only (no Retry or Copy Failed).
 - [ ] **Copy Failed Devices:** on Layer8 Fail App it groups devices by error code ("2 x 1603 (0x643): Fatal error during installation", one per client in Error).
 - [ ] **Changes something:** Retry Failed Devices on the Required and the Available app deployment, with a client in Error.
 - [ ] **Changes something** (the site): Monitoring > Deployments > Delete on a throwaway app deployment.
