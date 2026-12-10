@@ -51,6 +51,19 @@ namespace Layer8
         public const int MinNotScanningDays = 1;
         public const int MaxNotScanningDays = 365;
 
+        /// <summary>Windows' own battery report calls a battery worn well before this; 60% is where most vendors replace one under warranty.</summary>
+        public const int DefaultBatteryWornPercent = 60;
+        public const int MinBatteryWornPercent = 10;
+        public const int MaxBatteryWornPercent = 99;
+
+        /// <summary>
+        /// Free up space deletes profiles not signed out of in this many days. 30 at the least, so a holiday or a
+        /// month's leave never costs anyone their profile.
+        /// </summary>
+        public const int DefaultOldProfileDays = 90;
+        public const int MinOldProfileDays = 30;
+        public const int MaxOldProfileDays = 3650;
+
         /// <summary>
         /// ConfigMgr's own default for the same question, twice over: AD System Discovery's "only computers that
         /// logged on in" filter and the Delete Aged Discovery Data task both start at 90 days (read on the lab's site).
@@ -74,6 +87,8 @@ namespace Layer8
         private const string BlueScreenDaysValue = "BlueScreenDays";
         private const string NotScanningDaysValue = "NotScanningDays";
         private const string WindowsBuildValue = "WindowsBuild";
+        private const string BatteryWornPercentValue = "BatteryWornPercent";
+        private const string OldProfileDaysValue = "OldProfileDays";
         private const string ADNotSeenDaysValue = "ADNotSeenDays";
         private const string ADMoveToValue = "ADMoveTo";
 
@@ -148,6 +163,20 @@ namespace Layer8
         {
             get { return ReadInt(NotScanningDaysValue, DefaultNotScanningDays, MinNotScanningDays, MaxNotScanningDays); }
             set { WriteInt(NotScanningDaysValue, Clamp(value, MinNotScanningDays, MaxNotScanningDays)); }
+        }
+
+        /// <summary>Health Dashboard: a battery that holds less than this share (%) of the charge it was built to hold counts as worn.</summary>
+        public static int BatteryWornPercent
+        {
+            get { return ReadInt(BatteryWornPercentValue, DefaultBatteryWornPercent, MinBatteryWornPercent, MaxBatteryWornPercent); }
+            set { WriteInt(BatteryWornPercentValue, Clamp(value, MinBatteryWornPercent, MaxBatteryWornPercent)); }
+        }
+
+        /// <summary>Health Dashboard's Free up space: the days a profile goes unused (since its last sign-out) before it can be deleted.</summary>
+        public static int OldProfileDays
+        {
+            get { return ReadInt(OldProfileDaysValue, DefaultOldProfileDays, MinOldProfileDays, MaxOldProfileDays); }
+            set { WriteInt(OldProfileDaysValue, Clamp(value, MinOldProfileDays, MaxOldProfileDays)); }
         }
 
         /// <summary>
@@ -249,6 +278,8 @@ namespace Layer8
             Pair(BlueScreenDaysValue, () => BlueScreenDays.ToString(CultureInfo.InvariantCulture)),
             Pair(NotScanningDaysValue, () => NotScanningDays.ToString(CultureInfo.InvariantCulture)),
             Pair(WindowsBuildValue, () => WindowsBuild),
+            Pair(BatteryWornPercentValue, () => BatteryWornPercent.ToString(CultureInfo.InvariantCulture)),
+            Pair(OldProfileDaysValue, () => OldProfileDays.ToString(CultureInfo.InvariantCulture)),
             Pair(ADNotSeenDaysValue, () => ADNotSeenDays.ToString(CultureInfo.InvariantCulture)),
             Pair(ADMoveToValue, () => ADMoveTo ?? string.Empty),
         };
@@ -328,6 +359,8 @@ namespace Layer8
                 case NotReportingDaysValue: NotReportingDays = number; break;
                 case BlueScreenDaysValue: BlueScreenDays = number; break;
                 case NotScanningDaysValue: NotScanningDays = number; break;
+                case BatteryWornPercentValue: BatteryWornPercent = number; break;
+                case OldProfileDaysValue: OldProfileDays = number; break;
                 case ADNotSeenDaysValue: ADNotSeenDays = number; break;
                 default: return "not saved";
             }
