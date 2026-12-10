@@ -136,6 +136,7 @@
     <Compile Include="BitLockerKeys.cs" />
     <Compile Include="InputPrompt.cs" />
     <Compile Include="ApplicationInstall.cs" />
+    <Compile Include="AppInstallMany.cs" />
     <Compile Include="DeploymentRetry.cs" />
     <Compile Include="ErrorCodes.cs" />
     <Compile Include="ErrorLookup.cs" />
