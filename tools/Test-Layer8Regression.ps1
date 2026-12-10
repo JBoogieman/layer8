@@ -1997,6 +1997,10 @@ $libraryChecks = {
         $infoCell = $device.GetType('Layer8.Device.InfoCell', $true)
         $long = (Get-Method $infoCell 'Long').Invoke($null, [object[]]@("First line`r`nSecond line"))
         Test-Same 'Events: a message shows its first line, and Copy gets all of it' "First line|First line`r`nSecond line" ('{0}|{1}' -f $long.Text, $long.Full)
+        # A null passed straight to InfoTable.Add (Startup's Run at sign-in rows do) is an empty cell, so the filter can't crash on it (1.4.0.65 closed the console).
+        $infoTable = [Activator]::CreateInstance($device.GetType('Layer8.Device.InfoTable', $true), [object[]]@(, [string[]]@('A', 'B')))
+        $nullRow = $infoTable.GetType().GetMethod('Add').Invoke($infoTable, [object[]]@(, [Array]::CreateInstance($infoCell, 2)))
+        Test-Same 'System Information: a null cell becomes an empty one' 'True True' ('{0} {1}' -f ($null -ne $nullRow[0] -and $nullRow[0].Text -eq ''), ($null -ne $nullRow[1] -and $nullRow[1].Text -eq ''))
 
         $settingsType = $device.GetType('Layer8.Device.ClientSettingsReader', $true)
         $scheduleToken = Get-Method $settingsType 'ScheduleToken'

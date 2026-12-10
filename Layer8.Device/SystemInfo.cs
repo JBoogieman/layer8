@@ -118,6 +118,9 @@ namespace Layer8.Device
         /// <summary>Adds a row, and returns it (for SetTip).</summary>
         public InfoCell[] Add(params InfoCell[] cells)
         {
+            // A null passed straight in (not a null string) arrives as a null cell: make it an empty one, so the
+            // filter, sorting and Copy never meet a null.
+            for (int i = 0; i < cells.Length; i++) cells[i] = cells[i] ?? new InfoCell(null);
             Rows.Add(cells);
             return cells;
         }
@@ -1179,7 +1182,7 @@ namespace Layer8.Device
             List<ListViewItem> items = new List<ListViewItem>();
             foreach (InfoCell[] row in tab.Table.Rows)
             {
-                if (text.Length > 0 && !row.Any(cell => cell.Text.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
+                if (text.Length > 0 && !row.Any(cell => cell != null && cell.Text.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
                 ListViewItem item = new ListViewItem(row.Length > 0 ? row[0].Text : string.Empty) { Tag = row, ToolTipText = tab.Table.TipOf(row) ?? string.Empty };
                 item.SubItems[0].Tag = row.Length > 0 ? row[0].Key : null;
                 for (int i = 1; i < columns.Length; i++)
