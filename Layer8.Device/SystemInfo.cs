@@ -20,9 +20,11 @@ namespace Layer8.Device
     /// <summary>
     /// System Information on a device's Layer8 menu: one window with what you'd otherwise remote in for. Tabs for
     /// an overview (model, serial, Windows build, uptime, memory, disks, battery), installed programs, installed
-    /// updates, services, running processes, drivers, user profiles, recent sign-ins, local administrators and the
-    /// registry (read-only). Each tab is read from the device the first time it's opened (over WMI; sign-ins from its
-    /// event logs), sorts by any column, filters as you type, and copies or exports what's shown.
+    /// updates, services, what starts on its own (scheduled tasks and Run keys), running processes, drivers, user
+    /// profiles, recent sign-ins, errors and warnings from the event logs, local administrators, the ConfigMgr client's
+    /// settings and which client setting gave each, and the registry (read-only). Each tab is read from the device the
+    /// first time it's opened (over WMI; sign-ins and events from its event logs), sorts by any column, filters as you
+    /// type, and copies or exports what's shown.
     /// Reading changes nothing on the device. The two things that do ask first: Uninstall on the Programs tab, for a
     /// Windows Installer program, and End Process on the Processes tab.
     /// </summary>
@@ -42,9 +44,23 @@ namespace Layer8.Device
                 MessageBox.Show(name + " isn't a computer name.", "System Information", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            using (SystemInfoDialog dialog = new SystemInfoDialog(name))
+            using (SystemInfoDialog dialog = new SystemInfoDialog(name, selectedObject.ConnectionManager, ResourceId(selectedObject)))
             {
                 dialog.ShowDialog();
+            }
+        }
+
+        /// <summary>The device's ResourceID, or 0 for a record without one.</summary>
+        private static int ResourceId(IResultObject device)
+        {
+            try
+            {
+                return device["ResourceID"].ObjectValue == null ? 0 : device["ResourceID"].IntegerValue;
+            }
+            catch (Exception)
+            {
+                // A record without the property throws rather than answering null.
+                return 0;
             }
         }
     }
@@ -60,6 +76,17 @@ namespace Layer8.Device
 
         public string Text { get; }
         public IComparable Key { get; }
+
+        /// <summary>The whole text, for Copy and Export, when the list shows only its first line. Null when it's Text.</summary>
+        public string Full { get; private set; }
+
+        /// <summary>A long text (an event's message): its first line in the list, all of it in Copy and Export.</summary>
+        public static InfoCell Long(string text)
+        {
+            string full = text?.Trim() ?? string.Empty;
+            int end = full.IndexOfAny(new[] { '\r', '\n' });
+            return end < 0 ? new InfoCell(full) : new InfoCell(full.Substring(0, end).TrimEnd()) { Full = full };
+        }
 
         public static implicit operator InfoCell(string text) => new InfoCell(text);
 
@@ -85,7 +112,20 @@ namespace Layer8.Device
         // What a row stands for, for tab buttons that act on the selected rows. Keyed by the row array itself.
         private readonly Dictionary<InfoCell[], object> tags = new Dictionary<InfoCell[], object>();
 
-        public void Add(params InfoCell[] cells) => Rows.Add(cells);
+        // A row's tooltip, keyed by the row array like the tags.
+        private readonly Dictionary<InfoCell[], string> tips = new Dictionary<InfoCell[], string>();
+
+        /// <summary>Adds a row, and returns it (for SetTip).</summary>
+        public InfoCell[] Add(params InfoCell[] cells)
+        {
+            Rows.Add(cells);
+            return cells;
+        }
+
+        /// <summary>What the list shows when the pointer rests on the row.</summary>
+        public void SetTip(InfoCell[] row, string tip) => tips[row] = tip;
+
+        public string TipOf(InfoCell[] row) => row != null && tips.TryGetValue(row, out string tip) ? tip : null;
 
         /// <summary>A row that stands for something a tab button can act on (a program, say).</summary>
         public void AddTagged(object tag, params InfoCell[] cells)
@@ -738,6 +778,10 @@ namespace Layer8.Device
             public int SortColumn = -1;
             /// <summary>Buttons that act on what this tab shows; they're only there while it's open.</summary>
             public List<Button> Buttons = new List<Button>();
+            /// <summary>Ticks and drop-downs that change what this tab reads; also only there while it's open.</summary>
+            public List<Control> Options = new List<Control>();
+            /// <summary>An option changed while the tab was reading: read it again when that read ends.</summary>
+            public bool ReadAgain;
             /// <summary>What the last button click on this tab did, kept in the status line.</summary>
             public string ActionResult;
         }
@@ -750,20 +794,44 @@ namespace Layer8.Device
         private readonly List<Tab> tabList = new List<Tab>();
         private bool acting;
 
-        public SystemInfoDialog(string host) : this(host, "System Information")
+        /// <summary>
+        /// System Information for one device. site and resourceId are the console's connection and the device's record,
+        /// for the Client Settings tab's From column; without them (from the Health Dashboard) From shows "-".
+        /// </summary>
+        public SystemInfoDialog(string host, ConnectionManagerBase site = null, int resourceId = 0) : this(host, "System Information")
         {
             AddTab("Overview", "item", SystemInfoReader.Overview);
             AddTab("Programs", "program", SystemInfoReader.Programs);
             AddTabButton("Uninstall...", PrepareUninstall);
             AddTab("Updates", "update", SystemInfoReader.Updates);
             AddTab("Services", "service", SystemInfoReader.Services);
+            AddStartupTab();
             AddTab("Processes", "process", ProcessReader.Table);
             AddTabButton("End Process...", ProcessReader.PrepareEnd);
             AddTab("Drivers", "driver", SystemInfoReader.Drivers);
             AddTab("Profiles", "profile", SystemInfoReader.Profiles);
             AddTab("Sign-ins", "user", SystemInfoReader.SignIns);
+            AddEventsTab();
             AddTab("Administrators", "member", SystemInfoReader.Administrators);
+            AddTab("Client Settings", "setting", new ClientSettingsReader(site, resourceId).Read);
             AddRegistryTab();
+        }
+
+        /// <summary>The Startup tab, with its "Show Windows' own" tick (off: Windows' own 150-odd tasks are hidden).</summary>
+        private void AddStartupTab()
+        {
+            StartupReader startup = new StartupReader();
+            AddTab("Startup", "item", startup.Read);
+            AddTabCheckBox("Show Windows' own", false, on => startup.ShowWindowsOwn = on);
+        }
+
+        /// <summary>The Events tab, with its range drop-down and "Critical only" tick.</summary>
+        private void AddEventsTab()
+        {
+            EventReader events = new EventReader();
+            AddTab("Events", "event", events.Read);
+            AddTabChoice(EventReader.RangeNames, 0, index => events.Hours = EventReader.RangeHours[index]);
+            AddTabCheckBox("Critical only", false, on => events.CriticalOnly = on);
         }
 
         /// <summary>The Registry tab: its own key bar above the list, and double-click opens a key. RegistryBrowser has the rest.</summary>
@@ -864,11 +932,54 @@ namespace Layer8.Device
         {
             Tab tab = tabList[tabList.Count - 1];
             int width = Math.Max(75, TextRenderer.MeasureText(text, Font).Width + 20);
-            int left = tab.Buttons.Count == 0 ? filter.Right + 12 : tab.Buttons[tab.Buttons.Count - 1].Right + 6;
+            int left = NextLeft(tab);
             Button button = new Button { Text = text, Size = new Size(width, 23), Location = new Point(left, 10), Anchor = AnchorStyles.Top | AnchorStyles.Left, Visible = false };
             button.Click += (s, e) => Act(tab, text, prepare);
             tab.Buttons.Add(button);
             Controls.Add(button);
+        }
+
+        /// <summary>Where the next button or option of a tab goes: right of the Filter box, or of the tab's last one.</summary>
+        private int NextLeft(Tab tab)
+        {
+            Control last = tab.Buttons.Cast<Control>().Concat(tab.Options).OrderBy(c => c.Right).LastOrDefault();
+            return last == null ? filter.Right + 12 : last.Right + 8;
+        }
+
+        /// <summary>
+        /// A tick on the tab that was added last, beside its buttons. Ticking it sets the reader's option (on the UI
+        /// thread) and reads the tab again; the reader takes its options once, as each read starts.
+        /// </summary>
+        internal void AddTabCheckBox(string text, bool on, Action<bool> set)
+        {
+            Tab tab = tabList[tabList.Count - 1];
+            CheckBox box = new CheckBox { Text = text, Checked = on, AutoSize = true, Location = new Point(NextLeft(tab), 14), Anchor = AnchorStyles.Top | AnchorStyles.Left, Visible = false };
+            set(on);
+            box.CheckedChanged += (s, e) => { set(box.Checked); ReadAgain(tab); };
+            tab.Options.Add(box);
+            Controls.Add(box);
+        }
+
+        /// <summary>A drop-down on the tab that was added last, beside its buttons, that reads the tab again when it changes.</summary>
+        internal void AddTabChoice(string[] items, int selected, Action<int> set)
+        {
+            Tab tab = tabList[tabList.Count - 1];
+            int width = items.Max(i => TextRenderer.MeasureText(i, Font).Width) + 30;
+            ComboBox choice = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(NextLeft(tab), 11), Width = width, Anchor = AnchorStyles.Top | AnchorStyles.Left, Visible = false };
+            choice.Items.AddRange(items);
+            choice.SelectedIndex = selected;
+            set(selected);
+            choice.SelectedIndexChanged += (s, e) => { if (choice.SelectedIndex >= 0) { set(choice.SelectedIndex); ReadAgain(tab); } };
+            tab.Options.Add(choice);
+            Controls.Add(choice);
+        }
+
+        /// <summary>Reads the tab again for a changed option, keeping its sort; if it's reading now, once that read ends.</summary>
+        private void ReadAgain(Tab tab)
+        {
+            tab.ActionResult = null;
+            if (tab.Loading) tab.ReadAgain = true;
+            else Load(tab);
         }
 
         /// <summary>
@@ -902,7 +1013,10 @@ namespace Layer8.Device
         private void ShowButtons()
         {
             foreach (Tab tab in tabList)
+            {
                 foreach (Button button in tab.Buttons) button.Visible = tab == Current;
+                foreach (Control option in tab.Options) option.Visible = tab == Current;
+            }
         }
 
         private void Act(Tab tab, string text, Func<IWin32Window, string, IList<object>, Func<string>> prepare)
@@ -956,6 +1070,7 @@ namespace Layer8.Device
                 FullRowSelect = true,
                 HideSelection = false,
                 MultiSelect = true,
+                ShowItemToolTips = true,
             };
             Tab tab = new Tab { Title = title, Noun = noun, Read = read, List = list };
             list.ColumnClick += (s, e) => SortBy(tab, e.Column);
@@ -1008,6 +1123,13 @@ namespace Layer8.Device
         private void Loaded(Tab tab, InfoTable table, string error)
         {
             tab.Loading = false;
+            if (tab.ReadAgain)
+            {
+                // An option changed while this read ran, so what it read is already out of date.
+                tab.ReadAgain = false;
+                Load(tab);
+                return;
+            }
             tab.Error = error;
             if (table != null)
             {
@@ -1058,7 +1180,7 @@ namespace Layer8.Device
             foreach (InfoCell[] row in tab.Table.Rows)
             {
                 if (text.Length > 0 && !row.Any(cell => cell.Text.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0)) continue;
-                ListViewItem item = new ListViewItem(row.Length > 0 ? row[0].Text : string.Empty) { Tag = row };
+                ListViewItem item = new ListViewItem(row.Length > 0 ? row[0].Text : string.Empty) { Tag = row, ToolTipText = tab.Table.TipOf(row) ?? string.Empty };
                 item.SubItems[0].Tag = row.Length > 0 ? row[0].Key : null;
                 for (int i = 1; i < columns.Length; i++)
                 {
@@ -1130,8 +1252,14 @@ namespace Layer8.Device
                 : tab.List.Items.Cast<ListViewItem>();
             foreach (ListViewItem item in items)
             {
+                // The whole text where the list shows only the first line (an event's message).
+                InfoCell[] cells = item.Tag as InfoCell[];
                 string[] row = new string[tab.Table.Columns.Length];
-                for (int i = 0; i < row.Length; i++) row[i] = i < item.SubItems.Count ? item.SubItems[i].Text : string.Empty;
+                for (int i = 0; i < row.Length; i++)
+                {
+                    string full = cells != null && i < cells.Length ? cells[i]?.Full : null;
+                    row[i] = full ?? (i < item.SubItems.Count ? item.SubItems[i].Text : string.Empty);
+                }
                 yield return row;
             }
         }

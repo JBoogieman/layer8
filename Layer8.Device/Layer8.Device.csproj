@@ -119,6 +119,9 @@
     <Compile Include="RestartSchedule.cs" />
     <Compile Include="Reachability.cs" />
     <Compile Include="ProcessReader.cs" />
+    <Compile Include="StartupReader.cs" />
+    <Compile Include="EventReader.cs" />
+    <Compile Include="ClientSettingsReader.cs" />
     <Compile Include="RegistryBrowser.cs" />
     <Compile Include="RecentSignIns.cs" />
     <Compile Include="Warranty.cs" />
