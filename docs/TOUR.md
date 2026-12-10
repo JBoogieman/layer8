@@ -92,13 +92,15 @@ Every client action opens a window like these, with one answer per device: done,
 
 ## One device
 
-**System Information**: one window instead of remoting in. Reading changes nothing on the device; the exceptions are Uninstall on the Programs tab and End Process on the Processes tab, and both ask first.
+**System Information**: one window instead of remoting in. Reading changes nothing on the device; the exceptions are Uninstall on the Programs tab, End Process on the Processes tab and Delete on the Profiles tab, and each asks first.
 
 ![System Information for a device, Overview tab: model, BIOS, Windows version and build, uptime, last restart, processor, memory, free space, IP address, battery and client version](images/tour/system-information-overview.png)
 
 The other tabs (programs, updates, services, startup, processes, drivers, profiles, sign-ins, events, local administrators, client settings, registry) work the same way: sort, filter as you type, copy or export what's shown. On Programs, select a Windows Installer program and click **Uninstall...** to remove it quietly; Layer8 asks first, waits for msiexec, and puts the result in the status line.
 
 **Processes** lists what's running with its user, memory, a one-second CPU sample, start time and command line. **End Process...** ends the selected ones after asking. It won't end Windows' core processes or the ConfigMgr client (CcmExec, which has Restart SMS Agent Host Service), and it checks each process is still the one you saw, since Windows reuses process IDs.
+
+**Profiles** lists each user profile with **Last sign-out** (when Windows last unloaded it, the date Free Up Space goes by) beside Windows' own Last used, which Windows updates touch on every profile. **Delete...** removes the selected profiles the Windows way after asking, with the same never-list as Free Up Space: nothing in use, Windows' own, the built-in Administrator, one used inside Layer8 Settings' days (90), or on a server. Their files are gone for good.
 
 **Startup** lists what runs on its own: scheduled tasks (what each runs, when, as whom, when it last ran and how that went, and when it runs next) and the programs Windows starts at sign-in (the Run keys and Startup folders). Windows' own 150-odd tasks are hidden until you tick **Show Windows' own**. Layer8's own scheduled restart shows here as \Layer8\Restart.
 

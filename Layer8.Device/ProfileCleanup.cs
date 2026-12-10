@@ -32,6 +32,8 @@ namespace Layer8.Device
         public DateTime? LastSignOut;
         /// <summary>Where LastSignOut came from: "sign-out" or "NTUSER.DAT"; null with no LastSignOut.</summary>
         public string SignOutFrom;
+        /// <summary>Win32_UserProfile.LastUseTime, shown on the Profiles tab only: Windows updates touch it on every profile, so no rule reads it.</summary>
+        public DateTime? LastUsed;
     }
 
     /// <summary>What Free up space would do on one device: the profiles it would delete, and the ones it keeps and why.</summary>
@@ -71,7 +73,7 @@ namespace Layer8.Device
             ManagementScope cimv2 = Utility.GetWMIScope(host, "cimv2");
             ManagementScope registry = Utility.GetWMIScope(host, "default");
             List<DeviceProfile> profiles = new List<DeviceProfile>();
-            foreach (ManagementObject profile in Utility.SearchWMIToList(cimv2, "SELECT SID, LocalPath, Loaded, Special FROM Win32_UserProfile"))
+            foreach (ManagementObject profile in Utility.SearchWMIToList(cimv2, "SELECT SID, LocalPath, LastUseTime, Loaded, Special FROM Win32_UserProfile"))
             {
                 using (profile)
                 {
@@ -81,6 +83,7 @@ namespace Layer8.Device
                         Folder = profile["LocalPath"] as string,
                         Loaded = profile["Loaded"] is bool loaded && loaded,
                         Special = profile["Special"] is bool special && special,
+                        LastUsed = ClientActions.ToDateTime(profile["LastUseTime"]),
                     };
                     read.User = AccountName(read.Sid) ?? Path.GetFileName(read.Folder ?? string.Empty);
                     if (!read.Special)
@@ -319,6 +322,80 @@ namespace Layer8.Device
                 log.Warn(string.Format("Free up space on {0}: Windows refused to delete the profile of {1} ({2})", host, profile.User, profile.Sid), ex);
                 return ex.Message.Trim().TrimEnd('.');
             }
+        }
+
+        /// <summary>
+        /// System Information's Profiles tab: the profiles that aren't Windows' own, with the last sign-out Free Up
+        /// Space goes by beside Windows' "last used", and whether each is loaded. Each row stands for its profile, for
+        /// the tab's Delete button.
+        /// </summary>
+        internal static InfoTable ProfilesTable(string host)
+        {
+            InfoTable table = new InfoTable("User", "Folder", "Last sign-out", "Last used", "Loaded");
+            foreach (DeviceProfile profile in ReadProfiles(host).Where(each => !each.Special))
+            {
+                InfoCell signOut = profile.LastSignOut.HasValue
+                    ? new InfoCell(profile.LastSignOut.Value.ToLocalTime().ToString("g") + (profile.SignOutFrom == "NTUSER.DAT" ? " (NTUSER.DAT)" : string.Empty), profile.LastSignOut.Value)
+                    : new InfoCell("Unknown", DateTime.MinValue);
+                InfoCell lastUsed = profile.LastUsed.HasValue ? new InfoCell(profile.LastUsed.Value.ToString("g"), profile.LastUsed.Value) : new InfoCell(null);
+                table.AddTagged(profile, profile.User, profile.Folder, signOut, lastUsed, profile.Loaded ? "Yes" : "No");
+            }
+            table.Note = "Loaded means signed in, or a service is using the profile. Last sign-out is what Free Up Space goes by; Windows updates touch Last used on every profile";
+            return table;
+        }
+
+        /// <summary>
+        /// The Profiles tab's Delete: the selected profiles, after the same never-list Free Up Space uses (Layer8
+        /// Settings' days), and a question naming each one with No as the default. The device is read again just
+        /// before deleting (who's signed in, whether it's a server), and only the named profiles that still qualify go.
+        /// </summary>
+        internal static Func<string> PrepareDelete(IWin32Window owner, string host, IList<object> selected)
+        {
+            const string Title = "Delete Profile";
+            List<DeviceProfile> profiles = selected.OfType<DeviceProfile>().ToList();
+            if (profiles.Count == 0)
+            {
+                MessageBox.Show(owner, "Select the profile or profiles to delete.", Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return null;
+            }
+            int days = Layer8Settings.OldProfileDays;
+            DateTime now = DateTime.UtcNow;
+            // What the tab already knows; who's signed in now and whether it's a server are read again when it runs.
+            List<string> refused = profiles.Select(each => new { each.User, Why = WhyKept(each, days, now, null, false) })
+                .Where(each => each.Why != null).Select(each => each.User + ": " + each.Why).ToList();
+            if (refused.Count > 0)
+            {
+                MessageBox.Show(owner, "Layer8 won't delete " + string.Join("; ", refused) + ".\n\nOnly profiles not signed out of in " + Utility.Days(days)
+                                + " (Layer8 Settings) can be deleted, and never one in use, Windows' own, the built-in Administrator, or on a server.",
+                                Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return null;
+            }
+            string list = string.Join("\n", profiles.Take(10).Select(each => string.Format("{0} ({1}), last signed out {2:d}", each.User, each.Folder, each.LastSignOut.Value.ToLocalTime())));
+            if (profiles.Count > 10) list += string.Format("\n...and {0} more", profiles.Count - 10);
+            string question = string.Format("Delete {0} on {1}?\n\n{2}\n\nThe folder and everything in it are deleted for good: there's no recycle bin. Windows' own delete removes the profile's registry key with it.",
+                profiles.Count == 1 ? "this profile" : "these " + profiles.Count + " profiles", host, list);
+            if (MessageBox.Show(owner, question, Title, MessageBoxButtons.YesNo, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return null;
+            HashSet<string> sids = new HashSet<string>(profiles.Select(each => each.Sid), StringComparer.OrdinalIgnoreCase);
+            return () => DeleteSelected(host, sids, days);
+        }
+
+        /// <summary>The Profiles tab's Delete, after its question: the named profiles that still qualify, in one line for the status.</summary>
+        internal static string DeleteSelected(string host, ICollection<string> approvedSids, int days)
+        {
+            ProfilePlan plan = Plan(host, days);
+            if (plan.Error != null) return "Couldn't read the profiles again: " + plan.Error;
+            ManagementScope cimv2 = Utility.GetWMIScope(host, "cimv2");
+            List<string> results = new List<string>();
+            foreach (KeyValuePair<DeviceProfile, string> kept in plan.Kept.Where(each => approvedSids.Contains(each.Key.Sid)))
+            {
+                results.Add(kept.Key.User + " kept (" + kept.Value + " now)");
+            }
+            foreach (DeviceProfile profile in plan.Delete.Where(each => approvedSids.Contains(each.Sid)))
+            {
+                string refused = DeleteProfile(cimv2, host, profile);
+                results.Add(profile.User + (refused == null ? " deleted" : " not deleted (" + refused + ")"));
+            }
+            return results.Count == 0 ? "None of them is there any more" : string.Join("; ", results);
         }
 
         /// <summary>

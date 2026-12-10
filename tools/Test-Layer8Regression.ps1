@@ -5375,16 +5375,26 @@ $dashboardNextChecks = {
     $out
 }
 
-# Delete() is only reachable through the question: one call to it in all of Layer8, in ProfileCleanup.DeleteProfile,
-# which only FreeUpSpace calls, which only code that asked (a Yes/No and the typed count) calls.
+# Delete() is only reachable through a question: one call to it in all of Layer8, in ProfileCleanup.DeleteProfile,
+# which only FreeUpSpace (the dashboard, after a Yes/No and the typed count) and DeleteSelected (the Profiles tab, after
+# its Yes/No) call.
 function Test-ProfileDeleteGuard {
     $source = Get-Content -LiteralPath (Join-Path $repo 'Layer8.Device\ProfileCleanup.cs') -Raw
     $deletes = [regex]::Matches($source, '\.Delete\(\)').Count
     $deleteProfile = [regex]::Matches($source, '\bDeleteProfile\(').Count
-    if ($deletes -eq 1 -and $deleteProfile -eq 2 -and $source -match '(?s)internal static DeviceColumns FreeUpSpace\(.*\bDeleteProfile\(cimv2.*private static string DeleteProfile\(') {
-        Add-Result PASS 'Profile delete: one Delete(), reached only through FreeUpSpace' 'ProfileCleanup.cs'
+    # Two callers: FreeUpSpace (the dashboard) and DeleteSelected (the Profiles tab), then its own definition.
+    # A method's body: from its signature to the next member at the same indent.
+    $body = { param($signature) [regex]::Match($source, '(?s)' + $signature + '.*?(?=\n        (?:internal|private|public) )').Value }
+    $callers = @((& $body 'internal static DeviceColumns FreeUpSpace\('), (& $body 'internal static string DeleteSelected\(') | Where-Object { $_ -match '\bDeleteProfile\(cimv2' })
+    if ($deletes -eq 1 -and $deleteProfile -eq 3 -and $callers.Count -eq 2 -and (& $body 'private static string DeleteProfile\(') -match '\.Delete\(\)') {
+        Add-Result PASS 'Profile delete: one Delete(), reached only through FreeUpSpace and DeleteSelected' 'ProfileCleanup.cs'
     }
-    else { Add-Result FAIL 'Profile delete: one Delete(), reached only through FreeUpSpace' "ProfileCleanup.cs has $deletes Delete() call(s) and $deleteProfile DeleteProfile( mention(s): read it" }
+    else { Add-Result FAIL 'Profile delete: one Delete(), reached only through FreeUpSpace and DeleteSelected' "ProfileCleanup.cs has $deletes Delete() call(s) and $deleteProfile DeleteProfile( mention(s): read it" }
+    # The Profiles tab's Delete: DeleteSelected is called once, from PrepareDelete, after its Yes/No.
+    $prepare = [regex]::Match($source, '(?s)internal static Func<string> PrepareDelete\(.*?return \(\) => DeleteSelected\(')
+    $selectedCalls = [regex]::Matches($source, '\bDeleteSelected\(').Count
+    if ($prepare.Success -and $prepare.Value -match 'MessageBoxButtons\.YesNo' -and $selectedCalls -eq 2) { Add-Result PASS 'Profile delete: the Profiles tab asks before DeleteSelected' 'a Yes/No question first, No the default' }
+    else { Add-Result FAIL 'Profile delete: the Profiles tab asks before DeleteSelected' "PrepareDelete doesn't ask before DeleteSelected, or DeleteSelected is called $($selectedCalls - 1) times" }
     $callers = @(Get-ChildItem -LiteralPath $repo -Recurse -Filter '*.cs' | Where-Object { $_.FullName -notmatch '\\(Build|obj|bin)\\' } |
         Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match 'ProfileCleanup\.FreeUpSpace\(' })
     foreach ($file in $callers) {
@@ -5398,7 +5408,7 @@ function Test-ProfileDeleteGuard {
     }
     if (-not $callers) { Add-Result FAIL 'Profile delete: who calls FreeUpSpace' 'nothing does: the Low disk tile''s fix is gone?' }
     $others = @(Get-ChildItem -LiteralPath $repo -Recurse -Filter '*.cs' | Where-Object { $_.Name -ne 'ProfileCleanup.cs' -and $_.FullName -notmatch '\\(Build|obj|bin)\\' } |
-        Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match 'Win32_UserProfile[^\r\n]*Delete|DeleteProfile\(' })
+        Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match 'Win32_UserProfile[^\r\n]*Delete|DeleteProfile\(|DeleteSelected\(' })
     if ($others) { Add-Result FAIL 'Profile delete: nowhere else' "also in $(@($others | ForEach-Object Name) -join ', ')" }
     else { Add-Result PASS 'Profile delete: nowhere else' 'no other file deletes a Win32_UserProfile' }
 }

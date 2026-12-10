@@ -279,20 +279,10 @@ namespace Layer8.Device
                 }
             }
 
-            try
-            {
-                ManagementScope wmi = Utility.GetWMIScope(host, "wmi");
-                double designed = Query(wmi, "SELECT DesignedCapacity FROM BatteryStaticData").Sum(b => Convert.ToDouble(b["DesignedCapacity"] ?? 0));
-                double full = Query(wmi, "SELECT FullChargedCapacity FROM BatteryFullChargedCapacity").Sum(b => Convert.ToDouble(b["FullChargedCapacity"] ?? 0));
-                if (designed > 0 && full > 0)
-                {
-                    parts.Add(string.Format("health {0:0}% (holds {1:N0} of the {2:N0} mWh it was built for)", full * 100 / designed, full, designed));
-                }
-            }
-            catch (ManagementException)
-            {
-                // Some batteries don't report their capacities; charge alone is still worth showing.
-            }
+            // The same figures, and the same rounding, as the Health Dashboard's Battery column. Some batteries don't
+            // report their capacities; charge alone is still worth showing.
+            string health = BatteryHealth.Read(host, cimv2).HealthText();
+            if (health != null) parts.Add(health);
             return string.Join("; ", parts);
         }
 
@@ -625,29 +615,6 @@ namespace Layer8.Device
         }
 
         /// <summary>
-        /// User profiles on the device, without Windows' own (SYSTEM and the service accounts). Names are looked up
-        /// from the console's side, so a local account on the device shows its folder name instead.
-        /// </summary>
-        public static InfoTable Profiles(string host)
-        {
-            InfoTable table = new InfoTable("User", "Folder", "Last used", "Loaded");
-            ManagementScope cimv2 = Utility.GetWMIScope(host, "cimv2");
-            foreach (ManagementObject profile in Query(cimv2, "SELECT SID, LocalPath, LastUseTime, Loaded FROM Win32_UserProfile WHERE Special = FALSE"))
-            {
-                using (profile)
-                {
-                    string folder = profile["LocalPath"] as string;
-                    string user = AccountName(profile["SID"] as string) ?? Path.GetFileName(folder ?? string.Empty);
-                    DateTime? lastUsed = ClientActions.ToDateTime(profile["LastUseTime"]);
-                    bool loaded = profile["Loaded"] is bool flag && flag;
-                    table.Add(user, folder, lastUsed.HasValue ? new InfoCell(lastUsed.Value.ToString("g"), lastUsed.Value) : new InfoCell(null), loaded ? "Yes" : "No");
-                }
-            }
-            table.Note = "Loaded means signed in, or a service is using the profile";
-            return table;
-        }
-
-        /// <summary>
         /// Who signed in, how, when last and how much, from the device's own event logs: Recent Sign-ins' reader, one
         /// row per person. No site fallback here: System Information is the device's own view.
         /// </summary>
@@ -812,7 +779,8 @@ namespace Layer8.Device
             AddTab("Processes", "process", ProcessReader.Table);
             AddTabButton("End Process...", ProcessReader.PrepareEnd);
             AddTab("Drivers", "driver", SystemInfoReader.Drivers);
-            AddTab("Profiles", "profile", SystemInfoReader.Profiles);
+            AddTab("Profiles", "profile", ProfileCleanup.ProfilesTable);
+            AddTabButton("Delete...", ProfileCleanup.PrepareDelete);
             AddTab("Sign-ins", "user", SystemInfoReader.SignIns);
             AddEventsTab();
             AddTab("Administrators", "member", SystemInfoReader.Administrators);

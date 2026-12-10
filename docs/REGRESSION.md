@@ -446,9 +446,9 @@ Nothing beyond the every-build steps. When the console runner changes (`Test-Lay
 
 ### AD. Health Dashboard: Free Up Space, Disk health and Battery worn
 
-Files: `Layer8.Device/ProfileCleanup.cs`, `Layer8.Device/DiskHealth.cs`, `Layer8.Device/HealthCheck.cs`, `Layer8.Device/HealthDashboard.cs`, `Layer8/HealthDashboardOptionsControl.cs`, `Layer8/Layer8Settings.cs`
+Files: `Layer8.Device/ProfileCleanup.cs`, `Layer8.Device/DiskHealth.cs`, `Layer8.Device/HealthCheck.cs`, `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/SystemInfo.cs`, `Layer8/HealthDashboardOptionsControl.cs`, `Layer8/Layer8Settings.cs`
 
-Free Up Space is the riskiest action in 1.5: a deleted profile's files are gone. Every build, the script's DashboardNext section checks that Win32_UserProfile's Delete is called once in all of Layer8, only through FreeUpSpace, and only after a Yes/No and the typed count; puts made-up profiles through the never-list (loaded, signed in, Windows' own, RID 500, no sign-out time, recent, a server) and made-up disks and batteries through their rules; and reads each online device's plan as Layer8 does (read only), checking it against the rules and against ProfileList read in 64-bit. The lab has no failing disk and no battery: the unhealthy and worn branches are tested on made-up values only, and the real reads prove OK and None.
+Free Up Space is the riskiest action in 1.5: a deleted profile's files are gone. Every build, the script's DashboardNext section checks that Win32_UserProfile's Delete is called once in all of Layer8, only through FreeUpSpace (after a Yes/No and the typed count) and the Profiles tab's DeleteSelected (after its Yes/No); puts made-up profiles through the never-list (loaded, signed in, Windows' own, RID 500, no sign-out time, recent, a server) and made-up disks and batteries through their rules; and reads each online device's plan as Layer8 does (read only), checking it against the rules and against ProfileList read in 64-bit. The lab has no failing disk and no battery: the unhealthy and worn branches are tested on made-up values only, and the real reads prove OK and None.
 
 Lab setup on DEV02 (thread's lab launchers, each asks first): `3 Make old profiles on DEV02` makes disabled local users L8Old1 and L8Old2 with profiles last signed out of 200 days ago, and L8New, 1 day ago. `9 Remove old profiles test` removes the users and any profile left. Run 9 before calling it done.
 
@@ -458,8 +458,11 @@ Lab setup on DEV02 (thread's lab launchers, each asks first): `3 Make old profil
 - [ ] **Changes something (a device): Free Up Space.** Raise Low disk in Layer8 Settings so DEV02 shows on the tile (set it back after). Click Low disk, then Free Up Space: the window offers profiles (90 days) and the client cache. Next: the question names DEV02: L8Old1, L8Old2 only, says the files are gone for good, and counts what's kept (L8New used recently). Yes: DEV02's row says "Freed ...", Profiles deleted names both, Not deleted is empty. System Information > Profiles on DEV02: L8Old1 and L8Old2 gone, L8New there.
 - [ ] **Free Up Space with nothing to delete:** run it again: it says nothing qualifies and runs nothing.
 - [ ] **Two devices:** with DEV01 and DEV02 on the tile and the cache ticked, the typed count is asked only when profiles would be deleted; a wrong count runs nothing.
-- [ ] **Warranty** is in the dashboard's right-click Client Actions, and runs read only.
+- [ ] **Warranty** is in the dashboard's right-click Client Actions, and runs read only. Double-clicking a row opens System Information with the site: its Client Settings tab's From column is filled in.
+- [ ] **Profiles tab (after 3 again):** System Information on DEV02 > Profiles: Last sign-out shows about 200 days ago for L8Old1 and L8Old2, yesterday for L8New, and Unknown never for a real user who has signed out. Delete... on L8New says Layer8 won't, used 1 day ago; on your own signed-in profile, loaded.
+- [ ] **Changes something (a device): Delete on the Profiles tab.** Select L8Old1, Delete...: the question names it with its folder and last sign-out, No is the default. Yes: the status line says "L8Old1 deleted" and the tab reads again without it.
 - [ ] **Undo:** `9 Remove old profiles test`, Low disk back to 10, then -Since.
+- [ ] **Overview's battery:** on a laptop if there's one (read only), "health n%" matches the dashboard's Battery column.
 
 ## Before tagging a release
 

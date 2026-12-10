@@ -1551,7 +1551,8 @@ namespace Layer8.Device
                 return;
             }
             log.InfoFormat("{0}: System Information on {1}", title, host);
-            using (SystemInfoDialog dialog = new SystemInfoDialog(host))
+            // With the site, so the Client Settings tab can say which client setting each value came from.
+            using (SystemInfoDialog dialog = new SystemInfoDialog(host, connection, ((Row)item.Tag).ResourceId))
             {
                 dialog.ShowDialog(this);
             }
