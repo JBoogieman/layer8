@@ -266,15 +266,19 @@ namespace Layer8.Device
             {
                 ClientTool("Defender Quick Scan", nameof(ClientActions.DefenderQuickScan)),
                 ClientTool("Find Software...", nameof(ClientActions.FindSoftware)),
+                // Where Disk health and Battery worn lead: is it still under warranty? Read only.
+                ClientTool("Warranty", nameof(ClientActions.Warranty)),
             },
         };
 
-        private static readonly string[] Columns = { "Device", "Status", "Issues", "Since last run", "Signed in", "Up", "C: free", "Restart", "BitLocker", "Defender", "Blue screen", "Windows", "Updates missing", "Update scan", "Client", "Policy request" };
-        private static readonly int[] StartWidths = { 120, 90, 220, 150, 130, 60, 110, 110, 90, 90, 110, 120, 130, 90, 110, 100 };
+        private static readonly string[] Columns = { "Device", "Status", "Issues", "Since last run", "Signed in", "Up", "C: free", "Restart", "BitLocker", "Defender", "Blue screen", "Windows", "Updates missing", "Update scan", "Client", "Policy request", "Disk health", "Battery" };
+        private static readonly int[] StartWidths = { 120, 90, 220, 150, 130, 60, 110, 110, 90, 90, 110, 120, 130, 90, 110, 100, 110, 70 };
         private const int StatusColumn = 1;
         private const int IssuesColumn = 2;
         private const int ChangeColumn = 3;
         private const int PolicyColumn = 15;
+        private const int DiskHealthColumn = 16;
+        private const int BatteryColumn = 17;
 
         private readonly ActionDescription action;
         private readonly ConnectionManagerBase connection;
@@ -287,6 +291,7 @@ namespace Layer8.Device
         private readonly int notReportingDays = Layer8Settings.NotReportingDays;
         private readonly int blueScreenDays = Layer8Settings.BlueScreenDays;
         private readonly int notScanningDays = Layer8Settings.NotScanningDays;
+        private readonly int batteryWornPercent = Layer8Settings.BatteryWornPercent;
         private readonly string windowsBuildText = Layer8Settings.WindowsBuild;
         private readonly Version windowsBuild;
         // Why the site's side couldn't be read this pass, for the status line; null when it could.
@@ -391,6 +396,7 @@ namespace Layer8.Device
             // Workstations only, and not this one: a server's restart, or the console's own, should be meant, from the right-click menu.
             restartTile.Fix = new TileFix("Restart", Named("Restart Computer"));
             AddIssueTile(HealthIssue.LowDisk, string.Format("Less than {0} GB free on C:", lowDiskGB));
+            AddIssueTile(HealthIssue.DiskHealth, "A physical disk says it's failing: Windows' Storage health is Warning or Unhealthy, or the disk's SMART data predicts a failure. Read only; Warranty is in the right-click menu");
             AddIssueTile(HealthIssue.BitLockerOff, "C: isn't protected by BitLocker: off, or protection suspended")
                 .Fix = TileFix.ForWindowsSecurity();
             AddIssueTile(HealthIssue.Defender, string.Format(
@@ -414,6 +420,8 @@ namespace Layer8.Device
                 "The site hasn't had a policy request from its client in {0} or more. Read from the site, so offline devices count too", Count(notReportingDays, "day")))
                 .Fix = new TileFix("Request Policy", Named("Machine Policy Retrieval and Evaluation Cycle"));
             AddIssueTile(HealthIssue.LongUptime, string.Format("Up {0} or more since the last restart", Count(longUptimeDays, "day")));
+            AddIssueTile(HealthIssue.BatteryWorn, string.Format(
+                "A battery holds less than {0}% of the charge it was built to hold (set in Layer8 Settings). Devices without a battery aren't counted. Warranty is in the right-click menu", batteryWornPercent));
             AddTile(HealthCheck.Name(HealthIssue.CouldNotCheck),
                 "Answered, but couldn't be checked (access denied, a WMI error), or one check couldn't be read: the Issues column says which", Tone.Bad,
                 row => row.State == RowState.Failed || row.Has(HealthIssue.CouldNotCheck));
@@ -850,7 +858,7 @@ namespace Layer8.Device
                         ClientActions.EnsureReachable(row.Host, reachableMs);
                     }
                     Progress(row, "Checking");
-                    report = HealthCheck.Check(row.Host, lowDiskGB, longUptimeDays, blueScreenDays, windowsBuild, notScanningDays);
+                    report = HealthCheck.Check(row.Host, lowDiskGB, longUptimeDays, blueScreenDays, windowsBuild, notScanningDays, batteryWornPercent);
                     int issues = report.Issues.Count;
                     state = RowState.Checked;
                     text = issues == 0 ? "Healthy" : issues + (issues == 1 ? " issue" : " issues");
@@ -919,6 +927,8 @@ namespace Layer8.Device
             SetCell(item, 12, report?.Updates);
             SetCell(item, 13, report?.UpdateScan);
             SetCell(item, 14, report?.Client);
+            SetCell(item, DiskHealthColumn, report?.DiskHealth);
+            SetCell(item, BatteryColumn, report?.Battery);
             ShowIssues(row);
             item.ForeColor = row.State == RowState.Offline || row.State == RowState.Skipped || row.State == RowState.Canceled
                 ? SystemColors.GrayText
