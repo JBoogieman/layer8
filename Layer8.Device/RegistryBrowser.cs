@@ -350,7 +350,7 @@ namespace Layer8.Device
             find.Click += (s, e) =>
             {
                 string text = InputPrompt.Ask("Find in the registry",
-                    string.Format("Key names, value names and text data containing (below {0}, {1} levels and {2} keys at most):", CurrentKey, FindDepth, FindKeys), null);
+                    string.Format("Key names, value names and text data containing (below {0}, {1} levels and {2} keys at most):", CurrentKey, FindDepth, FindKeys), null, owner: find.FindForm());
                 if (text == null) return;
                 Show(() => Find(text));
             };
