@@ -1365,6 +1365,8 @@ namespace Layer8.Device
             if (!deleteProfiles && !clearCache) return;
             string from = "tile " + tile.Caption + ": ";
             string left = leftOut == null ? string.Empty : " (left out: " + leftOut + ")";
+            // The log line's target, as RunDeviceAction writes it: the name for one device, else how many.
+            Func<List<Row>, string> on = list => list.Count == 1 ? list[0].Host : list.Count + " devices";
 
             Dictionary<string, ProfilePlan> plans = new Dictionary<string, ProfilePlan>(StringComparer.OrdinalIgnoreCase);
             if (deleteProfiles)
@@ -1379,7 +1381,7 @@ namespace Layer8.Device
                 List<ProfilePlan> read = ProfileCleanup.PlanAll(this, targets.Select(row => row.Host).ToList(), days);
                 if (read == null)
                 {
-                    log.InfoFormat("{0} on {1}: {2}{3}: canceled while reading the profiles", title, scope, from, FreeUpSpaceName);
+                    log.InfoFormat("{0} on {1}: {2}{3} on {4}{5}: canceled while reading the profiles", title, scope, from, FreeUpSpaceName, on(targets), left);
                     return;
                 }
                 foreach (ProfilePlan plan in read) plans[plan.Host] = plan;
@@ -1391,12 +1393,12 @@ namespace Layer8.Device
             if (run.Count == 0)
             {
                 MessageBox.Show(this, question, FreeUpSpaceName, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                log.InfoFormat("{0} on {1}: {2}{3}: nothing to delete on {4}{5}", title, scope, from, FreeUpSpaceName, Count(targets.Count, "device"), left);
+                log.InfoFormat("{0} on {1}: {2}{3} on {4}{5}: nothing to delete", title, scope, from, FreeUpSpaceName, on(targets), left);
                 return;
             }
             if (MessageBox.Show(this, question, FreeUpSpaceName, MessageBoxButtons.YesNo, deleteProfiles ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes)
             {
-                log.InfoFormat("{0} on {1}: {2}{3} on {4}{5}: canceled at the question", title, scope, from, FreeUpSpaceName, Count(run.Count, "device"), left);
+                log.InfoFormat("{0} on {1}: {2}{3} on {4}{5}: canceled at the question", title, scope, from, FreeUpSpaceName, on(run), left);
                 return;
             }
             int profileCount = run.Sum(row => plans.TryGetValue(row.Host, out ProfilePlan plan) ? plan.Delete.Count : 0);
@@ -1407,7 +1409,7 @@ namespace Layer8.Device
                 if (typed != run.Count.ToString())
                 {
                     if (typed != null) MessageBox.Show(this, string.Format("That wasn't {0}: nothing was deleted.", run.Count), FreeUpSpaceName, MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    log.InfoFormat("{0} on {1}: {2}{3} on {4}{5}: the count wasn't typed, not run", title, scope, from, FreeUpSpaceName, Count(run.Count, "device"), left);
+                    log.InfoFormat("{0} on {1}: {2}{3} on {4}{5}: the count wasn't typed, not run", title, scope, from, FreeUpSpaceName, on(run), left);
                     return;
                 }
             }
@@ -1424,8 +1426,9 @@ namespace Layer8.Device
             Func<IResultObject, object> work = device =>
                 ProfileCleanup.FreeUpSpace(device, approved.TryGetValue(device["Name"].StringValue, out HashSet<string> sids) ? sids : null, keepDays, cache);
             List<IResultObject> devices = DeploymentRetry.DevicesById(connection, run.Select(row => row.ResourceId).ToList());
-            log.InfoFormat("{0} on {1}: {2}{3} on {4}{5}: {6} profile(s) not signed out of in {7}{8}", title, scope, from, FreeUpSpaceName,
-                Count(run.Count, "device"), left, profileCount, Count(days, "day"), clearCache ? ", and the client cache" : string.Empty);
+            log.InfoFormat("{0} on {1}: {2}{3} on {4}{5}", title, scope, from, FreeUpSpaceName, on(run), left);
+            log.InfoFormat("{0} on {1}: {2} approved: {3} profile(s) not signed out of in {4}{5}", title, scope, FreeUpSpaceName,
+                profileCount, Count(days, "day"), clearCache ? ", and the client cache" : string.Empty);
             ClientActions.RunOnDevices(action, devices, nameof(ProfileCleanup.FreeUpSpace), work, FreeUpSpaceName);
             AfterDeviceAction(FreeUpSpaceName, run);
         }

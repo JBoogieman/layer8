@@ -5182,13 +5182,14 @@ $tileFixes = @{
     'BitLocker off'   = @('Windows Security')
     'Defender'        = @('Windows Security')
     'Not reporting'   = @('Machine Policy Retrieval and Evaluation Cycle')
+    'Low disk'        = @('Free Up Space')
 }
 $restartCap = 50
 
 # The fixes run from dashboard tiles since -Since, from their log lines:
 #   Health Dashboard on <scope>: tile <tile>: <action> on <device, or N devices>[ (left out: ...)][: <why it didn't run>]
 function Test-TileFixes($Entries) {
-    $pattern = '^Health Dashboard on (?<scope>.+?): tile (?<tile>.+?): (?<action>.+?) on (?<target>.+?)(?: \(left out: (?<left>.+?)\))?(?:: (?<stopped>canceled at the question|the count wasn''t typed, not run|more than \d+, not run))?$'
+    $pattern = '^Health Dashboard on (?<scope>.+?): tile (?<tile>.+?): (?<action>.+?) on (?<target>.+?)(?: \(left out: (?<left>.+?)\))?(?:: (?<stopped>canceled at the question|the count wasn''t typed, not run|more than \d+, not run|nothing to delete|canceled while reading the profiles))?$'
     $fixes = @($Entries | Where-Object { $_.Text -match $pattern } | ForEach-Object {
         $null = $_.Text -match $pattern
         [pscustomobject]@{ Time = $_.Time; Tile = $Matches.tile; Action = $Matches.action; Target = $Matches.target; Left = $Matches.left; Stopped = $Matches.stopped; Text = $_.Text }
@@ -5212,6 +5213,11 @@ function Test-TileFixes($Entries) {
                 $row = $script:expected.Rows | Where-Object Device -eq $fix.Target | Select-Object -First 1
                 if ($row -and [string]$row.Windows -like 'Server*') { Add-Result FAIL $label "a restart from a tile ran on $($fix.Target), a server ($($row.Windows))"; continue }
             }
+        }
+        # Free Up Space leaves servers out (1.5): one named device must not be a server.
+        if ($fix.Action -eq 'Free Up Space' -and -not $fix.Stopped -and $script:expected -and $fix.Target -notmatch '^\d+ devices$') {
+            $row = $script:expected.Rows | Where-Object Device -eq $fix.Target | Select-Object -First 1
+            if ($row -and [string]$row.Windows -like 'Server*') { Add-Result FAIL $label "Free Up Space ran on $($fix.Target), a server ($($row.Windows))"; continue }
         }
         Add-Result PASS $label $detail
     }
