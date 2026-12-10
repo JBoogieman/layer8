@@ -39,13 +39,16 @@ namespace Layer8.Device
             SafeAction.Run(action?.DisplayName ?? "Retry Failed Devices", () => RetryCore(action, selectedResultObjects));
         }
 
-        /// <summary>Console entry point: copies the names of the devices in Error for the selected deployment.</summary>
+        /// <summary>Deployment Status's Retry Failed button: the same as the menu item, question and all.</summary>
+        internal static void Retry(ActionDescription action, IResultObject deployment) => RetryCore(action, deployment);
+
         /// <summary>Console entry point for baselines: re-evaluates every non-compliant device (not in error, just drifted) now.</summary>
         public static void ReevaluateNonCompliant(object sender, ScopeNode scopeNode, ActionDescription action, IResultObject selectedResultObjects, PropertyDataUpdated dataUpdatedDelegate, Status status)
         {
             SafeAction.Run(action?.DisplayName ?? "Re-evaluate Non-compliant Devices", () => RetryCore(action, selectedResultObjects, nonCompliant: true));
         }
 
+        /// <summary>Console entry point: copies the names of the devices in Error for the selected deployment.</summary>
         public static void CopyFailedDevices(object sender, ScopeNode scopeNode, ActionDescription action, IResultObject selectedResultObjects, PropertyDataUpdated dataUpdatedDelegate, Status status)
         {
             SafeAction.Run(action?.DisplayName ?? "Copy Failed Devices", () => CopyCore(selectedResultObjects));
