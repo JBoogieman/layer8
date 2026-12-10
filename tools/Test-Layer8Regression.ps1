@@ -64,6 +64,12 @@
                  checked against this script's own reading of AD and the site and its own copy of the rules. Then
                  its fixes' reads, all read-only: the domain controller, the site's servers, the Recycle Bin, the
                  OUs a move can use, and each computer object read again as a fix reads it.
+      InstallMany  In 32-bit PowerShell, as the console runs: Install Application on many devices' read of the site's
+                 application and task sequence deployments and which reach -InstallDevice, each Available task
+                 sequence's wipe check, and on -InstallDevice the app and task sequence lookups a run starts with,
+                 each against this script's own read. Nothing is installed or run. The wipe check on made-up task
+                 sequence XML, the typed count and name, the devices a wiping one leaves out, and (from the code)
+                 that ExecuteProgram is only reached after the questions.
       Log       With -Since: the errors, warnings and slow steps Layer8 logged since then (Recent Sign-ins'
                  two on a device whose event log service doesn't answer are listed as known), each fix run from a
                  Health Dashboard tile (the right action for its tile, a restart on 50 devices at most and never on
@@ -83,7 +89,7 @@
 
 .PARAMETER Since
     For the second run, after the console steps: adds the Log section from this time on, and skips Build, Menus,
-    Security, Customize, Library, Tools and ADCleanup (unless -Skip says otherwise). The first run prints the command
+    Security, Customize, Library, Tools, ADCleanup and InstallMany (unless -Skip says otherwise). The first run prints the command
     to use.
 
 .PARAMETER Collection
@@ -101,7 +107,10 @@
 
 .PARAMETER Skip
     Sections to leave out: Build, Menus, Security, Installed, Customize, Library, Settings, Devices, Tools, ADCleanup,
-    Log, Changes.
+    InstallMany, Log, Changes.
+
+.PARAMETER InstallDevice
+    The device the InstallMany section looks up apps and task sequences on. Default: DEV02.
 
 .EXAMPLE
     .\tools\Test-Layer8Regression.ps1
@@ -119,8 +128,9 @@ param(
     [string]$SiteServer,
     [string]$SiteCode,
     [string]$LenovoCatalog = (Join-Path ([IO.Path]::GetTempPath()) 'LenovoCatalogV2.xml'),
-    [ValidateSet('Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'Log', 'Changes')]
-    [string[]]$Skip
+    [ValidateSet('Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'InstallMany', 'Log', 'Changes')]
+    [string[]]$Skip,
+    [string]$InstallDevice = 'DEV02'
 )
 
 # The Devices section has to read the registry as Windows does: from 32-bit PowerShell, WMI's registry provider
@@ -151,7 +161,7 @@ Add-Type -AssemblyName System.Management
 $sinceGiven = $PSBoundParameters.ContainsKey('Since')
 # The second run comes after the console steps, which don't change the build or the devices' answers, so by default
 # it doesn't repeat those checks.
-if ($sinceGiven -and -not $PSBoundParameters.ContainsKey('Skip')) { $Skip = 'Build', 'Menus', 'Security', 'Customize', 'Library', 'Tools', 'ADCleanup' }
+if ($sinceGiven -and -not $PSBoundParameters.ContainsKey('Skip')) { $Skip = 'Build', 'Menus', 'Security', 'Customize', 'Library', 'Tools', 'ADCleanup', 'InstallMany' }
 
 # Layer8's permanent console extension ID, the same in every Layer8 cab (Build-Layer8Extension.ps1).
 $extensionId = '3b900076-0ea8-46a7-b3b3-57bc7336c50f'
@@ -798,6 +808,7 @@ Fix > Client Cache Settings...
 Fix > Defender Quick Scan
 Fix > Full Machine Policy Refresh
 Fix > Group Policy Update (Computer)
+Fix > Install Application...
 Fix > Install Missing Updates
 Fix > Repair Client
 Fix > Reset Policy
@@ -821,7 +832,7 @@ Layer8 Settings...
 '@
 }
 # On one of the two menus only, by design. Every other item in a group both menus have is on both, in the same order.
-$oneMenuOnly = 'Install Application...', 'Retry All Failed Deployments'
+$oneMenuOnly = 'Retry All Failed Deployments'
 
 # A menu file's entries as $expectedMenus writes them.
 function Get-MenuOutline([Xml.XmlDocument]$Xml) {
@@ -4894,6 +4905,221 @@ function Test-ADFixReads($Answer, $Mine, $Site, [string]$DomainPath) {
     if (@($Answer.States).Count) { Add-Result INFO 'Fixes: time to read each one again' ("{0:0} ms each, {1} computer objects" -f (1000 * $Answer.StateSeconds / @($Answer.States).Count), @($Answer.States).Count) }
 }
 
+# --- InstallMany ----------------------------------------------------------------------------------------------------------
+
+# Install Application on many devices (AppInstallMany.cs). Runs in a 32-bit PowerShell job, as the console runs:
+# the picker's read of the site's deployments and of which reach the test device, each Available task sequence's
+# wipe check, and on the test device the app and task sequence lookups a run starts with. All read-only: nothing is
+# installed or run. Then the rules on made-up input: the wipe-step check on task sequence XML, the typed count and
+# name, and the devices a wiping task sequence leaves out.
+$installManyChecks = {
+    param([string]$BuildDir, [string]$ConsoleBin, [string]$Server, [string]$Device, [int]$DeviceId, [string]$ResolverSource)
+    $ErrorActionPreference = 'Stop'
+    $answer = [pscustomobject]@{ Deployments = @(); Reach = @{}; Apps = @(); Programs = @(); Rules = @(); Error = $null }
+    function Get-Message($Exception) {
+        while ($Exception.InnerException -and ($Exception -is [Management.Automation.MethodInvocationException] -or $Exception -is [Reflection.TargetInvocationException])) { $Exception = $Exception.InnerException }
+        $Exception.Message
+    }
+    try {
+        if ([IntPtr]::Size -ne 4) { throw 'this has to run in 32-bit PowerShell' }
+        Add-Type -TypeDefinition $ResolverSource
+        [Layer8RegressionResolver]::Register([string[]]@($BuildDir, $ConsoleBin))
+        $flags = [Reflection.BindingFlags]'Static, Public, NonPublic'
+        $assembly = [Reflection.Assembly]::LoadFrom((Join-Path $BuildDir 'Layer8.Device.dll'))
+        $many = $assembly.GetType('Layer8.Device.AppInstallMany', $true)
+        $install = $assembly.GetType('Layer8.Device.ApplicationInstall', $true)
+        function Get-Method($Type, [string]$Name) {
+            $method = $Type.GetMethod($Name, $flags)
+            if (-not $method) { throw "$($Type.FullName).$Name isn't there (renamed?)" }
+            $method
+        }
+        function Add-Rule([string]$Check, $Expected, $Actual) { $answer.Rules += [pscustomobject]@{ Check = $Check; Expected = $Expected; Actual = $Actual } }
+
+        # The rules, on made-up input.
+        $wipeStep = Get-Method $many 'WipeStep'
+        $unreadable = [string]$many.GetField('UnreadableSteps', $flags).GetValue($null)
+        $runCommand = '<sequence version="3.10"><step type="SMS_TaskSequence_RunCommandLineAction" name="Echo" runIn="FullOS"><action>cmd /c echo hi</action></step></sequence>'
+        $applyOs = '<sequence version="3.10"><group name="Install"><step type="SMS_TaskSequence_RunCommandLineAction" name="Echo"><action>cmd</action></step><group name="OS"><step type="SMS_TaskSequence_ApplyOperatingSystemAction" name="Apply OS"><action>osdapplyos.exe</action></step></group></group></sequence>'
+        $partition = '<sequence version="3.10"><step type="SMS_TaskSequence_PartitionDiskAction" name="Format" disable="true"><action>osddiskpart.exe</action></step></sequence>'
+        $settings = '<sequence version="3.10"><step type="SMS_TaskSequence_ApplyWindowsSettingsAction" name="Settings"><action>osdwinsettings.exe</action></step></sequence>'
+        $upgrade = '<sequence version="3.10"><step type="SMS_TaskSequence_UpgradeOperatingSystemAction" name="Upgrade"><action>tsupgradeos.exe</action></step></sequence>'
+        $dtd = '<?xml version="1.0"?><!DOCTYPE sequence [<!ENTITY a "aaaa">]><sequence><step type="SMS_TaskSequence_RunCommandLineAction" name="&a;"/></sequence>'
+        Add-Rule 'Wipe check: a Run Command Line task sequence (the lab''s harmless one)' '' ([string]$wipeStep.Invoke($null, @($runCommand)))
+        Add-Rule 'Wipe check: Apply Operating System inside nested groups' 'Apply Operating System' ([string]$wipeStep.Invoke($null, @($applyOs)))
+        Add-Rule 'Wipe check: a disabled Format and Partition Disk step still counts' 'Format and Partition Disk' ([string]$wipeStep.Invoke($null, @($partition)))
+        Add-Rule 'Wipe check: Apply Windows Settings' 'Apply Windows Settings' ([string]$wipeStep.Invoke($null, @($settings)))
+        Add-Rule 'Wipe check: Upgrade Operating System' 'Upgrade Operating System' ([string]$wipeStep.Invoke($null, @($upgrade)))
+        Add-Rule 'Wipe check: no steps read counts as a possible wipe' $unreadable ([string]$wipeStep.Invoke($null, @([string]'')))
+        Add-Rule 'Wipe check: XML that doesn''t parse counts as a possible wipe' $unreadable ([string]$wipeStep.Invoke($null, @('<sequence><step')))
+        Add-Rule 'Wipe check: XML with a DTD is refused and counts as a possible wipe' $unreadable ([string]$wipeStep.Invoke($null, @($dtd)))
+
+        $nameMatches = Get-Method $many 'NameMatches'
+        Add-Rule 'Typed name: exact' 'True' ([string]$nameMatches.Invoke($null, @('Lab Wipe TS', 'Lab Wipe TS')))
+        Add-Rule 'Typed name: other case, spaces round it' 'True' ([string]$nameMatches.Invoke($null, @('  lab wipe ts ', 'Lab Wipe TS')))
+        Add-Rule 'Typed name: part of it is refused' 'False' ([string]$nameMatches.Invoke($null, @('Lab Wipe', 'Lab Wipe TS')))
+        Add-Rule 'Typed name: nothing typed is refused' 'False' ([string]$nameMatches.Invoke($null, @($null, 'Lab Wipe TS')))
+        Add-Rule 'Typed name: a blank name never matches' 'False' ([string]$nameMatches.Invoke($null, @('', '')))
+        $countTyped = Get-Method $many 'CountTyped'
+        $countMatches = Get-Method $many 'CountMatches'
+        Add-Rule 'Typed count: one device doesn''t ask for it' 'False' ([string]$countTyped.Invoke($null, @([int]1)))
+        Add-Rule 'Typed count: two devices ask for it' 'True' ([string]$countTyped.Invoke($null, @([int]2)))
+        Add-Rule 'Typed count: 37 for 37' 'True' ([string]$countMatches.Invoke($null, @(' 37 ', [int]37)))
+        Add-Rule 'Typed count: 36 for 37 is refused' 'False' ([string]$countMatches.Invoke($null, @('36', [int]37)))
+        $guard = Get-Method $many 'GuardReason'
+        $systems = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        [void]$systems.Add('CM01')
+        Add-Rule 'Wiping task sequence: the console''s own computer is left out' 'Skipped: this is the computer the console runs on' ([string]$guard.Invoke($null, @($env:COMPUTERNAME, $systems)))
+        Add-Rule 'Wiping task sequence: a site system is left out (by its full name too)' 'Skipped: a site system (CM01)' ([string]$guard.Invoke($null, @('cm01.lab.internal', $systems)))
+        Add-Rule 'Wiping task sequence: another device may run it' '' ([string]$guard.Invoke($null, @('DEV02-NOT-A-SITE-SYSTEM', $systems)))
+
+        # The site, through the console's own connection.
+        [void][Reflection.Assembly]::LoadFrom((Join-Path $ConsoleBin 'Microsoft.ConfigurationManagement.ManagementProvider.dll'))
+        [void][Reflection.Assembly]::LoadFrom((Join-Path $ConsoleBin 'AdminUI.WqlQueryEngine.dll'))
+        $connection = New-Object Microsoft.ConfigurationManagement.ManagementProvider.WqlQueryEngine.WqlConnectionManager (New-Object Microsoft.ConfigurationManagement.ManagementProvider.SmsNamedValuesDictionary)
+        try {
+            if (-not $connection.Connect($Server)) { throw "couldn't connect to the SMS Provider on $Server" }
+            $base = $connection.PSObject.BaseObject
+            $deployments = @((Get-Method $many 'ReadDeployments').Invoke($null, [object[]]@($base)))
+            $collections = New-Object 'System.Collections.Generic.List[string]'
+            foreach ($d in $deployments) { $collections.Add($d.CollectionId) }
+            $ids = New-Object 'System.Collections.Generic.List[int]'
+            if ($DeviceId) { $ids.Add($DeviceId) }
+            $reach = (Get-Method $many 'CountReach').Invoke($null, [object[]]@($base, $ids, $collections))
+            foreach ($key in $reach.Keys) { $answer.Reach[$key] = $reach[$key] }
+            $readSequence = Get-Method $many 'ReadSequence'
+            $answer.Deployments = @(foreach ($d in $deployments) {
+                $wipe = $null
+                if ($d.FeatureType -eq 7 -and $d.Intent -eq 2) { $wipe = [string]$wipeStep.Invoke($null, @([string]$readSequence.Invoke($null, [object[]]@($base, $d.PackageId)))) }
+                [pscustomobject]@{ Name = $d.Name; FeatureType = $d.FeatureType; Intent = $d.Intent; CollectionId = $d.CollectionId; AppId = $d.AppId; PackageId = $d.PackageId; Wipe = $wipe }
+            })
+        }
+        finally {
+            if ($connection -is [IDisposable]) { $connection.Dispose() }
+        }
+
+        # The test device: each deployment that reaches it, looked up as a run's row starts (nothing is installed or run).
+        if ($Device) {
+            $findById = Get-Method $install 'FindById'
+            $findProgram = Get-Method $many 'FindProgram'
+            foreach ($d in $answer.Deployments | Where-Object { $answer.Reach[$_.CollectionId] -gt 0 }) {
+                if ($d.FeatureType -eq 1) {
+                    try {
+                        $app = $findById.Invoke($null, @($Device, $d.AppId))
+                        $answer.Apps += [pscustomobject]@{ Name = $d.Name; AppId = $d.AppId; Found = $null -ne $app; Machine = $app.IsMachineTarget; Installed = $app.Installed; State = $app.State; Error = $null }
+                    }
+                    catch { $answer.Apps += [pscustomobject]@{ Name = $d.Name; AppId = $d.AppId; Found = $false; Error = Get-Message $_.Exception } }
+                }
+                elseif ($d.FeatureType -eq 7 -and $d.Intent -eq 2) {
+                    try {
+                        $program = $findProgram.Invoke($null, @($Device, $d.PackageId))
+                        $answer.Programs += [pscustomobject]@{ Name = $d.Name; PackageId = $d.PackageId; Found = $null -ne $program; ProgramId = $(if ($program) { $program['ProgramID'] }); State = $(if ($program) { $program['EvaluationState'] }); Error = $null }
+                        if ($program) { $program.Dispose() }
+                    }
+                    catch { $answer.Programs += [pscustomobject]@{ Name = $d.Name; PackageId = $d.PackageId; Found = $false; Error = Get-Message $_.Exception } }
+                }
+            }
+        }
+    }
+    catch { $answer.Error = Get-Message $_.Exception }
+    $answer
+}
+
+function Test-InstallMany {
+    if (-not $consoleBin) { Add-Result SKIP 'InstallMany' 'no ConfigMgr console on this computer (SMS_ADMIN_UI_PATH)'; return }
+    if (-not (Test-Path -LiteralPath (Join-Path $buildDir 'Layer8.Device.dll'))) { Add-Result FAIL 'InstallMany' "Layer8.Device.dll isn't in Build\Release: run tools\Build-Layer8Msi.ps1"; return }
+    $site = Get-Site
+    $quoted = $InstallDevice.Replace('\', '\\').Replace("'", "\'")
+    $record = @(Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT ResourceID FROM SMS_R_System WHERE Name = '$quoted' AND Obsolete = 0")
+    $deviceId = 0
+    if ($record.Count -eq 1) { $deviceId = [int]$record[0].ResourceID } else { Add-Result WARN "Install many: $InstallDevice" "not one site record ($($record.Count)): the device checks are skipped" }
+    $device = $(if ($deviceId) { $InstallDevice } else { '' })
+
+    # Security: ExecuteProgram, which starts a task sequence on a device, is only called from the run, and the run
+    # only after the questions; a wiping one's question is the typed name (read from the code, nothing run).
+    $source = Get-Content -LiteralPath (Join-Path $repo 'Layer8.Device\AppInstallMany.cs') -Raw
+    $others = @(Get-ChildItem -LiteralPath $repo -Recurse -Include *.cs | Where-Object { $_.Name -ne 'AppInstallMany.cs' } |
+        Select-String -Pattern 'ExecuteProgram|RunTaskSequenceOnDevice' -SimpleMatch:$false | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
+    if ($others) { Add-Result FAIL 'Install many: ExecuteProgram only in AppInstallMany.cs' ($others -join ', ') } else { Add-Result PASS 'Install many: ExecuteProgram only in AppInstallMany.cs' 'no other file calls it' }
+    $invokes = [regex]::Matches($source, 'InvokeMethod\("ExecuteProgram"').Count
+    $calls = [regex]::Matches($source, '(?<!string )RunTaskSequenceOnDevice\(host').Count
+    $confirm = $source.IndexOf('if (!Confirm(picked')
+    $runCall = $source.IndexOf('RunTaskSequenceOnDevice(host')
+    $askName = [regex]::IsMatch($source, 'if \(wipeStep != null\)\s*\{\s*if \(!AskForName\(')
+    if ($invokes -eq 1 -and $calls -eq 1 -and $confirm -gt 0 -and $runCall -gt $confirm -and $askName) {
+        Add-Result PASS 'Install many: a task sequence runs only behind the questions' 'one ExecuteProgram call, from the run that follows Confirm; a wiping one asks for its name typed'
+    }
+    else { Add-Result FAIL 'Install many: a task sequence runs only behind the questions' ("ExecuteProgram calls {0}, run calls {1}, Confirm at {2}, run at {3}, typed name asked {4}" -f $invokes, $calls, $confirm, $runCall, $askName) }
+
+    $job = Start-Job -RunAs32 -ScriptBlock $installManyChecks -ArgumentList $buildDir, $consoleBin, $site.Server, $device, $deviceId, $resolverSource
+    # This script's own reading meanwhile, in 64-bit PowerShell.
+    $mine = @(Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query 'SELECT SoftwareName, FeatureType, DeploymentIntent, CollectionID, ModelName, PackageID FROM SMS_DeploymentSummary WHERE FeatureType = 1 OR FeatureType = 7')
+    $myCollections = @{}
+    if ($deviceId) { foreach ($m in Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT CollectionID FROM SMS_FullCollectionMembership WHERE ResourceID = $deviceId") { $myCollections[$m.CollectionID] = $true } }
+    $myApps = @{}
+    $myPrograms = @{}
+    if ($deviceId) {
+        $session = $null
+        try {
+            $session = New-CimSession -ComputerName $InstallDevice -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60
+            foreach ($app in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -ClassName CCM_Application -ErrorAction Stop) {
+                if ($app.IsMachineTarget) { $myApps[$app.Id] = $app.InstallState }
+            }
+            foreach ($program in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -ClassName CCM_Program -ErrorAction Stop) { $myPrograms[$program.PackageID] = $program.ProgramID }
+        }
+        catch { Add-Result WARN "Install many: this script's read of $InstallDevice" $_.Exception.Message }
+        finally { if ($session) { Remove-CimSession -CimSession $session } }
+    }
+    $answer = $job | Wait-Job -Timeout 600 | Receive-Job
+    Remove-Job -Job $job -Force
+    if (-not $answer) { Add-Result FAIL 'Install many' 'the 32-bit job gave no answer in 10 minutes'; return }
+    if ($answer.Error) { Add-Result FAIL 'Install many' $answer.Error; return }
+
+    foreach ($rule in $answer.Rules) {
+        if ([string]$rule.Actual -eq [string]$rule.Expected) { Add-Result PASS "Install many: $($rule.Check)" $(if ($rule.Actual) { $rule.Actual } else { '(none)' }) }
+        else { Add-Result FAIL "Install many: $($rule.Check)" "expected '$($rule.Expected)', got '$($rule.Actual)'" }
+    }
+
+    $apps = @($answer.Deployments | Where-Object FeatureType -eq 1)
+    $sequences = @($answer.Deployments | Where-Object FeatureType -eq 7)
+    $mineApps = @($mine | Where-Object FeatureType -eq 1).Count
+    $mineSequences = @($mine | Where-Object FeatureType -eq 7).Count
+    if ($apps.Count -eq $mineApps -and $sequences.Count -eq $mineSequences) { Add-Result PASS 'Install many: the site''s deployments' "$($apps.Count) application, $($sequences.Count) task sequence, as this script reads them" }
+    else { Add-Result FAIL 'Install many: the site''s deployments' "Layer8 read $($apps.Count) application and $($sequences.Count) task sequence; this script $mineApps and $mineSequences" }
+    if ($apps.Count) { Add-Result PASS 'Install many: application deployments listed' (($apps | Select-Object -First 5 | ForEach-Object Name) -join ', ') } else { Add-Result FAIL 'Install many: application deployments listed' 'none: the lab''s test apps should show' }
+    if ($sequences.Count) { Add-Result PASS 'Install many: task sequence deployments listed' (($sequences | ForEach-Object { '{0} ({1})' -f $_.Name, $_.PackageId }) -join ', ') }
+    else { Add-Result FAIL 'Install many: task sequence deployments listed' "none: the lab needs the harmless task sequence deployed Available to $InstallDevice's collection" }
+    $noPackage = @($sequences | Where-Object { -not $_.PackageId })
+    if ($noPackage) { Add-Result FAIL 'Install many: every task sequence deployment has its package ID' (($noPackage | ForEach-Object Name) -join ', ') }
+    foreach ($s in $sequences | Where-Object Intent -eq 2) {
+        Add-Result INFO "Install many: $($s.Name)'s wipe check" $(if ($s.Wipe) { "asks for its name: a $($s.Wipe) step" } else { 'no wiping step: the plain question' })
+    }
+
+    if (-not $deviceId) { return }
+    $wrong = @(foreach ($key in $answer.Reach.Keys) { if (([bool]$answer.Reach[$key]) -ne [bool]$myCollections[$key]) { "$key (Layer8 $($answer.Reach[$key]))" } })
+    if ($wrong) { Add-Result FAIL "Install many: which deployments reach $InstallDevice" ($wrong -join ', ') }
+    else { Add-Result PASS "Install many: which deployments reach $InstallDevice" ("{0} of {1} deployments, as its memberships say" -f @($answer.Reach.Values | Where-Object { $_ -gt 0 }).Count, $answer.Reach.Count) }
+
+    foreach ($app in $answer.Apps) {
+        $check = "Install many: $($app.Name) on $InstallDevice"
+        if ($app.Error) { Add-Result FAIL $check $app.Error; continue }
+        $there = $myApps.ContainsKey($app.AppId)
+        if ($app.Found -and $app.Machine -and $there) {
+            $installed = $myApps[$app.AppId] -eq 'Installed'
+            if ([bool]$app.Installed -eq $installed) { Add-Result PASS $check "found by its ID: $($app.State)" } else { Add-Result FAIL $check "Layer8 says installed $($app.Installed), the device says $($myApps[$app.AppId])" }
+        }
+        elseif (-not $there -and (-not $app.Found -or -not $app.Machine)) { Add-Result INFO $check 'not on the device for the device (a run''s row says so): policy may not have arrived, or it''s user-targeted' }
+        else { Add-Result FAIL $check "Layer8 found $($app.Found) (device-targeted $($app.Machine)); the device lists it $there" }
+    }
+    foreach ($program in $answer.Programs) {
+        $check = "Install many: task sequence $($program.Name) on $InstallDevice"
+        if ($program.Error) { Add-Result FAIL $check $program.Error; continue }
+        $there = $myPrograms.ContainsKey($program.PackageId)
+        if ($program.Found -and $there) { Add-Result PASS $check ("found in CCM_Program (program {0}, state {1})" -f $program.ProgramId, $program.State) }
+        elseif (-not $program.Found -and -not $there) { Add-Result WARN $check 'deployed to its collection but not in the device''s CCM_Program yet: run Machine Policy on it before the console step' }
+        else { Add-Result FAIL $check "Layer8 found $($program.Found); the device lists it $there" }
+    }
+}
+
 # --- Log ------------------------------------------------------------------------------------------------------------------
 
 # Each Health Dashboard tile's fix, as HealthDashboardDialog wires them: the Fix button runs only these, and the
@@ -5291,7 +5517,7 @@ try {
     # The Tools section's 32-bit job, started now so its slowest device overlaps the sections before it. A problem
     # starting it is reported in that section.
     if ($Skip -notcontains 'Tools' -and $Skip -notcontains 'Devices') { try { Start-ToolJob } catch { } }
-    foreach ($name in 'Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'Log', 'Changes') {
+    foreach ($name in 'Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'InstallMany', 'Log', 'Changes') {
         $section = $name
         Write-Host ''
         Write-Host $name -ForegroundColor Cyan
