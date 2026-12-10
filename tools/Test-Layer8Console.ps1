@@ -505,7 +505,8 @@ function Test-Dashboard {
 
         # The columns that must read what the script read, and those that move with the clock.
         $exact = [ordered]@{ Status = 'Status'; 'Signed in' = 'Signed in'; 'C: free' = 'C: free'; Restart = 'Restart'; BitLocker = 'BitLocker'
-            Defender = 'Defender'; 'Blue screen' = 'Blue screen'; Windows = 'Windows'; 'Updates missing' = 'Updates'; Client = 'Client'; Issues = 'Issues' }
+            Defender = 'Defender'; 'Blue screen' = 'Blue screen'; Windows = 'Windows'; 'Updates missing' = 'Updates'; Client = 'Client'; Issues = 'Issues'
+            'Disk health' = 'Disk health'; Battery = 'Battery' }
         $clock = 'Up', 'Update scan', 'Policy request'
         foreach ($row in $shown) {
             $name = $row['Device']

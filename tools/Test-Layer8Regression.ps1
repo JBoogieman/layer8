@@ -64,6 +64,11 @@
                  checked against this script's own reading of AD and the site and its own copy of the rules. Then
                  its fixes' reads, all read-only: the domain controller, the site's servers, the Recycle Bin, the
                  OUs a move can use, and each computer object read again as a fix reads it.
+      DashboardNext
+                 Free up space and the Disk health and Battery worn tiles (1.5): that a profile delete is reachable only
+                 through the question, then in 32-bit PowerShell the never-list on made-up profiles, the sign-out time,
+                 the disk and battery rules, and each online device's plan as Free up space reads it (read only),
+                 checked against the rules and against ProfileList read here; the lab's L8Old1, L8Old2 and L8New.
       Log       With -Since: the errors, warnings and slow steps Layer8 logged since then (Recent Sign-ins'
                  two on a device whose event log service doesn't answer are listed as known), each fix run from a
                  Health Dashboard tile (the right action for its tile, a restart on 50 devices at most and never on
@@ -83,8 +88,8 @@
 
 .PARAMETER Since
     For the second run, after the console steps: adds the Log section from this time on, and skips Build, Menus,
-    Security, Customize, Library, Tools and ADCleanup (unless -Skip says otherwise). The first run prints the command
-    to use.
+    Security, Customize, Library, Tools, ADCleanup and DashboardNext (unless -Skip says otherwise). The first run
+    prints the command to use.
 
 .PARAMETER Collection
     The collection the Devices and Log sections look at. Default: All Systems.
@@ -101,7 +106,7 @@
 
 .PARAMETER Skip
     Sections to leave out: Build, Menus, Security, Installed, Customize, Library, Settings, Devices, Tools, ADCleanup,
-    Log, Changes.
+    DashboardNext, Log, Changes.
 
 .EXAMPLE
     .\tools\Test-Layer8Regression.ps1
@@ -119,7 +124,7 @@ param(
     [string]$SiteServer,
     [string]$SiteCode,
     [string]$LenovoCatalog = (Join-Path ([IO.Path]::GetTempPath()) 'LenovoCatalogV2.xml'),
-    [ValidateSet('Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'Log', 'Changes')]
+    [ValidateSet('Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'DashboardNext', 'Log', 'Changes')]
     [string[]]$Skip
 )
 
@@ -151,7 +156,7 @@ Add-Type -AssemblyName System.Management
 $sinceGiven = $PSBoundParameters.ContainsKey('Since')
 # The second run comes after the console steps, which don't change the build or the devices' answers, so by default
 # it doesn't repeat those checks.
-if ($sinceGiven -and -not $PSBoundParameters.ContainsKey('Skip')) { $Skip = 'Build', 'Menus', 'Security', 'Customize', 'Library', 'Tools', 'ADCleanup' }
+if ($sinceGiven -and -not $PSBoundParameters.ContainsKey('Skip')) { $Skip = 'Build', 'Menus', 'Security', 'Customize', 'Library', 'Tools', 'ADCleanup', 'DashboardNext' }
 
 # Layer8's permanent console extension ID, the same in every Layer8 cab (Build-Layer8Extension.ps1).
 $extensionId = '3b900076-0ea8-46a7-b3b3-57bc7336c50f'
@@ -2508,7 +2513,7 @@ function Get-Layer8Settings {
         [Math]::Max($Min, [Math]::Min($Max, $number))
     }
     $settings = [ordered]@{}
-    foreach ($name in 'LowDiskGB', 'LongUptimeDays', 'NotReportingDays', 'BlueScreenDays', 'NotScanningDays', 'ADNotSeenDays', 'DevicesAtOnce', 'ConfirmAbove', 'ReachableSeconds') {
+    foreach ($name in 'LowDiskGB', 'LongUptimeDays', 'NotReportingDays', 'BlueScreenDays', 'NotScanningDays', 'ADNotSeenDays', 'DevicesAtOnce', 'ConfirmAbove', 'ReachableSeconds', 'BatteryWornPercent', 'OldProfileDays') {
         $settings[$name] = & $readInt $name $const["Default$name"] $const["Min$name"] $const["Max$name"]
         $settings["Default$name"] = $const["Default$name"]
     }
@@ -2541,6 +2546,8 @@ function Test-Settings {
         NotReportingDays = 'Not reporting after (days)'
         BlueScreenDays   = 'Blue screens in the last (days)'
         NotScanningDays  = 'Not scanning after (days)'
+        BatteryWornPercent = 'Battery worn under (% of design)'
+        OldProfileDays   = 'Free up space: profiles unused for (days)'
         ADNotSeenDays    = 'AD Cleanup: not seen in (days)'
     }
     # Several tested rows end "set back to ..."; a value left changed would skew the next dashboard run.
@@ -2579,7 +2586,19 @@ function Get-HealthIssues {
     $script:healthIssues
 }
 # The issues this script knows how to read. One the dashboard has and this doesn't gets "?" instead of a count.
-$readableIssues = 'RestartPending', 'LowDisk', 'BitLockerOff', 'Defender', 'BlueScreen', 'MissingUpdates', 'NotScanning', 'WindowsBehind', 'Client', 'NotReporting', 'LongUptime', 'CouldNotCheck'
+$readableIssues = 'RestartPending', 'LowDisk', 'DiskHealth', 'BitLockerOff', 'Defender', 'BlueScreen', 'MissingUpdates', 'NotScanning', 'WindowsBehind', 'Client', 'NotReporting', 'LongUptime', 'BatteryWorn', 'CouldNotCheck'
+# DiskHealth.BadStates: MSFT_PhysicalDisk.OperationalStatus values that mean trouble, as the Disk health column words them.
+$diskStates = @{ 3 = 'degraded'; 5 = 'predictive failure'; 6 = 'error'; 7 = 'non-recoverable error'; 13 = 'lost communication'; 16 = 'a part it depends on is in error' }
+
+# DiskHealth.SmartName: "SCSI\Disk&Ven_Samsung&Prod_SSD_860\4&..." is "Samsung SSD 860".
+function Get-SmartName([string]$Instance) {
+    if (-not $Instance.Trim()) { return 'A disk' }
+    $parts = $Instance.Split('\')
+    if ($parts.Count -lt 2) { return $Instance.Trim() }
+    $words = @($parts[1].Split('&') | Where-Object { $_ -match '^(Ven|Prod)_' } | ForEach-Object { $_.Substring($_.IndexOf('_') + 1).Replace('_', ' ').Trim() } | Where-Object { $_ })
+    if ($words.Count -eq 0) { return $Instance.Trim() }
+    $words -join ' '
+}
 
 # RemoteTools.IsComputerName: placeholder records ("x64 Unknown Computer (x64 Unknown Computer)") aren't machines.
 $computerName = '^[A-Za-z0-9][A-Za-z0-9.\-_]{0,254}$'
@@ -2759,7 +2778,7 @@ function Read-Device([string]$Name, $Settings) {
     $unread = New-Object System.Collections.Generic.List[string]
     $row = [ordered]@{
         Device = $Name; State = 'Checked'; Status = ''; Online = (Get-OnlineStatus $Name)
-        'Signed in' = ''; Up = ''; 'C: free' = ''; 'Blue screen' = ''; Windows = ''; Client = ''
+        'Signed in' = ''; Up = ''; 'C: free' = ''; 'Disk health' = ''; Battery = ''; 'Blue screen' = ''; Windows = ''; Client = ''
         Restart = ''; BitLocker = ''; Defender = ''; Updates = ''; 'Update scan' = ''; 'Policy request' = ''; Issues = ''
         IssueSet = $issues; Unread = $unread; NotReporting = $false
         # The values behind the text, for the Tools section: uptime, bytes, BitLocker's and Defender's own fields.
@@ -2822,6 +2841,48 @@ function Read-Device([string]$Name, $Settings) {
             $text = Format-Bytes $free '0.#'
             if ($size -gt 0) { $text += ' of ' + (Format-Bytes $size '0') }
             $text
+        }
+
+        # DiskHealth.Read: Storage's own verdict on each physical disk, then SMART's prediction where the disk reports it.
+        $row['Disk health'] = Invoke-Check 'Disk health' $issues $unread {
+            $disks = @(Get-CimInstance -CimSession $session -Namespace 'root\Microsoft\Windows\Storage' -ClassName MSFT_PhysicalDisk -Property FriendlyName, Model, HealthStatus, OperationalStatus)
+            $problems = New-Object System.Collections.Generic.List[string]
+            foreach ($disk in $disks) {
+                $words = New-Object System.Collections.Generic.List[string]
+                if ($disk.HealthStatus -eq 1) { $words.Add('warning') } elseif ($disk.HealthStatus -eq 2) { $words.Add('unhealthy') }
+                foreach ($state in @($disk.OperationalStatus)) { $word = $diskStates[[int]$state]; if ($word -and -not $words.Contains($word)) { $words.Add($word) } }
+                if ($words.Count -eq 0) { continue }
+                $name = "$($disk.FriendlyName)".Trim()
+                if (-not $name) { $name = "$($disk.Model)".Trim() }
+                if (-not $name) { $name = 'A disk' }
+                $problems.Add("${name}: " + ($words -join ', '))
+            }
+            try {
+                foreach ($smart in Get-CimInstance -CimSession $session -Namespace 'root\wmi' -ClassName MSStorageDriver_FailurePredictStatus -Property InstanceName, PredictFailure) {
+                    if ($smart.PredictFailure) { $problems.Add((Get-SmartName "$($smart.InstanceName)") + ': SMART predicts failure') }
+                }
+            }
+            catch { }
+            $row.Raw.Disks = $disks.Count
+            if ($problems.Count) { [void]$issues.Add('DiskHealth'); return $problems -join '; ' }
+            if ($disks.Count -eq 0) { return 'No disks listed' }
+            if ($disks.Count -eq 1) { 'OK' } else { "OK ($($disks.Count) disks)" }
+        }
+
+        # BatteryHealth.Read and HealthCheck.BatteryCell: no battery is no issue; worn under Layer8 Settings' share.
+        $row.Battery = Invoke-Check 'Battery' $issues $unread {
+            $count = @(Get-CimInstance -CimSession $session -ClassName Win32_Battery -Property DeviceID).Count
+            if ($count -eq 0) { return 'None' }
+            $designed = 0.0; $full = 0.0
+            try {
+                foreach ($each in Get-CimInstance -CimSession $session -Namespace 'root\wmi' -ClassName BatteryStaticData -Property DesignedCapacity) { $designed += [double]$each.DesignedCapacity }
+                foreach ($each in Get-CimInstance -CimSession $session -Namespace 'root\wmi' -ClassName BatteryFullChargedCapacity -Property FullChargedCapacity) { $full += [double]$each.FullChargedCapacity }
+            }
+            catch { $designed = 0.0; $full = 0.0 }
+            if ($designed -le 0 -or $full -le 0) { return 'Capacity unknown' }
+            $percent = [Math]::Floor($full * 100 / $designed)
+            if ($percent -lt $Settings.BatteryWornPercent) { [void]$issues.Add('BatteryWorn') }
+            "$percent%"
         }
 
         $row['Blue screen'] = Invoke-Check 'Blue screen' $issues $unread {
@@ -3164,7 +3225,7 @@ function Test-Devices {
     if ($shown) {
         Write-Host ''
         Write-Host '  What the dashboard should show (Up and Policy request move on with the clock):' -ForegroundColor Gray
-        $shown | Format-List Device, Online, 'Signed in', Up, 'C: free', 'Blue screen', Windows, Client, Restart, BitLocker, Defender, Updates, 'Update scan', 'Policy request', Issues |
+        $shown | Format-List Device, Online, 'Signed in', Up, 'C: free', 'Disk health', Battery, 'Blue screen', Windows, Client, Restart, BitLocker, Defender, Updates, 'Update scan', 'Policy request', Issues |
             Out-String -Width 160 | ForEach-Object { $_.TrimEnd() } | Write-Host
     }
 
@@ -4894,6 +4955,221 @@ function Test-ADFixReads($Answer, $Mine, $Site, [string]$DomainPath) {
     if (@($Answer.States).Count) { Add-Result INFO 'Fixes: time to read each one again' ("{0:0} ms each, {1} computer objects" -f (1000 * $Answer.StateSeconds / @($Answer.States).Count), @($Answer.States).Count) }
 }
 
+# --- DashboardNext ----------------------------------------------------------------------------------------------------
+
+# Free up space and the Disk health and Battery worn tiles (1.5, thread D). In 32-bit PowerShell, as the console runs
+# them: the never-list on made-up profiles, the sign-out time, the disk and battery rules on made-up values, and each
+# online device's plan as Layer8 reads it (ProfileCleanup.Plan, read only: Free up space's own first step). Nothing
+# here deletes anything.
+$dashboardNextChecks = {
+    param([string]$BuildDir, [string]$ConsoleBin, [string]$ResolverSource, [string[]]$Hosts, [int]$Days)
+    $ErrorActionPreference = 'Stop'
+    $out = New-Object System.Collections.Generic.List[object]
+    function Add-Check([string]$Result, [string]$Check, [string]$Detail = '') { $out.Add([pscustomobject]@{ Kind = 'Check'; Result = $Result; Check = $Check; Detail = $Detail }) }
+    function Get-Message($Exception) {
+        while ($Exception.InnerException -and ($Exception -is [Management.Automation.MethodInvocationException] -or $Exception -is [Reflection.TargetInvocationException])) { $Exception = $Exception.InnerException }
+        $Exception.Message
+    }
+    function Test-Same([string]$Check, $Expected, $Actual) {
+        if ("$Expected" -ceq "$Actual") { Add-Check PASS $Check $(if ("$Actual" -eq '') { '(none)' } else { "$Actual" }) }
+        else { Add-Check FAIL $Check "expected '$Expected', got '$Actual'" }
+    }
+
+    try {
+        if ([IntPtr]::Size -ne 4) { throw 'this has to run in 32-bit PowerShell' }
+        Add-Type -TypeDefinition $ResolverSource
+        [Layer8RegressionResolver]::Register([string[]]@($BuildDir, $ConsoleBin))
+        $flags = [Reflection.BindingFlags]'Static, Public, NonPublic'
+        $device = [Reflection.Assembly]::LoadFrom((Join-Path $BuildDir 'Layer8.Device.dll'))
+        function Get-Method($Type, [string]$Name) {
+            $method = $Type.GetMethod($Name, $flags)
+            if (-not $method) { throw "$($Type.FullName).$Name isn't there (renamed?)" }
+            $method
+        }
+
+        # The never-list (ProfileCleanup.WhyKept), first reason wins. Empty means Free up space may delete it.
+        $cleanup = $device.GetType('Layer8.Device.ProfileCleanup', $true)
+        $profileType = $device.GetType('Layer8.Device.DeviceProfile', $true)
+        $whyKept = Get-Method $cleanup 'WhyKept'
+        $now = [datetime]::SpecifyKind([datetime]'2026-12-10 12:00:00', 'Utc')
+        $domain = 'S-1-5-21-1004336348-1177238915-682003330'
+        function New-Profile([string]$Sid, [bool]$Loaded = $false, [bool]$Special = $false, $DaysAgo = 200) {
+            $p = [Activator]::CreateInstance($profileType)
+            $p.Sid = $Sid; $p.User = 'LAB\someone'; $p.Folder = 'C:\Users\someone'; $p.Loaded = $Loaded; $p.Special = $Special
+            if ($null -ne $DaysAgo) { $p.LastSignOut = $now.AddDays(-$DaysAgo); $p.SignOutFrom = 'sign-out' }
+            $p
+        }
+        $nobody = New-Object 'System.Collections.Generic.HashSet[string]'
+        $signedIn = New-Object 'System.Collections.Generic.HashSet[string]'
+        [void]$signedIn.Add("$domain-1107")
+        foreach ($case in @(
+                @('a domain user gone 200 days', (New-Profile "$domain-1105"), $nobody, $false, ''),
+                @('an Entra ID user gone 200 days', (New-Profile 'S-1-12-1-1234567-2345678-3456789-4567890'), $nobody, $false, ''),
+                @('gone exactly 90 days', (New-Profile "$domain-1105" -DaysAgo 90), $nobody, $false, ''),
+                @('used 10 days ago', (New-Profile "$domain-1105" -DaysAgo 10), $nobody, $false, 'used 10 days ago'),
+                @('used today', (New-Profile "$domain-1105" -DaysAgo 0.2), $nobody, $false, 'used today'),
+                @('loaded', (New-Profile "$domain-1105" -Loaded $true), $nobody, $false, 'loaded (signed in, or a service is using it)'),
+                @('signed in now, though not loaded', (New-Profile "$domain-1107"), $signedIn, $false, 'signed in now'),
+                @('special', (New-Profile "$domain-1105" -Special $true), $nobody, $false, "Windows' own profile"),
+                @('SYSTEM without the special flag', (New-Profile 'S-1-5-18'), $nobody, $false, "Windows' own profile"),
+                @('a service account', (New-Profile 'S-1-5-80-3139157870-2983391045-3678747466-658725712-1809340420'), $nobody, $false, "Windows' own profile"),
+                @('the built-in Administrator', (New-Profile "$domain-500"), $nobody, $false, 'the built-in Administrator'),
+                @('no sign-out time', (New-Profile "$domain-1105" -DaysAgo $null), $nobody, $false, 'last sign-out unknown'),
+                @('on a server', (New-Profile "$domain-1105"), $nobody, $true, 'a server'),
+                @('where it couldn''t tell if it''s a server', (New-Profile "$domain-1105"), $nobody, $null, 'couldn''t tell if it''s a server'),
+                @('a SID that isn''t one', (New-Profile "S-1-5-21-1'; x"), $nobody, $false, "Windows' own profile"))) {
+            Test-Same "Free up space: $($case[0])" $case[4] ([string]$whyKept.Invoke($null, [object[]]@($case[1], 90, $now, $case[2], $case[3])))
+        }
+
+        # The sign-out time: LocalProfileUnloadTimeHigh and Low make one FILETIME, in UTC.
+        $fromFileTime = Get-Method $cleanup 'FromFileTime'
+        $fileTime = $now.ToFileTimeUtc()
+        Test-Same 'Free up space: the sign-out time from its two DWORDs' $now.ToString('u') ($fromFileTime.Invoke($null, [object[]]@([uint32]($fileTime -shr 32), [uint32]($fileTime -band 0xFFFFFFFFL)))).ToString('u')
+        Test-Same 'Free up space: a sign-out time of 0 is none' '' ([string]$fromFileTime.Invoke($null, [object[]]@([uint32]0, [uint32]0)))
+
+        # Disk health's rules on made-up disks.
+        $disk = $device.GetType('Layer8.Device.DiskHealth', $true)
+        $problem = Get-Method $disk 'Problem'
+        foreach ($case in @(
+                @('Healthy and OK', 0, @(2), ''), @('Warning', 1, @(2), 'warning'), @('Unhealthy, degraded, predictive failure', 2, @(3, 5), 'unhealthy, degraded, predictive failure'),
+                @('no health, predictive failure', $null, @(5), 'predictive failure'), @('Unknown is no problem', 5, @(2), ''), @('Storage''s own code (0xD00D) adds nothing', 0, @(53261), ''))) {
+            Test-Same "Disk health: $($case[0])" $case[3] ([string]$problem.Invoke($null, [object[]]@($case[1], [int[]]$case[2])))
+        }
+        $smartName = Get-Method $disk 'SmartName'
+        Test-Same 'Disk health: a SMART instance name as a model' 'Samsung SSD 860' ([string]$smartName.Invoke($null, [object[]]@('SCSI\Disk&Ven_Samsung&Prod_SSD_860\4&2c1a&0&000000_0')))
+        Test-Same 'Disk health: no SMART instance name' 'A disk' ([string]$smartName.Invoke($null, [object[]]@('')))
+
+        # Battery worn's rule, and the column, on made-up batteries.
+        $batteryType = $device.GetType('Layer8.Device.BatteryHealth', $true)
+        $isWorn = Get-Method $batteryType 'IsWorn'
+        Test-Same 'Battery worn: 58% of design is worn at 60' 'True' ([string]$isWorn.Invoke($null, [object[]]@([double]50000, [double]29000, 60)))
+        Test-Same 'Battery worn: exactly 60% isn''t' 'False' ([string]$isWorn.Invoke($null, [object[]]@([double]50000, [double]30000, 60)))
+        Test-Same 'Battery worn: no design figure isn''t counted' 'False' ([string]$isWorn.Invoke($null, [object[]]@([double]0, [double]30000, 60)))
+        $batteryCell = Get-Method $device.GetType('Layer8.Device.HealthCheck', $true) 'BatteryCell'
+        $reportType = $device.GetType('Layer8.Device.HealthReport', $true)
+        foreach ($case in @(@(1, 50000, 25000, '50% True', 'a worn battery'), @(1, 50000, 45000, '90% False', 'a good one'), @(0, 0, 0, 'None False', 'no battery'), @(1, 0, 0, 'Capacity unknown False', 'one without figures'))) {
+            $battery = [Activator]::CreateInstance($batteryType)
+            $battery.Count = $case[0]; $battery.Designed = [double]$case[1]; $battery.Full = [double]$case[2]
+            $report = [Activator]::CreateInstance($reportType)
+            $cell = $batteryCell.Invoke($null, [object[]]@($battery, 60, $report))
+            Test-Same "Battery column: $($case[4])" $case[3] ('{0} {1}' -f $cell.Text, (@($report.Issues | ForEach-Object { "$_" }) -contains 'BatteryWorn'))
+        }
+
+        # Each online device's plan, as Free up space reads it before its question. Read only.
+        $plan = Get-Method $cleanup 'Plan'
+        foreach ($name in $Hosts) {
+            $read = $plan.Invoke($null, [object[]]@($name, $Days))
+            $profiles = @()
+            # Times as round-trip text, so the job's hand-over can't shift a UTC time by this computer's offset.
+            $when = { param($time) if ($null -ne $time) { ([datetime]$time).ToString('o') } else { '' } }
+            foreach ($each in $read.Delete) { $profiles += [pscustomobject]@{ Sid = $each.Sid; User = $each.User; Loaded = $each.Loaded; LastSignOut = (& $when $each.LastSignOut); From = $each.SignOutFrom; Kept = '' } }
+            foreach ($each in $read.Kept) { $profiles += [pscustomobject]@{ Sid = $each.Key.Sid; User = $each.Key.User; Loaded = $each.Key.Loaded; LastSignOut = (& $when $each.Key.LastSignOut); From = $each.Key.SignOutFrom; Kept = $each.Value } }
+            $out.Add([pscustomobject]@{ Kind = 'Plan'; Host = $name; Error = $read.Error; Profiles = $profiles })
+        }
+    }
+    catch {
+        Add-Check FAIL 'The Dashboard next checks stopped' "script error: $(Get-Message $_.Exception)"
+    }
+    $out
+}
+
+# Delete() is only reachable through the question: one call to it in all of Layer8, in ProfileCleanup.DeleteProfile,
+# which only FreeUpSpace calls, which only code that asked (a Yes/No and the typed count) calls.
+function Test-ProfileDeleteGuard {
+    $source = Get-Content -LiteralPath (Join-Path $repo 'Layer8.Device\ProfileCleanup.cs') -Raw
+    $deletes = [regex]::Matches($source, '\.Delete\(\)').Count
+    $deleteProfile = [regex]::Matches($source, '\bDeleteProfile\(').Count
+    if ($deletes -eq 1 -and $deleteProfile -eq 2 -and $source -match '(?s)internal static DeviceColumns FreeUpSpace\(.*\bDeleteProfile\(cimv2.*private static string DeleteProfile\(') {
+        Add-Result PASS 'Profile delete: one Delete(), reached only through FreeUpSpace' 'ProfileCleanup.cs'
+    }
+    else { Add-Result FAIL 'Profile delete: one Delete(), reached only through FreeUpSpace' "ProfileCleanup.cs has $deletes Delete() call(s) and $deleteProfile DeleteProfile( mention(s): read it" }
+    $callers = @(Get-ChildItem -LiteralPath $repo -Recurse -Filter '*.cs' | Where-Object { $_.FullName -notmatch '\\(Build|obj|bin)\\' } |
+        Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match 'ProfileCleanup\.FreeUpSpace\(' })
+    foreach ($file in $callers) {
+        $text = Get-Content -LiteralPath $file.FullName -Raw
+        $at = $text.IndexOf('ProfileCleanup.FreeUpSpace(')
+        $before = $text.Substring(0, $at)
+        $method = $before.LastIndexOf('private void ')
+        $asked = $method -ge 0 -and $before.Substring($method) -match 'MessageBoxButtons\.YesNo' -and $before.Substring($method) -match 'InputPrompt\.Ask'
+        if ($asked) { Add-Result PASS "Profile delete: $($file.Name) asks before FreeUpSpace" 'a Yes/No question and the typed count first' }
+        else { Add-Result FAIL "Profile delete: $($file.Name) asks before FreeUpSpace" 'no Yes/No question and typed count before it in the same method' }
+    }
+    if (-not $callers) { Add-Result FAIL 'Profile delete: who calls FreeUpSpace' 'nothing does: the Low disk tile''s fix is gone?' }
+    $others = @(Get-ChildItem -LiteralPath $repo -Recurse -Filter '*.cs' | Where-Object { $_.Name -ne 'ProfileCleanup.cs' -and $_.FullName -notmatch '\\(Build|obj|bin)\\' } |
+        Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match 'Win32_UserProfile[^\r\n]*Delete|DeleteProfile\(' })
+    if ($others) { Add-Result FAIL 'Profile delete: nowhere else' "also in $(@($others | ForEach-Object Name) -join ', ')" }
+    else { Add-Result PASS 'Profile delete: nowhere else' 'no other file deletes a Win32_UserProfile' }
+}
+
+# The lab's test users from "3 Make old profiles on DEV02": two gone 200 days, one recent.
+$labOldProfiles = 'L8Old1', 'L8Old2'
+$labNewProfile = 'L8New'
+
+function Test-DashboardNext {
+    Test-ProfileDeleteGuard
+    if (-not $consoleBin) { Add-Result SKIP 'Dashboard next' 'no ConfigMgr console on this computer (SMS_ADMIN_UI_PATH)'; return }
+    if (-not (Test-Path -LiteralPath (Join-Path $buildDir 'Layer8.Device.dll'))) { Add-Result FAIL 'Dashboard next' "Layer8.Device.dll isn't in Build\Release: run tools\Build-Layer8Msi.ps1"; return }
+    $settings = Get-Layer8Settings
+    # The devices that answered the Devices section; workstations and servers alike (a server's plan keeps everything).
+    $hosts = @()
+    if ($script:expected) { $hosts = @($script:expected.Rows | Where-Object State -eq 'Checked' | ForEach-Object Device | Select-Object -First 50) }
+    else { Add-Result SKIP 'Free up space: each device''s plan' 'the Devices section didn''t run' }
+    $job = Start-Job -RunAs32 -ScriptBlock $dashboardNextChecks -ArgumentList $buildDir, $consoleBin, $resolverSource, ([string[]]$hosts), $settings.OldProfileDays
+    $answers = @(Receive-Job -Job $job -Wait -AutoRemoveJob)
+    foreach ($check in @($answers | Where-Object Kind -eq 'Check')) { Add-Result $check.Result $check.Check $check.Detail }
+
+    $labSeen = $false
+    foreach ($plan in @($answers | Where-Object Kind -eq 'Plan')) {
+        $name = $plan.Host
+        if ($plan.Error) { Add-Result FAIL "Free up space on $name" "couldn't read its profiles: $($plan.Error)"; continue }
+        $profiles = @($plan.Profiles)
+        $deletes = @($profiles | Where-Object { -not $_.Kept })
+        # What Layer8 would delete must pass the rules read again here, independently of WhyKept.
+        $utc = { param($text) [datetime]::Parse($text, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime() }
+        $wrong = @($deletes | Where-Object { $_.Loaded -or $_.Sid -notmatch '^S-1-(5-21|12-1)-' -or $_.Sid -match '-500$' -or -not $_.LastSignOut -or ((Get-Date).ToUniversalTime() - (& $utc $_.LastSignOut)).TotalDays -lt $settings.OldProfileDays })
+        if ($wrong) { Add-Result FAIL "Free up space on $name" "would delete one it must keep: $(@($wrong | ForEach-Object User) -join ', ')" }
+        else {
+            $kept = @($profiles | Where-Object Kept | Group-Object { if ($_.Kept -like 'used *') { 'used recently' } else { $_.Kept } } | ForEach-Object { "$($_.Count) $($_.Name)" })
+            Add-Result PASS "Free up space on $name" ("would delete {0}; keeps {1}" -f $(if ($deletes) { @($deletes | ForEach-Object User) -join ', ' } else { 'none' }), $(if ($kept) { $kept -join ', ' } else { 'none' }))
+        }
+
+        # The sign-out time Layer8 read, against the ProfileList key read here in 64-bit.
+        try {
+            $session = New-CimSession -ComputerName $name -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60
+            try {
+                $differ = @()
+                foreach ($profile in @($profiles | Where-Object From -eq 'sign-out')) {
+                    $key = "SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($profile.Sid)"
+                    $high = Get-RegistryValue $session 'GetDWORDValue' $key 'LocalProfileUnloadTimeHigh'
+                    $low = Get-RegistryValue $session 'GetDWORDValue' $key 'LocalProfileUnloadTimeLow'
+                    $want = [datetime]::MinValue
+                    if ($null -ne $high -and $null -ne $low) { $want = [datetime]::FromFileTimeUtc(([int64][uint32]$high -shl 32) -bor [int64][uint32]$low) }
+                    if ($null -eq $high -or $null -eq $low -or [math]::Abs(((& $utc $profile.LastSignOut) - $want).TotalSeconds) -gt 1) { $differ += "$($profile.User) (Layer8 $($profile.LastSignOut), ProfileList $($want.ToString('u')))" }
+                }
+                if ($differ) { Add-Result FAIL "Free up space on ${name}: last sign-out" ($differ -join '; ') }
+                else { Add-Result PASS "Free up space on ${name}: last sign-out" ("{0} from ProfileList, {1} from NTUSER.DAT, {2} unknown" -f @($profiles | Where-Object From -eq 'sign-out').Count, @($profiles | Where-Object From -eq 'NTUSER.DAT').Count, @($profiles | Where-Object { -not $_.From -and $_.Kept -ne "Windows' own profile" }).Count) }
+            }
+            finally { Remove-CimSession -CimSession $session -ErrorAction SilentlyContinue }
+        }
+        catch { Add-Result WARN "Free up space on ${name}: last sign-out" "couldn't read ProfileList here: $($_.Exception.Message)" }
+
+        # The lab's test profiles, where the setup launcher made them.
+        $leaf = { param($user) ($user -split '\\')[-1] }
+        $old = @($profiles | Where-Object { $labOldProfiles -contains (& $leaf $_.User) })
+        $new = @($profiles | Where-Object { (& $leaf $_.User) -eq $labNewProfile })
+        if (-not $old -and -not $new) { continue }
+        $labSeen = $true
+        $oldKept = @($old | Where-Object Kept)
+        if ($old.Count -eq 2 -and -not $oldKept) { Add-Result PASS "Free up space on ${name}: the lab's old profiles" 'L8Old1 and L8Old2 would be deleted' }
+        elseif ($old.Count -eq 0) { Add-Result INFO "Free up space on ${name}: the lab's old profiles" 'gone (deleted by the console step, or not made)' }
+        else { Add-Result FAIL "Free up space on ${name}: the lab's old profiles" ("expected L8Old1 and L8Old2 to be deleted: {0}" -f (@($old | ForEach-Object { "$($_.User) $(if ($_.Kept) { "kept, $($_.Kept)" } else { 'deleted' })" }) -join '; ')) }
+        if ($new.Count -eq 1 -and $new[0].Kept -like 'used *') { Add-Result PASS "Free up space on ${name}: the lab's recent profile" "L8New kept: $($new[0].Kept)" }
+        elseif ($new.Count -eq 0) { Add-Result FAIL "Free up space on ${name}: the lab's recent profile" 'L8New is gone: it must never be deleted' }
+        else { Add-Result FAIL "Free up space on ${name}: the lab's recent profile" "expected L8New kept as recently used, got '$($new[0].Kept)'" }
+    }
+    if ($hosts -and -not $labSeen) { Add-Result SKIP 'Free up space: the lab''s test profiles' 'none on any device: run "3 Make old profiles on DEV02" first' }
+}
+
 # --- Log ------------------------------------------------------------------------------------------------------------------
 
 # Each Health Dashboard tile's fix, as HealthDashboardDialog wires them: the Fix button runs only these, and the
@@ -5088,8 +5364,9 @@ function Test-Log {
     $current = $script:expected.Settings
     # Utility.Days's wording: "1 day", "14 days".
     $dayText = { param($n) if ([int]$n -eq 1) { '1 day' } else { "$n days" } }
-    $currentText = 'Health Dashboard settings saved: low disk under {0} GB; long uptime {1} or more; not reporting after {2}; blue screens in the last {3}; not scanning after {4}; Windows older than build {5}' -f
-        $current.LowDiskGB, (& $dayText $current.LongUptimeDays), (& $dayText $current.NotReportingDays), (& $dayText $current.BlueScreenDays), (& $dayText $current.NotScanningDays), $current.WindowsBuildText
+    $currentText = 'Health Dashboard settings saved: low disk under {0} GB; long uptime {1} or more; not reporting after {2}; blue screens in the last {3}; not scanning after {4}; Windows older than build {5}; battery worn under {6}%; old profiles after {7}' -f
+        $current.LowDiskGB, (& $dayText $current.LongUptimeDays), (& $dayText $current.NotReportingDays), (& $dayText $current.BlueScreenDays), (& $dayText $current.NotScanningDays), $current.WindowsBuildText,
+        $current.BatteryWornPercent, (& $dayText $current.OldProfileDays)
     $usedLine = Get-LogEntries | Where-Object { $_.Text -like 'Health Dashboard settings saved:*' -and $_.Time -le $entries[$startIndex].Time } | Select-Object -Last 1
     if ($usedLine -and $usedLine.Text -ne $currentText) {
         Add-Result WARN 'Settings the run used' ("other than the current ones, saved {0:T}: {1}. Run the dashboard again at the current settings" -f $usedLine.Time, $usedLine.Text.Substring('Health Dashboard settings saved: '.Length))
@@ -5291,7 +5568,7 @@ try {
     # The Tools section's 32-bit job, started now so its slowest device overlaps the sections before it. A problem
     # starting it is reported in that section.
     if ($Skip -notcontains 'Tools' -and $Skip -notcontains 'Devices') { try { Start-ToolJob } catch { } }
-    foreach ($name in 'Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'Log', 'Changes') {
+    foreach ($name in 'Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'DashboardNext', 'Log', 'Changes') {
         $section = $name
         Write-Host ''
         Write-Host $name -ForegroundColor Cyan
