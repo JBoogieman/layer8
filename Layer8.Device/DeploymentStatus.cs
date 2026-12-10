@@ -715,12 +715,13 @@ namespace Layer8.Device
             foreach (StatusRow row in rows) items[row] = Item(row);
             foreach (Tile<StatusRow> tile in tiles) tile.Count = rows.Count(tile.Match);
             ApplyFilter();
-            string asOf = deployment.Summarized.HasValue
-                ? "As of " + deployment.Summarized.Value.ToString("g", CultureInfo.CurrentCulture) + " (the site's last summarization of this deployment)"
-                : "As of the site's last summarization";
-            string console = deployment.Targeted.HasValue ? string.Format(CultureInfo.CurrentCulture, "; the console counts {0:N0} targeted", deployment.Targeted.Value) : string.Empty;
-            status.Text = string.Format(CultureInfo.CurrentCulture, "{0}. {1:N0} rows, read in {2:0.0} s{3}.", asOf, rows.Count, took.TotalSeconds, console);
-            tips.SetToolTip(status, status.Text + "\n\nThe site summarizes deployment status every so often, so a device that changed in the last few minutes may not show it yet.");
+            // Short enough for the window's opening width (1.4.0.67's longer line was cut off there); the rest is in the tooltip.
+            string asOf = deployment.Summarized.HasValue ? "As of " + deployment.Summarized.Value.ToString("g", CultureInfo.CurrentCulture) : "As of the last summarization";
+            string console = deployment.Targeted.HasValue ? string.Format(CultureInfo.CurrentCulture, " The console counts {0:N0} targeted.", deployment.Targeted.Value) : string.Empty;
+            status.Text = string.Format(CultureInfo.CurrentCulture, "{0}: {1:N0} rows.{2}", asOf, rows.Count, console);
+            tips.SetToolTip(status, string.Format(CultureInfo.CurrentCulture,
+                "{0}, the site's last summarization of this deployment. {1:N0} rows, read in {2:0.0} s.{3}\n\nThe site summarizes deployment status every so often, so a device that changed in the last few minutes may not show it yet. Last status is filled in where the site keeps a time per device: software update deployments.",
+                asOf, rows.Count, took.TotalSeconds, console));
         }
 
         /// <summary>One row of the list. The time shows in local time and sorts by its value; the code sorts as a number.</summary>
