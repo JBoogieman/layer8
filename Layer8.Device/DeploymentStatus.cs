@@ -264,6 +264,20 @@ namespace Layer8.Device
                             Detail = FirstText(row, "LastStatusMessageIDName", "StatusDescription", "LastStatusMessageDesc"),
                         };
                     });
+                    // A classic deployment has no class for the devices with no status (apps, updates and baselines have
+                    // SMS_CIDeploymentUnknownAssetDetails): an Available task sequence nobody ran had no rows at all on Dec 10,
+                    // while the console counted its 2 targeted devices as Unknown. Its collection's devices (ResourceType 5) stand in.
+                    string collection = DeploymentInfo.Safe(deployment.CollectionId);
+                    if (collection != null)
+                    {
+                        rows.Each(connection, "SELECT ResourceID, Name FROM SMS_FullCollectionMembership WHERE CollectionID = '" + collection + "' AND ResourceType = 5", row =>
+                        {
+                            int id = Int(row, "ResourceID") ?? 0;
+                            string device = Text(row, "Name");
+                            if (id <= 0 || rows.Find(id, device, null) != null) return;
+                            rows.Add(new StatusRow { Id = id, Device = device, State = DeployState.Unknown, Detail = "No status from it yet" });
+                        });
+                    }
                     break;
             }
             List<StatusRow> list = rows.ToList();
@@ -340,7 +354,7 @@ namespace Layer8.Device
                 });
             }
 
-            private void Add(StatusRow row)
+            public void Add(StatusRow row)
             {
                 string key = Key(row.Id, row.Device, row.User);
                 if (!byKey.TryGetValue(key, out StatusRow kept))
