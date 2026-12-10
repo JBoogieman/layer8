@@ -367,7 +367,7 @@
           </ActionAssembly>
           <DialogId>GroupPolicyUpdate</DialogId>
         </ActionDescription>
-        <ActionDescription NamespaceGuid="C8219F80-525D-47E9-9DAF-8FFD1053066B" Class="AssemblyType" SelectionMode="Single" DisplayName="Install Application..." MnemonicDisplayName="Install Application" Description="List the applications deployed to this device and install one now, like Install in Software Center">
+        <ActionDescription NamespaceGuid="C8219F80-525D-47E9-9DAF-8FFD1053066B" Class="AssemblyType" SelectionMode="Both" DisplayName="Install Application..." MnemonicDisplayName="Install Application" Description="One device: list the applications deployed to it and install one now, like Install in Software Center. Several: pick an application or task sequence deployment and install or run it on all of them now">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
