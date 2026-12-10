@@ -183,7 +183,7 @@ Check that the fields are there. Don't copy or screenshot a real key or password
 
 ### H. Install Application
 
-Files: `Layer8.Device/ApplicationInstall.cs`, `Extensions/Actions/*/Layer8Devices.xml`
+Files: `Layer8.Device/ApplicationInstall.cs`, `Layer8.Device/AppInstallMany.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
 - [ ] **Changes something:** Install Application on both clients installs Layer8 Test App, which reaches Installed.
 - [ ] **The failing app:** it shows 1603 (0x643) in the list, and again under it when selected.
@@ -191,6 +191,15 @@ Files: `Layer8.Device/ApplicationInstall.cs`, `Extensions/Actions/*/Layer8Device
   - Maximize, restore, and resizing bigger and smaller leave no horizontal scrollbar.
   - Selecting the failed app shows its 1603 in the status line.
   - Refresh reloads.
+
+On many devices (since 1.5; the script's InstallMany section reads the same deployments, which reach the test device, and the app and task sequence on it, without installing or running anything). The lab needs a harmless task sequence (one Run Command Line step, `cmd /c echo hi > C:\Windows\Temp\l8ts.txt`) deployed **Available** to the second client's collection.
+
+- [ ] **The picker:** Install Application on a collection lists application and task sequence deployments with Type, Purpose, Deployed to and Reaches; the tick hides the ones that reach none of its devices, the filter box narrows by name or collection, and picking one says what it will do on how many devices.
+- [ ] **Changes something:** on the lab collection, install Layer8 Test App. The question names the app and the devices, then asks for the count typed; a wrong count runs nothing. The second client's row says Installed or Install started; a device where it's already installed says so, and one it isn't deployed to says Not deployed.
+- [ ] **Changes something:** run the harmless task sequence on the second client (select it with one other device). Its row says Started, and `C:\Windows\Temp\l8ts.txt` appears on it. A device it isn't deployed to says so.
+- [ ] **A Required task sequence** (if the lab has one): Run stays off and the status line says the client runs it on its own schedule.
+- [ ] **A wiping task sequence:** a task sequence with an Apply Operating System step (disabled, and deployed Available to an empty collection, or untick the box to see it) asks for its name typed under a red warning; Run stays off until the name matches. Cancel there: nothing runs.
+- [ ] **Offline:** a device that's off says Offline in its row.
 
 ### I. Client cache
 
@@ -393,7 +402,7 @@ It only reads: the device's session log, Security log and ProfileList, or the si
 
 Files: `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`, `tools/Layer8Features.ps1`
 
-Every build, the script's Menus section checks the device and collection menus in the cab entry for entry against the layout it expects (`$expectedMenus` in `tools\Test-Layer8Regression.ps1`): both console nodes' copies of the device menu, each entry naming its own node, and Status, Client Cycles, Fix and Power and Users offering the same items in the same order on a device and a collection, apart from Install Application (devices only) and Retry All Failed Deployments (collections only). A change to a menu changes that list in the same commit. Most sections' Files lines name the menu files, because an item's entry there is part of that feature; when a change only moves, renames or cuts items, this section and the every-build steps cover it.
+Every build, the script's Menus section checks the device and collection menus in the cab entry for entry against the layout it expects (`$expectedMenus` in `tools\Test-Layer8Regression.ps1`): both console nodes' copies of the device menu, each entry naming its own node, and Status, Client Cycles, Fix and Power and Users offering the same items in the same order on a device and a collection, apart from Retry All Failed Deployments (collections only). Since 1.5 Install Application is on both. A change to a menu changes that list in the same commit. Most sections' Files lines name the menu files, because an item's entry there is part of that feature; when a change only moves, renames or cuts items, this section and the every-build steps cover it.
 
 - [ ] **Both menus:** right-click a device > Layer8, then All Systems > Layer8. They match the script's layout: Status has Online Status (Ping), Fix has Client Cache Settings, Remote Tools has Continuous Ping and Driver Grabber, and the device menu's top has Copy Device Info, Copy Names, Error Lookup and System Information, with nothing nameless at the end. The ribbon's Layer8 drop-down on Devices shows the same groups.
 - [ ] **From their new places, on DEV02:** Online Status answers as the script's Online line says, Continuous Ping opens a `ping -t` window to DEV02, Driver Grabber opens and cancels, and Client Cache Settings opens the Client Cache window and cancels.
