@@ -127,7 +127,7 @@ namespace Layer8.Device
                 SiteAnswer answer = ReadSite(host, notes);
                 foreach (Row row in rows)
                 {
-                    string from = answer == null ? "-" : answer.Winner(row.Area);
+                    string from = row.From ?? (answer == null ? "-" : answer.Winner(row.Area));
                     table.Add(row.Area.Name, row.Setting, row.Value, from);
                 }
 
@@ -148,7 +148,12 @@ namespace Layer8.Device
         {
             public Area Area;
             public string Setting, Value;
+            /// <summary>Set only where the value doesn't come from client settings at all.</summary>
+            public string From;
         }
+
+        /// <summary>From on the cache size when client settings don't configure it: the client keeps its own.</summary>
+        internal const string ClientsOwn = "The client (not set by client settings)";
 
         /// <summary>The rows, from the client's policy instances and schedules. An area the client has no policy for shows "Not set".</summary>
         internal static List<Row> Rows(IDictionary<string, ManagementBaseObject> config, IDictionary<string, string[]> schedules, double? cacheMB)
@@ -189,8 +194,11 @@ namespace Layer8.Device
             Add(Power, "Users can opt out", YesNo(Get("CCM_PowerManagementClientConfig", "AllowUserToOptOutFromPowerPlan")));
             Add(Power, "Wake-up proxy", YesNo(Get("CCM_PowerManagementClientConfig", "EnableWakeupProxy")));
 
+            // With Configure client cache size off, the size is whatever the client was installed or last set with.
+            object configured = Get("CCM_SuperPeerClientConfig", "ConfigureCacheSize");
             Add(Cache, "Cache size", cacheMB.HasValue ? cacheMB.Value.ToString("N0", CultureInfo.CurrentCulture) + " MB" : null);
-            Add(Cache, "Size set by client settings", YesNo(Get("CCM_SuperPeerClientConfig", "ConfigureCacheSize")));
+            if (configured != null && !ClientActions.IsTrue(configured)) rows[rows.Count - 1].From = ClientsOwn;
+            Add(Cache, "Configure client cache size", YesNo(configured));
             Add(Cache, "Peer cache source", YesNo(Get("CCM_SuperPeerClientConfig", "CanBeSuperPeer")));
 
             Add(EndpointProtection, "Managed by ConfigMgr", YesNo(Get("CCM_EndpointProtectionClientConfig", "EnableEP")));
@@ -366,7 +374,7 @@ namespace Layer8.Device
         {
             if (site == null || resourceId <= 0)
             {
-                notes.Add("From needs the site: open System Information from the device's menu");
+                notes.Add("From needs the site: open this from the device's menu");
                 return null;
             }
             try

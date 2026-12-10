@@ -75,11 +75,14 @@ namespace Layer8.Device
                     ManagementObject task = shown[i];
                     RunInfo run = info[i];
                     string path = task["TaskPath"] as string ?? "\\";
+                    string state = State(task["State"]);
+                    bool disabled = state == "Disabled";
                     table.Add(task["TaskName"] as string, TaskKind, path, Actions(task["Actions"] as ManagementBaseObject[]),
-                              Triggers(task["Triggers"] as ManagementBaseObject[]), State(task["State"]), RunAs(task["Principal"] as ManagementBaseObject),
+                              Triggers(task["Triggers"] as ManagementBaseObject[]), state, RunAs(task["Principal"] as ManagementBaseObject),
                               run == null ? new InfoCell(null) : TimeCell(run.LastRun, "Never"),
                               run == null || !run.HasRun ? new InfoCell(null) : ResultCell(run.LastResult),
-                              run == null ? new InfoCell(null) : TimeCell(run.NextRun, null));
+                              // A disabled task keeps its NextRunTime, but it won't run then.
+                              run == null || disabled ? new InfoCell(null) : TimeCell(run.NextRun, null));
                 }
                 return tasks.Count - shown.Count;
             }

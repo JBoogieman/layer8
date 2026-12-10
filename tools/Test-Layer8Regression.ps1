@@ -4815,6 +4815,12 @@ function Test-SysInfoTabs($Tabs) {
                         if ($reboot) { Test-Equal "$check, restart countdown" (Format-SettingSpan ($reboot.RebootCountdown / 60)) (& $value 'Computer Restart' 'Restart countdown') }
                         $cache = Get-CimInstance -CimSession $cim -Namespace root/ccm/SoftMgmtAgent -ClassName CacheConfig | Select-Object -First 1
                         if ($cache) { Test-Equal "$check, cache size" ('{0:N0} MB' -f [double]$cache.Size) (& $value 'Client Cache Settings' 'Cache size') }
+                        # With Configure client cache size off, the size is the client's own, not any client setting's.
+                        $clientsOwn = 'The client (not set by client settings)'
+                        $peer = Get-CimInstance -CimSession $cim -Namespace $policy -ClassName CCM_SuperPeerClientConfig | Select-Object -First 1
+                        $cacheFrom = @($rows | Where-Object { $_[0] -eq 'Client Cache Settings' -and $_[1] -eq 'Cache size' } | ForEach-Object { $_[3] }) -join ''
+                        if ($peer -and -not $peer.ConfigureCacheSize) { Test-Equal "$check, cache size's From with Configure client cache size off" $clientsOwn $cacheFrom }
+                        $rows = @($rows | Where-Object { $_[3] -ne $clientsOwn })
                         $updates = Get-CimInstance -CimSession $cim -Namespace $policy -ClassName CCM_SoftwareUpdatesClientConfig | Select-Object -First 1
                         if ($updates) { Test-Equal "$check, software updates enabled" $(if ($updates.Enabled) { 'Yes' } else { 'No' }) (& $value 'Software Updates' 'Enabled') }
                         if ($tab.ResourceId -le 0) { Test-Equal "$check, From without a site record" '-' (@($rows | ForEach-Object { $_[3] } | Sort-Object -Unique) -join ',') }

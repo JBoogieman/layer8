@@ -1268,8 +1268,18 @@ namespace Layer8.Device
         {
             if (tab.Table == null) return;
             StringBuilder text = new StringBuilder();
-            foreach (string[] row in Rows(tab, selectedOnly)) text.AppendLine(string.Join("\t", row));
+            foreach (string[] row in Rows(tab, selectedOnly)) text.AppendLine(string.Join("\t", row.Select(TsvField)));
             Clipboard.SetText(text.ToString());
+        }
+
+        /// <summary>
+        /// A cell for pasting: one with a tab or line break (or starting with a quote) goes in quotes, as Excel copies it, so a
+        /// multi-line event message stays one cell instead of breaking the row.
+        /// </summary>
+        internal static string TsvField(string value)
+        {
+            value = value ?? string.Empty;
+            return value.IndexOfAny(new[] { '\t', '\r', '\n' }) < 0 && !value.StartsWith("\"", StringComparison.Ordinal) ? value : "\"" + value.Replace("\"", "\"\"") + "\"";
         }
 
         private void Export(Tab tab)
