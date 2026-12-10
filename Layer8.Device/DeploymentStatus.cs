@@ -196,7 +196,7 @@ namespace Layer8.Device
                         {
                             Id = Int(row, "MachineID") ?? 0,
                             Device = Text(row, "MachineName"),
-                            User = Text(row, "UserName"),
+                            User = UserText(row),
                             State = (DeployState)AppDiagnosis.StatusToState(Int(row, "AppStatusType") ?? 4),
                             LastStatus = FirstTime(row, "LastStatusTime", "StatusTime"),
                             Detail = type == null ? state : state == null ? type : type + ": " + state,
@@ -209,7 +209,7 @@ namespace Layer8.Device
                         {
                             uint code = Code(row, "ErrorCode");
                             if (code == 0) return;
-                            StatusRow found = rows.Find(Int(row, "MachineID") ?? 0, Text(row, "MachineName"), Text(row, "UserName"));
+                            StatusRow found = rows.Find(Int(row, "MachineID") ?? 0, Text(row, "MachineName"), UserText(row));
                             if (found != null && found.Error == 0) found.Error = code;
                         });
                     }
@@ -334,7 +334,7 @@ namespace Layer8.Device
                 Each(connection, "SELECT * FROM SMS_CIDeploymentUnknownAssetDetails WHERE AssignmentID = " + assignment, row =>
                 {
                     int id = Int(row, "MachineID") ?? 0;
-                    string device = Text(row, "MachineName"), user = Text(row, "UserName");
+                    string device = Text(row, "MachineName"), user = UserText(row);
                     if (Find(id, device, user) != null) return;
                     Add(new StatusRow { Id = id, Device = device, User = user, State = DeployState.Unknown, Detail = "No status from it yet" });
                 });
@@ -408,6 +408,16 @@ namespace Layer8.Device
         {
             string text = Value(row, property) as string;
             return string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+        }
+
+        /// <summary>
+        /// The user of a user deployment's row, or null. A device deployment's rows name "(SYSTEM)" (DEV01, Dec 10),
+        /// which isn't a person: it would only clutter the User column and Why.
+        /// </summary>
+        internal static string UserText(IResultObject row)
+        {
+            string user = Text(row, "UserName");
+            return user == null || user.StartsWith("(", StringComparison.Ordinal) ? null : user;
         }
 
         /// <summary>UInt32 codes such as 0x87D00324 come back as an unsigned or a signed number, depending on the class.</summary>

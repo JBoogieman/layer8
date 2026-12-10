@@ -434,7 +434,7 @@ namespace Layer8.Device
                         {
                             Status = SiteInt(row, "AppStatusType") ?? 4,
                             Enforcement = SiteInt(row, "EnforcementState") ?? 0,
-                            User = HealthCheck.SiteText(row, "UserName"),
+                            User = DeploymentStatus.UserText(row),
                         });
                     }
                 }
@@ -446,7 +446,7 @@ namespace Layer8.Device
                     {
                         uint code = unchecked((uint)(row["ErrorCode"].ObjectValue == null ? 0 : row["ErrorCode"].LongValue));
                         if (code == 0) continue;
-                        string user = HealthCheck.SiteText(row, "UserName");
+                        string user = DeploymentStatus.UserText(row);
                         foreach (SiteAppRow failed in facts.Rows.Where(r => r.Status == 5 && r.Error == 0 && (user == null || r.User == null || string.Equals(r.User, user, StringComparison.OrdinalIgnoreCase))))
                             failed.Error = code;
                     }
