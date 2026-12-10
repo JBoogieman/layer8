@@ -441,6 +441,23 @@ Files: `SharedAssemblyInfo.cs`, `docs/*`, `README.md`, `SECURITY.md`, `CONTRIBUT
 
 Nothing beyond the every-build steps. When the console runner changes (`Test-Layer8Console.ps1`, `Layer8Uia.cs`), run it once without `-WithFixes`, and with it too when its fix steps changed.
 
+### AD. Health Dashboard: Free Up Space, Disk health and Battery worn
+
+Files: `Layer8.Device/ProfileCleanup.cs`, `Layer8.Device/DiskHealth.cs`, `Layer8.Device/HealthCheck.cs`, `Layer8.Device/HealthDashboard.cs`, `Layer8/HealthDashboardOptionsControl.cs`, `Layer8/Layer8Settings.cs`
+
+Free Up Space is the riskiest action in 1.5: a deleted profile's files are gone. Every build, the script's DashboardNext section checks that Win32_UserProfile's Delete is called once in all of Layer8, only through FreeUpSpace, and only after a Yes/No and the typed count; puts made-up profiles through the never-list (loaded, signed in, Windows' own, RID 500, no sign-out time, recent, a server) and made-up disks and batteries through their rules; and reads each online device's plan as Layer8 does (read only), checking it against the rules and against ProfileList read in 64-bit. The lab has no failing disk and no battery: the unhealthy and worn branches are tested on made-up values only, and the real reads prove OK and None.
+
+Lab setup on DEV02 (thread's lab launchers, each asks first): `3 Make old profiles on DEV02` makes disabled local users L8Old1 and L8Old2 with profiles last signed out of 200 days ago, and L8New, 1 day ago. `9 Remove old profiles test` removes the users and any profile left. Run 9 before calling it done.
+
+- [ ] **The script, after 3:** DashboardNext says DEV02 would delete L8Old1 and L8Old2 and keeps L8New as used recently.
+- [ ] **Tiles and columns:** on All Systems, Disk health and Battery columns at the end of the grid; Disk health "OK" on every VM, Battery "None"; neither tile counts anything; hover text gives each rule.
+- [ ] **Settings:** the Health Dashboard page shows Battery worn (60) and Free up space days (90); a value under 30 days can't be typed. Saving logs both.
+- [ ] **Changes something (a device): Free Up Space.** Raise Low disk in Layer8 Settings so DEV02 shows on the tile (set it back after). Click Low disk, then Free Up Space: the window offers profiles (90 days) and the client cache. Next: the question names DEV02: L8Old1, L8Old2 only, says the files are gone for good, and counts what's kept (L8New used recently). Yes: DEV02's row says "Freed ...", Profiles deleted names both, Not deleted is empty. System Information > Profiles on DEV02: L8Old1 and L8Old2 gone, L8New there.
+- [ ] **Free Up Space with nothing to delete:** run it again: it says nothing qualifies and runs nothing.
+- [ ] **Two devices:** with DEV01 and DEV02 on the tile and the cache ticked, the typed count is asked only when profiles would be deleted; a wrong count runs nothing.
+- [ ] **Warranty** is in the dashboard's right-click Client Actions, and runs read only.
+- [ ] **Undo:** `9 Remove old profiles test`, Low disk back to 10, then -Since.
+
 ## Before tagging a release
 
 The release is batched: every section above once, on the release build, plus these.

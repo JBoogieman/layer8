@@ -23,6 +23,8 @@ Where Layer8 might go next. These are ideas, not promises: Layer8 is built in sp
 - **Why can't Layer8 reach it?** Online Status checks DNS, the ports Layer8 uses, the WMI sign-in and C$, and says what to fix; INSTALL.md lists the firewall ports.
 - **Restart later:** Restart Computer at a time you pick, the same moment on every device whatever its time zone; Cancel Restart removes it.
 - **Processes and Registry in System Information:** see what's running and end a hung app (asks first), and browse the registry read-only.
+- **Free up disk space from the dashboard:** the Low disk tile deletes user profiles nobody has signed out of in 90 days (Windows' own delete, every profile named first) and clears the client cache.
+- **Disk health and Battery worn tiles:** physical disks that say they're failing, and batteries holding less than 60% of their design charge.
 - **Fixes:** a stopped client service named in Check Pending Restart and List Missing Updates; offline devices' deployment times in Why Isn't It Patched?; Check Pending Restart's restart deadline on the device's clock; the Driver Manager wizards' first page can no longer be skipped.
 
 Before that, [1.3.0](https://github.com/JBoogieman/layer8/releases/tag/v1.3.0): Why Isn't It Patched?, Recent Sign-ins, tidier menus, and List Missing Updates and the Software Updates Compliance tab counting updates deployed without a group.
@@ -60,7 +62,7 @@ Before that, [1.3.0](https://github.com/JBoogieman/layer8/releases/tag/v1.3.0): 
 Far-fetched on purpose. Some of these may never happen; all of them are fun to think about.
 
 - **Ask your fleet:** type "which laptops blue-screened twice this month?" and get the answer, without writing WQL or CMPivot.
-- **See trouble coming:** spot failing disks, tired batteries and crashing models before people feel it.
+- **See trouble coming:** spot crashing models, and trends in disks and batteries across a fleet, before people feel it. (Failing disks and worn batteries on each device are on the dashboard since 1.5.)
 - **Self-healing, with you in charge:** rules like "a client that stops reporting gets repaired", run only after you approve them.
 - **A fleet map:** your sites and floors, with each device's health on it, live.
 - **Layer8 for Intune:** the same right-click tools for devices managed in the cloud.
