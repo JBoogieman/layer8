@@ -106,6 +106,7 @@
     <Compile Include="HealthDashboard.cs" />
     <Compile Include="HealthRun.cs" />
     <Compile Include="DiskHealth.cs" />
+    <Compile Include="ProfileCleanup.cs" />
     <Compile Include="Tile.cs" />
     <Compile Include="ADCleanup.cs" />
     <Compile Include="ADCleanupDialog.cs">

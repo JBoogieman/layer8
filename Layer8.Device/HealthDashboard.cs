@@ -196,6 +196,9 @@ namespace Layer8.Device
         // Why Isn't It Patched?: in the right-click menu, and behind the Why? button on the update tiles.
         private const string WhyName = "Why Isn't It Patched?";
 
+        // The Low disk tile's fix.
+        private const string FreeUpSpaceName = "Free Up Space";
+
         private static DeviceAction Cycle(string name, string schedule, bool full = false) => new DeviceAction(name, null, schedule, full);
 
         /// <summary>
@@ -208,17 +211,22 @@ namespace Layer8.Device
             {
             }
 
-            private TileFix(string label, bool opensWindowsSecurity, DeviceAction[] actions)
+            private TileFix(string label, bool opensWindowsSecurity, DeviceAction[] actions, bool freesSpace = false)
             {
                 Label = label;
                 OpensWindowsSecurity = opensWindowsSecurity;
                 Actions = actions;
+                FreesSpace = freesSpace;
             }
 
             public static TileFix ForWindowsSecurity() => new TileFix("Windows Security", true, new DeviceAction[0]);
 
+            /// <summary>Free Up Space: its own window (old profiles, the client cache), then a question naming every profile.</summary>
+            public static TileFix ForFreeUpSpace() => new TileFix(FreeUpSpaceName, false, new DeviceAction[0], true);
+
             public readonly string Label;
             public readonly bool OpensWindowsSecurity;
+            public readonly bool FreesSpace;
             public readonly DeviceAction[] Actions;
         }
 
@@ -330,6 +338,7 @@ namespace Layer8.Device
         private readonly ContextMenuStrip fixMenu = new ContextMenuStrip();
         private readonly Tile clientTile;
         private readonly Tile restartTile;
+        private readonly Tile lowDiskTile;
         // The most devices a restart from a tile runs on. A bigger one is narrowed first, with the filter box.
         private const int RestartCap = 50;
         // Devices answer up to 32 at a time; the tiles and the status line catch up a few times a second.
@@ -395,7 +404,9 @@ namespace Layer8.Device
             restartTile = AddIssueTile(HealthIssue.RestartPending, "ConfigMgr, Windows servicing or Windows Update is waiting on a restart");
             // Workstations only, and not this one: a server's restart, or the console's own, should be meant, from the right-click menu.
             restartTile.Fix = new TileFix("Restart", Named("Restart Computer"));
-            AddIssueTile(HealthIssue.LowDisk, string.Format("Less than {0} GB free on C:", lowDiskGB));
+            lowDiskTile = AddIssueTile(HealthIssue.LowDisk, string.Format("Less than {0} GB free on C:", lowDiskGB));
+            // Old profiles and the client cache, on workstations only: it asks first, naming every profile.
+            lowDiskTile.Fix = TileFix.ForFreeUpSpace();
             AddIssueTile(HealthIssue.DiskHealth, "A physical disk says it's failing: Windows' Storage health is Warning or Unhealthy, or the disk's SMART data predicts a failure. Read only; Warranty is in the right-click menu");
             AddIssueTile(HealthIssue.BitLockerOff, "C: isn't protected by BitLocker: off, or protection suspended")
                 .Fix = TileFix.ForWindowsSecurity();
@@ -1189,9 +1200,10 @@ namespace Layer8.Device
             }
             List<Row> targets = FixTargets(activeTile, out string leftOut);
             string text = string.Format("{0} ({1})...", fix.Label, targets.Count.ToString("N0"));
+            string what = fix.FreesSpace ? "Delete old user profiles and clear the client cache, asking first" : string.Join(" or ", fix.Actions.Select(each => each.Name));
             string tip = running
                 ? "Wait for the check to finish"
-                : string.Format("{0}, on the {1} the grid shows that can take it{2}", string.Join(" or ", fix.Actions.Select(each => each.Name)),
+                : string.Format("{0}, on the {1} the grid shows that can take it{2}", what,
                                 Count(targets.Count, "device"), leftOut != null ? ". Left out: " + leftOut : string.Empty);
             bool enabled = !running;
             if (fixButton.Text != text) fixButton.Text = text;
@@ -1262,8 +1274,9 @@ namespace Layer8.Device
                 else if (tile == clientTile && row.Report.NoClient) reason = 4;
                 // The computer the console runs on: restarting it from a tile would close the console mid-work.
                 else if (tile == restartTile && Utility.IsThisComputer(row.Host)) reason = 5;
-                else if (tile == restartTile && row.Report.IsServer == true) reason = 6;
-                else if (tile == restartTile && row.Report.IsServer == null) reason = 7;
+                // A server's profiles and cache are left alone: deleting there should be meant, not a tile's click.
+                else if ((tile == restartTile || tile == lowDiskTile) && row.Report.IsServer == true) reason = 6;
+                else if ((tile == restartTile || tile == lowDiskTile) && row.Report.IsServer == null) reason = 7;
                 else
                 {
                     targets.Add(row);
@@ -1290,6 +1303,11 @@ namespace Layer8.Device
                 return;
             }
             if (fix == null || running) return;
+            if (fix.FreesSpace)
+            {
+                FreeUpSpace(tile);
+                return;
+            }
             List<Row> targets = FixTargets(tile, out string leftOut);
             if (targets.Count == 0)
             {
@@ -1318,6 +1336,163 @@ namespace Layer8.Device
             List<Row> targets = FixTargets(tile, out string leftOut);
             RunDeviceAction(chosen, targets, tile.Caption, leftOut);
         }
+
+        /// <summary>
+        /// The Low disk tile's fix, on the workstations the grid shows. Asks what to free (old profiles, the client
+        /// cache), reads which profiles each device would lose, then asks once, naming every profile on every device;
+        /// more than one device, the count is typed too. Each device reads its profiles again just before deleting, and
+        /// deletes only the ones named in the question that still qualify.
+        /// </summary>
+        private void FreeUpSpace(Tile tile)
+        {
+            if (running || tile != activeTile) return;
+            List<Row> targets = FixTargets(tile, out string leftOut);
+            if (targets.Count == 0)
+            {
+                MessageBox.Show(this, "None of the devices shown can take Free Up Space" + (leftOut != null ? ": " + leftOut : string.Empty) + ".",
+                                FreeUpSpaceName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            bool deleteProfiles, clearCache;
+            int days;
+            using (FreeUpSpaceDialog options = new FreeUpSpaceDialog(targets.Count))
+            {
+                if (options.ShowDialog(this) != DialogResult.OK) return;
+                deleteProfiles = options.DeleteProfiles;
+                clearCache = options.ClearCache;
+                days = options.Days;
+            }
+            if (!deleteProfiles && !clearCache) return;
+            string from = "tile " + tile.Caption + ": ";
+            string left = leftOut == null ? string.Empty : " (left out: " + leftOut + ")";
+
+            Dictionary<string, ProfilePlan> plans = new Dictionary<string, ProfilePlan>(StringComparer.OrdinalIgnoreCase);
+            if (deleteProfiles)
+            {
+                int confirmAbove = Layer8Settings.ConfirmAbove;
+                if (confirmAbove > 0 && targets.Count > confirmAbove &&
+                    MessageBox.Show(this, string.Format("Read the profiles on {0}? This only reads; the question about deleting comes next.", Count(targets.Count, "device")),
+                                    FreeUpSpaceName, MessageBoxButtons.YesNo, MessageBoxIcon.Question) != DialogResult.Yes)
+                {
+                    return;
+                }
+                List<ProfilePlan> read = ProfileCleanup.PlanAll(this, targets.Select(row => row.Host).ToList(), days);
+                if (read == null)
+                {
+                    log.InfoFormat("{0} on {1}: {2}{3}: canceled while reading the profiles", title, scope, from, FreeUpSpaceName);
+                    return;
+                }
+                foreach (ProfilePlan plan in read) plans[plan.Host] = plan;
+            }
+
+            // A device with nothing to delete only runs for the cache.
+            List<Row> run = clearCache ? targets : targets.Where(row => plans.TryGetValue(row.Host, out ProfilePlan plan) && plan.Delete.Count > 0).ToList();
+            string question = FreeUpSpaceQuestion(targets, run, plans, deleteProfiles, clearCache, days, leftOut);
+            if (run.Count == 0)
+            {
+                MessageBox.Show(this, question, FreeUpSpaceName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                log.InfoFormat("{0} on {1}: {2}{3}: nothing to delete on {4}{5}", title, scope, from, FreeUpSpaceName, Count(targets.Count, "device"), left);
+                return;
+            }
+            if (MessageBox.Show(this, question, FreeUpSpaceName, MessageBoxButtons.YesNo, deleteProfiles ? MessageBoxIcon.Warning : MessageBoxIcon.Question) != DialogResult.Yes)
+            {
+                log.InfoFormat("{0} on {1}: {2}{3} on {4}{5}: canceled at the question", title, scope, from, FreeUpSpaceName, Count(run.Count, "device"), left);
+                return;
+            }
+            int profileCount = run.Sum(row => plans.TryGetValue(row.Host, out ProfilePlan plan) ? plan.Delete.Count : 0);
+            // Profiles on more than one device: type how many devices, so deleting is never one click on the wrong tile.
+            if (profileCount > 0 && run.Count > 1)
+            {
+                string typed = InputPrompt.Ask(FreeUpSpaceName, string.Format("To delete profiles on these {0} devices, type {0}.", run.Count), null);
+                if (typed != run.Count.ToString())
+                {
+                    if (typed != null) MessageBox.Show(this, string.Format("That wasn't {0}: nothing was deleted.", run.Count), FreeUpSpaceName, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    log.InfoFormat("{0} on {1}: {2}{3} on {4}{5}: the count wasn't typed, not run", title, scope, from, FreeUpSpaceName, Count(run.Count, "device"), left);
+                    return;
+                }
+            }
+
+            // Only the profiles the question named, by SID, for each device.
+            Dictionary<string, HashSet<string>> approved = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (Row row in run)
+            {
+                if (plans.TryGetValue(row.Host, out ProfilePlan plan) && plan.Delete.Count > 0)
+                    approved[row.Host] = new HashSet<string>(plan.Delete.Select(profile => profile.Sid), StringComparer.OrdinalIgnoreCase);
+            }
+            int keepDays = days;
+            bool cache = clearCache;
+            Func<IResultObject, object> work = device =>
+                ProfileCleanup.FreeUpSpace(device, approved.TryGetValue(device["Name"].StringValue, out HashSet<string> sids) ? sids : null, keepDays, cache);
+            List<IResultObject> devices = DeploymentRetry.DevicesById(connection, run.Select(row => row.ResourceId).ToList());
+            log.InfoFormat("{0} on {1}: {2}{3} on {4}{5}: {6} profile(s) not signed out of in {7}{8}", title, scope, from, FreeUpSpaceName,
+                Count(run.Count, "device"), left, profileCount, Count(days, "day"), clearCache ? ", and the client cache" : string.Empty);
+            ClientActions.RunOnDevices(action, devices, nameof(ProfileCleanup.FreeUpSpace), work, FreeUpSpaceName);
+            AfterDeviceAction(FreeUpSpaceName, run);
+        }
+
+        /// <summary>
+        /// Free Up Space's question: every profile it would delete, by device, that the files go for good, the cache if
+        /// ticked, what's kept and why (counted), devices whose profiles couldn't be read, and what the tile left out.
+        /// With nothing to run on, the same text says why.
+        /// </summary>
+        private static string FreeUpSpaceQuestion(List<Row> targets, List<Row> run, Dictionary<string, ProfilePlan> plans, bool deleteProfiles, bool clearCache, int days, string leftOut)
+        {
+            const int ShownDevices = 15;
+            StringBuilder text = new StringBuilder();
+            int profiles = run.Sum(row => plans.TryGetValue(row.Host, out ProfilePlan plan) ? plan.Delete.Count : 0);
+            if (run.Count == 0)
+            {
+                text.AppendFormat("Nothing to delete: no profile on the {0} shown has gone {1} without a sign-out, or it's on the never list.", Count(targets.Count, "device"), Count(days, "day"));
+            }
+            else
+            {
+                text.AppendFormat("Free up space on {0}?", run.Count == 1 ? run[0].Host : Count(run.Count, "device"));
+                if (deleteProfiles)
+                {
+                    text.AppendLine().AppendLine();
+                    if (profiles == 0)
+                    {
+                        text.AppendFormat("No profile qualifies for deleting (none unused for {0}).", Count(days, "day"));
+                    }
+                    else
+                    {
+                        text.AppendFormat("Delete {0} not signed out of in {1}. Their files are deleted for good: there's no recycle bin.", Count(profiles, "user profile"), Count(days, "day"));
+                        foreach (Row row in run.Where(each => plans.TryGetValue(each.Host, out ProfilePlan found) && found.Delete.Count > 0).Take(ShownDevices))
+                        {
+                            ProfilePlan plan = plans[row.Host];
+                            text.AppendLine().AppendFormat("    {0}: {1}", row.Host, string.Join(", ", plan.Delete.Select(profile => profile.User)));
+                        }
+                        int more = run.Count(row => plans.TryGetValue(row.Host, out ProfilePlan plan) && plan.Delete.Count > 0) - ShownDevices;
+                        if (more > 0) text.AppendLine().AppendFormat("    and {0} more (the log lists every one as it's deleted)", Count(more, "device"));
+                    }
+                }
+                if (clearCache)
+                {
+                    text.AppendLine().AppendLine().Append("Clear the ConfigMgr client cache on each (content in use, or kept on purpose, stays).");
+                }
+            }
+
+            if (deleteProfiles)
+            {
+                List<string> reasons = plans.Values.SelectMany(plan => plan.Kept).Select(kept => KeptGroup(kept.Value)).ToList();
+                if (reasons.Count > 0)
+                {
+                    text.AppendLine().AppendLine().AppendFormat("Kept: {0} ({1}).", Count(reasons.Count, "profile"),
+                        string.Join(", ", reasons.GroupBy(reason => reason).OrderByDescending(group => group.Count()).Select(group => group.Count() + " " + group.Key)));
+                }
+                List<ProfilePlan> unread = plans.Values.Where(plan => plan.Error != null).ToList();
+                if (unread.Count > 0)
+                {
+                    text.AppendLine().AppendLine().AppendFormat("Couldn't read the profiles on {0}: {1}.", Count(unread.Count, "device"),
+                        string.Join("; ", unread.Take(5).Select(plan => plan.Host + " (" + plan.Error.TrimEnd('.') + ")")) + (unread.Count > 5 ? "; ..." : string.Empty));
+                }
+            }
+            if (leftOut != null) text.AppendLine().AppendLine().Append("Left out: " + leftOut + ".");
+            return text.ToString();
+        }
+
+        /// <summary>A kept profile's reason as the question counts it: "used 12 days ago" counts as "used recently".</summary>
+        private static string KeptGroup(string reason) => reason.StartsWith("used ", StringComparison.Ordinal) ? "used recently" : reason;
 
         private string Elapsed()
         {
