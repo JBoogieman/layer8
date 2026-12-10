@@ -5302,11 +5302,11 @@ $deploymentChecks = {
             @('requirements not met', (With @{ ApplicabilityState = 'NotApplicable' }), 'RequirementsNotMet', 'Requirements not met', '*not applicable*AppIntentEval.log*'),
             @('a dependency downloading', (With @{ EvaluationState = 23 }), 'Dependency', 'Waiting on a dependency', '*downloading dependencies*'),
             @('downloading content', (With @{ EvaluationState = 22; PercentComplete = 40 }), 'Content', 'Content', '*downloading content, 40%*'),
-            @('a failed download', (With @{ EvaluationState = 24; ErrorCode = 0x87D00607 }), 'Content', 'Content', '*download failed: 0x87D00607*'),
+            @('a failed download', (With @{ EvaluationState = 24; ErrorCode = [Convert]::ToUInt32('87D00607', 16) }), 'Content', 'Content', '*download failed: 0x87D00607*'),
             @('a maintenance window', (With @{ EvaluationState = 8; Required = $true; Deadline = $now.AddHours(-1); Windows = @(, @($now.AddHours(3), $now.AddHours(5))) }), 'Waiting', 'Waiting for a maintenance window', ('*next window ' + $now.AddHours(3).ToString('g') + '*')),
             @('a deadline ahead', (With @{ EvaluationState = 0; Required = $true; Deadline = $now.AddDays(1) }), 'Waiting', 'Not due yet', ('*deadline is ' + $now.AddDays(1).ToString('g') + ' (device time)*')),
             @('a 1603', (With @{ EvaluationState = 4; ErrorCode = 1603 }), 'InstallFailed', 'Install failed', '*1603 (0x643)*AppEnforce.log*'),
-            @('not detected after install', (With @{ EvaluationState = 4; ErrorCode = 0x87D00324 }), 'InstallFailed', 'Install failed', '*detection method didn''t find*detection rule*'),
+            @('not detected after install', (With @{ EvaluationState = 4; ErrorCode = [Convert]::ToUInt32('87D00324', 16) }), 'InstallFailed', 'Install failed', '*detection method didn''t find*detection rule*'),
             @('an error the state doesn''t explain', (With @{ EvaluationState = 3; ErrorCode = 1603 }), 'InstallFailed', 'Install failed', '*1603*'),
             @('installing', (With @{ EvaluationState = 12 }), 'InProgress', 'In progress', '*installing*'),
             @('a restart after install', (@{ Found = $true; InstallState = 'Installed'; ApplicabilityState = 'Applicable'; EvaluationState = 13 }), 'InProgress', 'Restart pending', '*waiting for a restart*Restart Computer*'),
@@ -5408,7 +5408,11 @@ $deploymentChecks = {
                     foreach ($name in 'Success', 'InProgress', 'Error', 'RequirementsNotMet', 'NonCompliant', 'Unknown') { $count[$name] = @($rows | Where-Object { "$(F $_ 'State')" -eq $name }).Count }
                     $user = $userCollection.Invoke($info, [object[]]@($connection.PSObject.BaseObject))
                     $mine = 'success {0}, in progress {1}, error {2}, other and unknown {3}' -f $count.Success, $count.InProgress, $count.Error, ($count.RequirementsNotMet + $count.NonCompliant + $count.Unknown)
-                    $theirs = 'success {0}, in progress {1}, error {2}, other and unknown {3}' -f (F $info 'Success'), (F $info 'InProgress'), (F $info 'Errors'), ([int](F $info 'Other') + [int](F $info 'Unknown'))
+                    # For an Available app the site counts the targeted devices but leaves Other and Unknown at 0 (List App 01:
+                    # Targeted 2, everything else 0, Dec 10), so the rest of Targeted stands in for them.
+                    $counted = [int](F $info 'Success') + [int](F $info 'InProgress') + [int](F $info 'Errors')
+                    $rest = [Math]::Max([int](F $info 'Other') + [int](F $info 'Unknown'), [int](F $info 'Targeted') - $counted)
+                    $theirs = 'success {0}, in progress {1}, error {2}, other and unknown {3}' -f (F $info 'Success'), (F $info 'InProgress'), (F $info 'Errors'), $rest
                     $detail = "$($rows.Count) rows in $([Math]::Round($watch.Elapsed.TotalSeconds, 1)) s; Layer8 $mine; the console $theirs"
                     if ($user) { Add-Check INFO $label "a user deployment, one row per user and device: $detail" }
                     elseif ($mine -eq $theirs) { Add-Check PASS "$label matches the console's counts" $detail }
