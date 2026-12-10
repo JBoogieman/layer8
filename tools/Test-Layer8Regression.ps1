@@ -4763,20 +4763,31 @@ function Test-SysInfoTabs($Tabs) {
                             if ($odd) { Add-Result FAIL "$check, only crash events" "$($odd.Count) other row(s), such as $($odd[0][3]) $($odd[0][4])" } else { Add-Result PASS "$check, only crash events" "$($rows.Count) row(s) in 7 days, each Critical or a known crash event" }
                             continue
                         }
-                        if ($tab.Note -like '*over WMI*') { Add-Result INFO "$check, the route" "read over WMI: $($tab.Note)" }
+                        $since = $tab.Finished.AddHours(-24).AddMinutes(1)
+                        $count = 0
+                        if ($tab.Note -like '*over WMI*') {
+                            Add-Result INFO "$check, the route" $tab.Note
+                            # The same filter over WMI (errors and warnings; WMI has no Critical), each log cut at its newest 500 as the tab does.
+                            $route = ' over WMI'
+                            $from = [Management.ManagementDateTimeConverter]::ToDmtfDateTime($since)
+                            foreach ($log in 'System', 'Application') {
+                                $inLog = @(Get-CimInstance -CimSession $cim -Query "SELECT RecordNumber, TimeGenerated FROM Win32_NTLogEvent WHERE Logfile = '$log' AND (EventType = 1 OR EventType = 2) AND TimeGenerated >= '$from'" | Where-Object { $_.TimeGenerated -le $tab.Finished }).Count
+                                $count += [Math]::Min($inLog, 500)
+                            }
+                        }
                         else {
                             # The same filter through the event log service, up to when the tab finished reading.
+                            $route = ''
                             $xpath = '*[System[(Level=1 or Level=2 or Level=3) and TimeCreated[timediff(@SystemTime) <= 86400000]]]'
-                            $count = 0
                             foreach ($log in 'System', 'Application') {
-                                try { $count += @(Get-WinEvent -ComputerName $tab.Device -LogName $log -FilterXPath $xpath -ErrorAction Stop | Where-Object { $_.TimeCreated -le $tab.Finished -and $_.TimeCreated -ge $tab.Finished.AddHours(-24).AddMinutes(1) }).Count }
+                                try { $count += @(Get-WinEvent -ComputerName $tab.Device -LogName $log -FilterXPath $xpath -ErrorAction Stop | Where-Object { $_.TimeCreated -le $tab.Finished -and $_.TimeCreated -ge $since }).Count }
                                 catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw } }
                             }
-                            $shownCount = $rows.Count
-                            if ($shownCount -eq [Math]::Min($count, 2000)) { Add-Result PASS "$check, its errors and warnings" "$shownCount in the last 24 hours, as the event logs have them" }
-                            elseif ([Math]::Abs($shownCount - $count) -le 2) { Add-Result WARN "$check, its errors and warnings" "$shownCount shown, the logs have ${count}: events at the edge of the 24 hours?" }
-                            else { Add-Result FAIL "$check, its errors and warnings" "$shownCount shown, the logs have $count in the same 24 hours" }
                         }
+                        $shownCount = $rows.Count
+                        if ($shownCount -eq [Math]::Min($count, 2000)) { Add-Result PASS "$check, its errors and warnings" "$shownCount in the last 24 hours, as the event logs have them$route" }
+                        elseif ([Math]::Abs($shownCount - $count) -le 2) { Add-Result WARN "$check, its errors and warnings" "$shownCount shown, the logs have ${count}${route}: events at the edge of the 24 hours?" }
+                        else { Add-Result FAIL "$check, its errors and warnings" "$shownCount shown, the logs have $count$route in the same 24 hours" }
                         if ($tab.Device -eq $tab.EventDevice) {
                             if (-not $tab.EventText) { Add-Result WARN "$check, the test event" "eventcreate couldn't write it on $($tab.Device)" }
                             else {
@@ -4787,6 +4798,14 @@ function Test-SysInfoTabs($Tabs) {
                     }
                     'Client Settings' {
                         Test-Equal "$check, its columns" 'Area|Setting|Value|From' ($tab.Columns -join '|')
+                        # A site server has part of root\ccm from its management point, but no client (no SMS_Client).
+                        $hasClient = $true
+                        try { $null = Get-CimInstance -CimSession $cim -Namespace root/ccm -ClassName SMS_Client -ErrorAction Stop }
+                        catch { if ($_.Exception.Message -match 'Invalid (class|namespace)') { $hasClient = $false } else { throw } }
+                        if (-not $hasClient) {
+                            Test-Equal "$check, a device without the client" "this device doesn't have the ConfigMgr client, 0 rows" "$($tab.Note), $(@($tab.Rows | Where-Object { $_ }).Count) rows"
+                            break
+                        }
                         $value = { param($area, $setting) @($rows | Where-Object { $_[0] -eq $area -and $_[1] -eq $setting } | ForEach-Object { $_[2] }) -join '' }
                         $policy = 'root/ccm/Policy/Machine/ActualConfig'
                         $triggers = (Get-CimInstance -CimSession $cim -Namespace $policy -Query "SELECT Triggers FROM CCM_Scheduler_ScheduledMessage WHERE ScheduledMessageID = '{00000000-0000-0000-0000-000000000021}'").Triggers -join ';'

@@ -67,6 +67,9 @@ namespace Layer8.Device
         private const string ScanSchedule = "{00000000-0000-0000-0000-000000000113}";
         private const string ReevaluationSchedule = "{00000000-0000-0000-0000-000000000108}";
 
+        /// <summary>The note on a device without the ConfigMgr client, such as a site server.</summary>
+        internal const string NoClient = "this device doesn't have the ConfigMgr client";
+
         public InfoTable Read(string host)
         {
             InfoTable table = new InfoTable("Area", "Setting", "Value", "From");
@@ -75,9 +78,9 @@ namespace Layer8.Device
             {
                 policy = Utility.GetWMIScope(host, ActualConfig);
             }
-            catch (ManagementException ex) when (ClientActions.IsNoClient(ex) || ex.ErrorCode == ManagementStatus.InvalidNamespace)
+            catch (ManagementException ex) when (ClientActions.IsNoClient(ex))
             {
-                table.Note = "this device doesn't have the ConfigMgr client";
+                table.Note = NoClient;
                 return table;
             }
 
@@ -90,7 +93,23 @@ namespace Layer8.Device
                                                 "CCM_PowerManagementClientConfig", "CCM_SuperPeerClientConfig", "CCM_EndpointProtectionClientConfig",
                                                 "CCM_Service_BITS2Configuration", "CCM_ConfigurationManagementClientConfig", "CCM_SoftwareMeteringClientConfig" })
                 {
-                    List<ManagementObject> found = SystemInfoReader.Query(policy, "SELECT * FROM " + name);
+                    List<ManagementObject> found;
+                    try
+                    {
+                        found = SystemInfoReader.Query(policy, "SELECT * FROM " + name);
+                    }
+                    catch (ManagementException ex) when (ClientActions.IsNoClient(ex))
+                    {
+                        // A site server without the client has part of root\ccm from its management point, but not
+                        // the client's own policy classes. Any other class missing just leaves its rows blank.
+                        if (name == "CCM_ClientAgentConfig")
+                        {
+                            table.Note = NoClient;
+                            return table;
+                        }
+                        log.Warn("Client Settings: " + host + " has no " + name, ex);
+                        continue;
+                    }
                     for (int i = 1; i < found.Count; i++) found[i].Dispose();
                     if (found.Count > 0) config[name] = found[0];
                 }
