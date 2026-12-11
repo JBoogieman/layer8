@@ -5940,6 +5940,11 @@ $installManyChecks = {
         Add-Rule 'Typed count: two devices ask for it' 'True' ([string]$countTyped.Invoke($null, @([int]2)))
         Add-Rule 'Typed count: 37 for 37' 'True' ([string]$countMatches.Invoke($null, @(' 37 ', [int]37)))
         Add-Rule 'Typed count: 36 for 37 is refused' 'False' ([string]$countMatches.Invoke($null, @('36', [int]37)))
+        $refusal = Get-Method $many 'IsNoUserRefusal'
+        Add-Rule 'Nobody signed in: FileNotFoundException (0x80070002, DEV02 signed out) is the client''s refusal' 'True' ([string]$refusal.Invoke($null, [object[]]@([IO.FileNotFoundException]::new())))
+        Add-Rule 'Nobody signed in: a COMException 0x80070002 is the refusal' 'True' ([string]$refusal.Invoke($null, [object[]]@([Runtime.InteropServices.COMException]::new('x', [int]0x80070002))))
+        Add-Rule 'Nobody signed in: RPC server unavailable isn''t' 'False' ([string]$refusal.Invoke($null, [object[]]@([Runtime.InteropServices.COMException]::new('x', [int]0x800706BA))))
+        Add-Rule 'Nobody signed in: any other error isn''t' 'False' ([string]$refusal.Invoke($null, [object[]]@([InvalidOperationException]::new('x'))))
         $guard = Get-Method $many 'GuardReason'
         # ::new(), not New-Object: New-Object wraps a collection in a PSObject, which MethodInfo.Invoke can't pass on.
         $systems = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -6083,7 +6088,7 @@ function Test-InstallMany {
     if (-not $deviceId) { return }
     $wrong = @(foreach ($key in $answer.Reach.Keys) { if (([bool]$answer.Reach[$key]) -ne [bool]$myCollections[$key]) { "$key (Layer8 $($answer.Reach[$key]))" } })
     if ($wrong) { Add-Result FAIL "Install many: which deployments reach $InstallDevice" ($wrong -join ', ') }
-    else { Add-Result PASS "Install many: which deployments reach $InstallDevice" ("{0} of {1} deployments, as its memberships say" -f @($answer.Reach.Values | Where-Object { $_ -gt 0 }).Count, $answer.Reach.Count) }
+    else { Add-Result PASS "Install many: which deployments reach $InstallDevice" ("{0} of {1} deployment collections, as its memberships say" -f @($answer.Reach.Values | Where-Object { $_ -gt 0 }).Count, $answer.Reach.Count) }
 
     foreach ($app in $answer.Apps) {
         $check = "Install many: $($app.Name) on $InstallDevice"

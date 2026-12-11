@@ -513,6 +513,17 @@ namespace Layer8.Device
         }
 
         /// <summary>
+        /// How the client SDK turns a call down when nobody is signed in: "Generic failure", or 0x80070002 (file not
+        /// found), which .NET hands over as a FileNotFoundException.
+        /// </summary>
+        internal static bool IsNoUserRefusal(Exception ex)
+        {
+            if (ex is ManagementException wmi) return wmi.ErrorCode == ManagementStatus.Failed;
+            if (ex is System.IO.FileNotFoundException) return true;
+            return ex is System.Runtime.InteropServices.COMException com && unchecked((uint)com.ErrorCode) == 0x80070002;
+        }
+
+        /// <summary>
         /// One device's row for a task sequence: finds it on the device, starts it with
         /// CCM_ProgramsManager.ExecuteProgram (as Install in Software Center does), then watches for up to 30 seconds
         /// for the client to pick it up: TsManager.exe starting, or the program's state changing.
@@ -522,6 +533,9 @@ namespace Layer8.Device
             DeviceTaskSequence found = FindTaskSequence(host, packageId);
             if (found == null) return "Not deployed to this device (or policy not received yet: run Machine Policy)";
             if (TaskSequenceRunning(host)) return "Not started: a task sequence is already running on this device";
+            // CCM_Program didn't answer: nobody signed in, most likely. ExecuteProgram refuses then too (DEV02, December 11:
+            // 0x80070002 from CcmSDKProvider, "Failed to check whether the caller is the default logged on user").
+            if (found.FromPolicy && !AnyoneSignedIn(host)) return NobodySignedIn;
 
             ManagementScope clientSdk = Utility.GetWMIScope(host, @"ccm\ClientSDK");
             try
@@ -538,7 +552,7 @@ namespace Layer8.Device
                     }
                 }
             }
-            catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.Failed && !AnyoneSignedIn(host))
+            catch (Exception ex) when (IsNoUserRefusal(ex) && !AnyoneSignedIn(host))
             {
                 log.Info("ExecuteProgram of task sequence " + packageId + " on " + host + " failed with nobody signed in: " + ex.Message);
                 return NobodySignedIn;
