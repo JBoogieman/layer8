@@ -844,7 +844,8 @@ $oneMenuOnly = 'Install Application...', 'Retry All Failed Deployments'
 
 # Monitoring > Deployments is several console nodes, one per kind of deployment (AdminConsole\XmlStorage\ConsoleRoot\
 # MonitoringNode.xml), and a menu shows only on the node it's deployed to. Layer8's deployment menu goes on three,
-# each with the items that fit its kinds: the group's FeatureType pattern, then its items.
+# each with the items that fit its kinds: the group's FeatureType pattern, then its items. The three nodes are one view,
+# and a group whose NamespaceGuid another node's copy already uses doesn't show (1.4.0.69), so each has its own.
 $expectedDeploymentMenus = [ordered]@{
     'd1621955-48ad-4bba-9c85-95f74c0c6538' = '^(1|2)$', "Deployment Status|Why Isn't It Installed?|Retry Failed Devices|Copy Failed Devices|Error Lookup...|Layer8 Settings..."
     '93218e21-485a-4e2b-9f23-77c76145e214' = '^(5|7)$', 'Deployment Status|Retry Failed Devices|Copy Failed Devices|Error Lookup...|Layer8 Settings...'
@@ -908,6 +909,7 @@ function Test-Menus {
 
     # The deployment menu on each Monitoring > Deployments node, with that node's kinds and items.
     $deploymentCopies = @($menuFiles | Where-Object { $_.Name -match '^Layer8MonitoringDeploymentsRetry(\.[0-9a-f]{8})?\.xml$' })
+    $deploymentNamespaces = @{}
     foreach ($node in $expectedDeploymentMenus.Keys) {
         $pattern, $items = $expectedDeploymentMenus[$node]
         $copy = @($deploymentCopies | Where-Object Node -eq $node)[0]
@@ -921,8 +923,11 @@ function Test-Menus {
         if ($actualPattern -cne $pattern) { $problems += "matches $actualPattern, expected $pattern" }
         if ($actual -cne $items) { $problems += "items $actual, expected $items" }
         if ($wrongNode) { $problems += "$($wrongNode.Count) entries name another node" }
+        $namespace = $xml.DocumentElement.GetAttribute('NamespaceGuid')
+        if ($deploymentNamespaces.ContainsKey($namespace)) { $problems += "its NamespaceGuid $namespace is also the group's on $($deploymentNamespaces[$namespace])" }
+        else { $deploymentNamespaces[$namespace] = $node }
         if ($problems) { Add-Result FAIL "Deployment menu on $node" ($problems -join '; ') }
-        else { Add-Result PASS "Deployment menu on $node" "FeatureType $pattern, $(($items -split '\|').Count) items, every entry on its node" }
+        else { Add-Result PASS "Deployment menu on $node" "FeatureType $pattern, $(($items -split '\|').Count) items, every entry on its node, its own NamespaceGuid" }
     }
 
     # A group on both menus offers the same items in the same order, apart from $oneMenuOnly.
