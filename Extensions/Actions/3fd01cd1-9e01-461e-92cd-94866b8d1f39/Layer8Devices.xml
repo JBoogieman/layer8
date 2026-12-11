@@ -158,6 +158,18 @@
           </ActionAssembly>
           <DialogId>RecentSignIns</DialogId>
         </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Warranty" MnemonicDisplayName="Warranty" Description="Manufacturer, model and serial from the site's hardware inventory, with a button that opens each device's warranty page at Dell, Lenovo or HP, in columns you can sort and export">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ClientActions</Type>
+            <Method>RunClientTool</Method>
+          </ActionAssembly>
+          <DialogId>Warranty</DialogId>
+        </ActionDescription>
         <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Why Isn't It Patched?" MnemonicDisplayName="Why Isn't It Patched?" Description="One verdict per device on why its software updates aren't installed, with the reason, the evidence and what to do next (scan, restart, deployments, maintenance windows, content), from each device (the site's record when it's offline), in columns you can sort and export">
           <ShowOn>
             <string>DefaultHomeTab</string>
@@ -355,7 +367,7 @@
           </ActionAssembly>
           <DialogId>GroupPolicyUpdate</DialogId>
         </ActionDescription>
-        <ActionDescription NamespaceGuid="C8219F80-525D-47E9-9DAF-8FFD1053066B" Class="AssemblyType" SelectionMode="Single" DisplayName="Install Application..." MnemonicDisplayName="Install Application" Description="List the applications deployed to this device and install one now, like Install in Software Center">
+        <ActionDescription NamespaceGuid="C8219F80-525D-47E9-9DAF-8FFD1053066B" Class="AssemblyType" SelectionMode="Both" DisplayName="Install Application..." MnemonicDisplayName="Install Application" Description="One device: list the applications deployed to it and install one now, like Install in Software Center. Several: pick an application or task sequence deployment and install or run it on all of them now">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
@@ -452,7 +464,7 @@
         <ImageResourceName>tools</ImageResourceName>
       </ImagesDescription>
       <ActionGroups>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Cancel Restart" MnemonicDisplayName="Cancel Restart" Description="Cancel a restart Windows has scheduled, such as Restart Computer (not ConfigMgr restart countdowns)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Cancel Restart" MnemonicDisplayName="Cancel Restart" Description="Cancel a restart from Restart Computer, now or scheduled (not ConfigMgr restart countdowns)">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
@@ -464,7 +476,7 @@
           </ActionAssembly>
           <DialogId>CancelRestart</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Restart Computer" MnemonicDisplayName="Restart Computer" Description="Restart the device after a 5-minute warning to whoever is signed in">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Restart Computer" MnemonicDisplayName="Restart Computer" Description="Restart the device now or at a time you pick, after a 5-minute warning to whoever is signed in">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>

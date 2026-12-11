@@ -12,12 +12,17 @@ namespace Layer8.Device.PropertiesDialog
     {
         private SmsBackgroundWorker backgroundWorker;
 
+        private readonly ListSorting sorting;
+
+
         public ResultCollectionsControl(SmsPageData pageData)
           : base(pageData)
         {
             InitializeComponent();
 
             Title = "Collections";
+            // Sorts numbers by value and names the way Explorer does, not by the console's text sort (issue #3).
+            sorting = new ListSorting(listViewCollections);
         }
 
         public override void InitializePageControl()
@@ -73,6 +78,7 @@ namespace Layer8.Device.PropertiesDialog
                     backgroundWorker = null;
                     UseWaitCursor = false;
                     listViewCollections.IsLoading = false;
+                    sorting.Apply();
                     listViewCollections.UpdateColumnWidth(columnHeaderCollection);
                 }
             }

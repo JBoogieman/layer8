@@ -488,17 +488,25 @@ function Test-Dashboard {
         $list = $window.Find('List', '', 2000)
         $shown = @(Read-Grid $list)
         $script:dashboardRows = $shown
-        Test-Equal 'Devices in the grid' $expected.Rows.Count $shown.Count
-
-        # Placeholders: skipped by name, nothing read.
-        $skipped = @($shown | Where-Object { $_['Status'] -eq 'Skipped: not a computer name' } | ForEach-Object { $_['Device'] })
-        $expectedSkipped = @($expected.Rows.Values | Where-Object { $_['Status'] -eq 'Skipped: not a computer name' } | ForEach-Object { $_['Device'] })
-        if ((@($skipped | Sort-Object) -join '|') -ceq (@($expectedSkipped | Sort-Object) -join '|')) { Add-Result PASS 'Placeholders skipped by name' ($skipped -join ', ') }
-        else { Add-Result FAIL 'Placeholders skipped by name' "shown: $($skipped -join ', '); the script: $($expectedSkipped -join ', ')" }
+        # Placeholders (Unknown Computer, Provisioning Device) are skipped by name and, since 1.5, left out of the
+        # grid; the line above it says how many.
+        $expectedSkipped = @($expected.Rows.Values | Where-Object { $_['Status'] -like 'Skipped:*' } | ForEach-Object { $_['Device'] })
+        Test-Equal 'Devices in the grid' ($expected.Rows.Count - $expectedSkipped.Count) $shown.Count
+        $listed = @($shown | Where-Object { $expectedSkipped -contains $_['Device'] } | ForEach-Object { $_['Device'] })
+        if ($listed) { Add-Result FAIL 'Placeholders left out of the grid' "still listed: $($listed -join ', ')" }
+        else { Add-Result PASS 'Placeholders left out of the grid' $(if ($expectedSkipped) { $expectedSkipped -join ', ' } else { 'none in this collection' }) }
+        if ($expectedSkipped) {
+            $note = $window.FindLike('Text', 'Showing .*', 2000)
+            $want = '(left out {0} placeholder record{1})' -f $expectedSkipped.Count, $(if ($expectedSkipped.Count -eq 1) { '' } else { 's' })
+            if ($note -and $note.Name.EndsWith($want)) { Add-Result PASS 'Placeholders counted above the grid' $note.Name }
+            else { Add-Result FAIL 'Placeholders counted above the grid' "expected the line to end '$want', got '$(if ($note) { $note.Name })'" }
+        }
+        $skipped = @()
 
         # The columns that must read what the script read, and those that move with the clock.
         $exact = [ordered]@{ Status = 'Status'; 'Signed in' = 'Signed in'; 'C: free' = 'C: free'; Restart = 'Restart'; BitLocker = 'BitLocker'
-            Defender = 'Defender'; 'Blue screen' = 'Blue screen'; Windows = 'Windows'; 'Updates missing' = 'Updates'; Client = 'Client'; Issues = 'Issues' }
+            Defender = 'Defender'; 'Blue screen' = 'Blue screen'; Windows = 'Windows'; 'Updates missing' = 'Updates'; Client = 'Client'; Issues = 'Issues'
+            'Disk health' = 'Disk health'; Battery = 'Battery' }
         $clock = 'Up', 'Update scan', 'Policy request'
         foreach ($row in $shown) {
             $name = $row['Device']
@@ -616,9 +624,23 @@ function Read-ADExpected([string]$Path) {
     [pscustomobject]@{ Version = $version; At = $at; Objects = $objects; Records = $records; Domain = $domain }
 }
 
+# The days setting, read and written through WMI's registry provider (StdRegProv) instead of this shell's own view of
+# HKCU: a sandboxed shell (the Remote Control session on DEV01, December 6, 2026) sees a copy of HKCU that the console
+# never reads, so the check said 90 days after Layer8 Settings had saved 1, and the setting was left at 1.
+$script:HKCU = [uint32]2147483649
 function Get-ADDaysSetting {
-    $value = (Get-ItemProperty -LiteralPath 'HKCU:\SOFTWARE\Layer8' -Name ADNotSeenDays -ErrorAction SilentlyContinue).ADNotSeenDays
-    if ($null -eq $value) { 90 } else { [int]$value }
+    $where = @{ hDefKey = $script:HKCU; sSubKeyName = 'SOFTWARE\Layer8'; sValueName = 'ADNotSeenDays' }
+    $dword = Invoke-CimMethod -Namespace root\default -ClassName StdRegProv -MethodName GetDWORDValue -Arguments $where
+    if ($dword.ReturnValue -eq 0) { return [int]$dword.uValue }
+    $text = Invoke-CimMethod -Namespace root\default -ClassName StdRegProv -MethodName GetStringValue -Arguments $where
+    if ($text.ReturnValue -eq 0 -and $text.sValue -match '^\d+$') { return [int]$text.sValue }
+    90
+}
+
+function Write-ADDaysSetting([int]$Days) {
+    $where = @{ hDefKey = $script:HKCU; sSubKeyName = 'SOFTWARE\Layer8'; sValueName = 'ADNotSeenDays'; uValue = [uint32]$Days }
+    $result = Invoke-CimMethod -Namespace root\default -ClassName StdRegProv -MethodName SetDWORDValue -Arguments $where
+    if ($result.ReturnValue -ne 0) { throw "StdRegProv couldn't write ADNotSeenDays (return value $($result.ReturnValue))" }
 }
 
 # Layer8 Settings > AD Cleanup Report > days, through the page as a person sets it, checked in the registry after.
@@ -1155,8 +1177,9 @@ function Test-ADCleanup {
         # At 1 day: the tiles again, the objects no fix touches, and the steps that need objects a day old.
         Close-Report $open.Window
         $open = $null
-        Set-ADDays 1
+        # Set before the change, so the finally puts the setting back even when the change itself throws.
         $atOne = $true
+        Set-ADDays 1
         $open = Open-Report $Collection 'Ribbon'
         $rows = @(Read-Grid $open.List)
         # The regression report was read before the fix steps changed AD (OFF enabled, the second DUP deleted), so
@@ -1228,7 +1251,7 @@ function Test-ADCleanup {
             try { Set-ADDays $days; Add-Result PASS 'Layer8 Settings back to' "$days days" }
             catch {
                 # Through the registry Layer8 reads it from, so a failed step never leaves the setting at 1 day.
-                Set-ItemProperty -LiteralPath 'HKCU:\SOFTWARE\Layer8' -Name ADNotSeenDays -Value $days -Type DWord
+                Write-ADDaysSetting $days
                 Add-Result WARN 'Layer8 Settings back to' "$days days, written to the registry: the settings page failed ($($_.Exception.Message))"
             }
         }

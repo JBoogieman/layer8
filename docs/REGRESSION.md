@@ -40,17 +40,17 @@ Written for the lab STATUS.md describes: a site server, the client the console r
 
 ### A. Health Dashboard
 
-Files: `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/HealthCheck.cs`, `Layer8.Device/HealthRun.cs`, `Layer8.Device/Tile.cs`, `Layer8/ListViewSorter.cs`, `Layer8.Device/WindowsSecurity.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
+Files: `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/HealthCheck.cs`, `Layer8.Device/HealthRun.cs`, `Layer8.Device/Tile.cs`, `Layer8/ListViewSorter.cs`, `Layer8/FilterTextBox.cs`, `Layer8.Device/WindowsSecurity.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
 - [ ] **Layer8 Dev:** both clients checked in a few seconds. BitLocker reads as BitLocker Status reads it ("Suspended (encrypted)" when not protected but fully encrypted, "Off" when fully decrypted).
-- [ ] **All Systems:** the placeholders are skipped by name. The site server shows Client "Not installed" (its management point runs CcmExec without a client), BitLocker "Not available" and not counted, and Updates "No client".
+- [ ] **All Systems:** the placeholders are left out of the grid and the Devices count (1.5), and the line above the grid ends "(left out 4 placeholder records)". The site server shows Client "Not installed" (its management point runs CcmExec without a client), BitLocker "Not available" and not counted, and Updates "No client".
 - [ ] **Devices selected under Devices** (the Layer8 menu): the same checks for just those.
 - [ ] **Tiles:**
   - Clicking a tile filters the grid, and it works with the filter box: BitLocker off and the second client's name give one row.
   - Devices shows them all again.
   - Each tile shows its rule on hover.
-- [ ] **Sorting:** C: free sorts by size both ways. Policy request sorts newest or oldest first. Issues, most first, puts devices with issues ahead of the placeholders.
-- [ ] **Policy request:** matches the times the console's Devices view shows, and stays blank for the site server and the placeholders.
+- [ ] **Sorting:** C: free sorts by size both ways. Policy request sorts newest or oldest first. Issues, most first, puts devices with issues first.
+- [ ] **Policy request:** matches the times the console's Devices view shows, and stays blank for the site server.
 - [ ] **An offline client** (shut down DEV02 first, and note when):
   - Status reads "Offline, last seen ...", matching when it went down, and the row is grey.
   - Signed in, Restart, Client and Windows show ConfigMgr's last values. C: free shows the last hardware inventory's value and its age. Up, BitLocker, Defender, Blue screen and the update columns stay blank.
@@ -71,7 +71,7 @@ Files: `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/HealthCheck.cs`, `Laye
 - [ ] **Client Actions from the right-click menu:**
   - Machine Policy Retrieval and Evaluation Cycle on the console's computer completes.
   - Client Info on both clients, with the second one switched off, answers for one, reports the other offline, and offers Run Again on Failed.
-  - Restart Computer asks the console menu's question ("Restart <name> in 5 minutes?"), and No runs nothing.
+  - Restart Computer opens its dialog (In 5 minutes chosen, the message filled in, At offering 10 PM tonight with its UTC beside it); Cancel runs nothing. OK with In 5 minutes asks the console menu's question ("Restart <name> in 5 minutes?"), and No runs nothing. At a time in the past or more than 14 days ahead says so in red and stays open.
   - Find Software asks for its search first.
   - With only a placeholder record selected, Client Actions is greyed out.
 - [ ] **The Fix button:**
@@ -93,7 +93,7 @@ Files: `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/HealthCheck.cs`, `Laye
   - Right-click > Windows Security... opens it for the selected device, and is greyed out with two selected.
 - [ ] **Why? (1.4.0):** on Missing updates and Not scanning, a **Why? (n)** button sits beside Fix (on Missing updates, where Fix is). It runs Why Isn't It Patched? on the devices the tile shows, straight away with no question, and is off while a check runs. It's gone on the other tiles, and the status line moves over for it. Right-click > Client Actions has Why Isn't It Patched? too, after List Missing Updates.
 - [ ] **The log:** the script's `-Since` run passes each tile fix: the right action for its tile (Why Isn't It Patched? on the two update tiles), and a restart on 50 devices at most and never on a server or the console's own computer.
-- [ ] **Changes something:** with the second client switched off, Offline counts it and its Issues cell says Offline. The long placeholder names don't widen the Device column, and hovering the row shows the full offline reason.
+- [ ] **Changes something:** with the second client switched off, Offline counts it and its Issues cell says Offline. Hovering the row shows the full offline reason.
 - [ ] **Step timing:** with Layer8 Settings > General > Log level at Debug, every check on every device logs its time. The script's `-Since` run lists any step over 10 seconds, which is logged at any level.
 
 ### B. Layer8 Settings
@@ -117,7 +117,7 @@ Open it from a collection's Client Actions menu. Every change below is set back 
 
 ### C. Client actions and client tools
 
-Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/ClientActionProgressBar.cs`, `Layer8.Device/ResultClientHealthControl*`, `Layer8.Device/ResultSoftwareUpdatesControl*`, `Layer8.Device/ResultSUComplianceControl*`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
+Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/RestartReader.cs`, `Layer8.Device/RestartSchedule.cs`, `Layer8.Device/ClientActionProgressBar.cs`, `Layer8.Device/ResultClientHealthControl*`, `Layer8.Device/ResultSoftwareUpdatesControl*`, `Layer8.Device/ResultSUComplianceControl*`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
 - [ ] **Evaluation cycles:** Machine Policy and App Deployment Evaluation fire on both clients.
 - [ ] **List Missing Updates on a client that has scanned:** lists the deployed and the needed updates, not "No update scan yet". An update its scan calls missing that a deployment targets is "Deployed, missing", even when the client's own list leaves it out (DEV01's KB5132061 since 1.2.0.40).
@@ -127,20 +127,23 @@ Files: `Layer8.Device/ClientActions.cs`, `Layer8.Device/ClientActionProgressBar.
 - [ ] **Changes something:** Defender Quick Scan starts a scan.
 - [ ] **Changes something:** Repair Client on the second client. ccmrepair.log ends "Repair complete" after several minutes.
 - [ ] **Changes something:** Restart, then Cancel Restart, on the second client. It doesn't reboot, and its uptime keeps counting.
+- [ ] **Changes something: a scheduled restart (1.5).** Restart Computer on the second client, At 10 minutes from now: the question names the time and UTC, the row says "Restart at <time> your time", and `\Layer8\Restart` is in the second client's Task Scheduler with that moment (Task Scheduler shows it on the device's clock, with "Synchronize across time zones" ticked). Cancel Restart then says "Removed the <time> restart", and the task is gone. Then schedule it again 10 minutes out, signed in on the second client, and let it run: the message pops up on the signed-in user's screen (msg.exe, since Windows 11's own warning from session 0 didn't show on DEV02 on Dec 6), and the device restarts 5 minutes later. The task removes itself within the hour after.
 - [ ] **Changes something:** Restart SMS Agent Host Service on the second client.
 - [ ] **Changes something (a device), for the release checks: a stopped client service (1.4.0).** Stop DEV02's client service from an elevated prompt (`sc.exe \\DEV02 stop CcmExec`), then Check Pending Restart and List Missing Updates on DEV02: both fail with "Its ConfigMgr client service (SMS Agent Host) is stopped..." and point at Fix > Restart SMS Agent Host Service, not "UnauthorizedAccessException" or "WMI error: Generic failure". The script's Tools section expects that text while the service is down. Start it again with that menu item.
-- [ ] **Check Pending Restart's deadline (1.4.0):** on a client with a ConfigMgr restart pending and a deadline (a required deployment that needs a restart), its deadline matches Software Center's restart countdown on that device, not hours off.
+- [ ] **Check Pending Restart's columns (1.5):** on Layer8 Dev, one row per device with Pending, Reasons, Type, Deadline (device time), Waiting on, Up, Signed in, Next window and Source; each sorts, and Copy Results and Export carry them. A device with only pending file renames says "File renames only", not Yes. The script's Tools section checks the same columns against its own read of every source.
+- [ ] **Check Pending Restart offline (1.5):** with DEV02 off, it answers from the site: Source "Site as of ...", Pending and Reasons from the site's flags (the console's own Pending Restart column), and the device-only columns blank.
+- [ ] **Changes something (the site and a device): Check Pending Restart's deadline (1.4.0, settled in 1.5).** A required test app that exits 3010, deployed to DEV02 alone with a deadline (the pending restart thread's lab launchers set it up and take it down). Sign in on DEV02 first: with nobody signed in, the client restarts it as soon as the app installs, with no countdown. Once DEV02 is waiting on the restart: Check Pending Restart shows Type Soft, Waiting on "Layer8 Restart Test", and a Deadline that matches the end of Software Center's countdown on DEV02 (the client's own countdown, 90 minutes in the lab's client settings, after the app's deadline), with "countdown running". The script's Tools section checks the same. Take the deployment down afterwards.
 - [ ] **A second admin account, not run as administrator:** Machine Policy on the console's own computer warns that it needs Run as administrator, not "Access denied" with a stack trace. On a two-client collection, the other client completes.
 
 ### D. Collection runs, Online Status and Quick Status columns
 
-Files: `Layer8.Device/DeviceProgressDialog*`, `Layer8.Device/DeviceColumns.cs`, `Layer8/ListViewSorter.cs`, `Layer8.Device/RemoteTools.cs`, `Layer8.Device/Device.cs`, `Extensions/Actions/*/Layer8Collections.xml`
+Files: `Layer8.Device/DeviceProgressDialog*`, `Layer8.Device/DeviceColumns.cs`, `Layer8.Device/Reachability.cs`, `Layer8/ListViewSorter.cs`, `Layer8.Device/RemoteTools.cs`, `Layer8.Device/Device.cs`, `Extensions/Actions/*/Layer8Collections.xml`
 
 - [ ] **A client tool on All Systems and on Layer8 Dev:** the four placeholder records are skipped by name and counted as Skipped.
-- [ ] **Online Status:** on both clients and the site server it reads what the script's Online line says. The site server: "ping blocked, port 445 answers".
-- [ ] **Changes something:** with the second client switched off, Online Status says "no ping reply, port 445 closed", and Quick Status says "ports 135 and 445 don't answer".
-- [ ] **WMI blocked:** with its WMI firewall rules off, the second client reads "Online, but WMI is blocked (RPC server unavailable)". That's a firewall change, so it's yours to make and undo.
-- [ ] **Columns on the other status tools (1.4.0):** Online Status (Answered, Ping (ms), IP address), BitLocker Status (C: protection, Conversion), Defender Status (Antivirus, Real-time, Signatures (days), Signatures updated, Quick scan (days ago), Mode) and Client Info (Site, Management point, Client, Client ID) on All Systems. Each column sorts (Ping and the day counts as numbers, Signatures updated as a date, Client as a version, C: protection with Not protected first), and Export writes them. The script checks each tool's whole answer (the log line) as before, and that the columns are there.
+- [ ] **Online Status:** on both clients and the site server it reads what the script's Online line says, then What to fix. The site server: "ping blocked, port 445 answers". The script's Tools section checks DNS, WMI, Files (C$), Remote Desktop, PowerShell, Remote Control and What to fix against its own read of each port, the WMI sign-in and C$.
+- [ ] **Changes something:** with the second client switched off, Online Status says "Offline: no ping reply and no port answers (<address>). It's off, asleep or off this network" with its last online time, and Quick Status says "ports 135 and 445 don't answer".
+- [ ] **WMI blocked:** with its WMI firewall rules off, the second client reads "Online, but WMI is blocked (RPC server unavailable)" in the other tools, and Online Status's What to fix names the 'Windows Management Instrumentation (WMI)' rules (WMI column Blocked or Port 135 closed). That's a firewall change, so it's yours to make and undo.
+- [ ] **Columns on the other status tools (1.4.0):** Online Status (Answered, Ping (ms), IP address, and since 1.5 DNS, WMI, Files (C$), Remote Desktop, PowerShell, Remote Control, What to fix), BitLocker Status (C: protection, Conversion), Defender Status (Antivirus, Real-time, Signatures (days), Signatures updated, Quick scan (days ago), Mode) and Client Info (Site, Management point, Client, Client ID) on All Systems. Each column sorts (Ping and the day counts as numbers, Signatures updated as a date, Client as a version, C: protection with Not protected first), and Export writes them. The script checks each tool's whole answer (the log line) as before, and that the columns are there.
 - [ ] **Quick Status on All Systems:**
   - The Signed in, Up, C: free, C: size, IP address and Client columns are all there.
   - C: free sorts as sizes, not as text, and Up sorts both ways with blanks last. Ties go by name, and there's one sort arrow at a time.
@@ -156,6 +159,7 @@ Files: `Layer8.Device/RemoteTools.cs`, `Layer8.Device/InputPrompt.cs`, `Extensio
 - [ ] **Send Message, nobody signed in:** to the second client it says "Nobody signed in; not sent".
 - [ ] **Changes something:** Send Message to the console's computer says "Sent to <account>", and the pop-up shows.
 - [ ] **A 258-character message:** refused with the 255 limit, and the prompt keeps the text.
+- [ ] **A message starting with / or @ (1.5):** refused with the reason (msg.exe would read it as an option or a file name), and the prompt keeps the text.
 
 ### F. Copy and export
 
@@ -179,7 +183,7 @@ Check that the fields are there. Don't copy or screenshot a real key or password
 
 ### H. Install Application
 
-Files: `Layer8.Device/ApplicationInstall.cs`, `Extensions/Actions/*/Layer8Devices.xml`
+Files: `Layer8.Device/ApplicationInstall.cs`, `Layer8.Device/AppInstallMany.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
 - [ ] **Changes something:** Install Application on both clients installs Layer8 Test App, which reaches Installed.
 - [ ] **The failing app:** it shows 1603 (0x643) in the list, and again under it when selected.
@@ -187,6 +191,17 @@ Files: `Layer8.Device/ApplicationInstall.cs`, `Extensions/Actions/*/Layer8Device
   - Maximize, restore, and resizing bigger and smaller leave no horizontal scrollbar.
   - Selecting the failed app shows its 1603 in the status line.
   - Refresh reloads.
+
+On many devices (since 1.5; the script's InstallMany section reads the same deployments, which reach the test device, and the app and task sequence on it, without installing or running anything). The lab has a harmless task sequence, Layer8 Test TS (one Run Command Line step, `cmd.exe /c exit 0`), deployed **Available** to Layer8 Dev.
+
+- [ ] **The picker:** Install Application on a collection lists application and task sequence deployments with Type, Purpose, Deployed to and Reaches; the tick hides the ones that reach none of its devices, the filter box narrows by name or collection, and picking one says what it will do on how many devices.
+- [ ] **Changes something:** on the lab collection, install Layer8 Test App. The question names the app and the devices, then asks for the count typed; a wrong count runs nothing. The second client's row says Installed or Install started; a device where it's already installed says so, and one it isn't deployed to says Not deployed.
+- [ ] **Changes something:** with someone signed in to the second client (RDP is enough), run Layer8 Test TS on it (select it with one other device). Its row says Started (the task sequence is running) or Ran: Succeeded, exit code 0; execmgr.log and smsts.log on it show the run. A device it isn't deployed to, or without a client, says so.
+- [ ] **One device:** Install Application on the second client alone, Task Sequence...: the picker opens for that one device; running Layer8 Test TS asks the plain question with no typed count.
+- [ ] **Nobody signed in:** with nobody signed in to the second client, run Layer8 Test TS on it again. The row says nobody is signed in, and execmgr.log shows no new run: the client only starts an Available task sequence for a signed-in user (1.4.0.74 showed FileNotFoundException there). The client SDK's CCM_Program doesn't answer with nobody signed in, so Layer8 finds the task sequence in the machine policy.
+- [ ] **A Required task sequence** (if the lab has one): Run stays off and the status line says the client runs it on its own schedule.
+- [ ] **A wiping task sequence:** a task sequence with an Apply Operating System step (disabled, and deployed Available to an empty collection, or untick the box to see it) asks for its name typed under a red warning; Run stays off until the name matches. Cancel there: nothing runs.
+- [ ] **Offline:** a device that's off says Offline in its row.
 
 ### I. Client cache
 
@@ -197,13 +212,20 @@ Files: `Layer8.Device/ClientCache.cs`, `Layer8.Device/ResultCacheControl*`, `Lay
 - [ ] **Client Cache Settings on a collection:** on Layer8 Dev it asks for a size in MB and says to use Layer8 > Fix > Clear Client Cache to empty caches. Enter 10240: the question names the 2 devices in Layer8 Dev. No runs nothing.
 - [ ] **Changes something: Client Cache delete** on the second client: delete one item. It goes from the list and from `C:\Windows\ccmcache`, and Layer8.log has no "didn't delete" line. Clear Client Cache's result never says "left alone" on a healthy client.
 - [ ] **Client Cache sorting** (issue #3): Size sorts by size both ways (3 KB below 8 MB below 670 MB, whatever the decimal separator), and Last Used by date, not by day of the month. The arrow follows the sorted column.
+- [ ] **Device tabs sort by value (1.5):** on a device's properties, Maintenance Windows' Upcoming list sorts by date (not weekday name) and shows each window's next start in one format, "None ahead" for a one-off in the past; Software Updates sorts Article ID as numbers; Software Update Compliance, Collections, Client Health and Driver Compliance sort on a header click, with the arrow.
 
-### J. Deployments: Retry, Copy Failed, Delete, Redistribute
+### J. Deployments: Status, Why Isn't It Installed?, Retry, Copy Failed, Delete, Redistribute
 
-Files: `Layer8.Device/DeploymentRetry.cs`, `Layer8.Device/ContentRedistribute.cs`, `Layer8.Device/ErrorCodes.cs`, `Extensions/Actions/d1621955-*/*`, `Extensions/Actions/14214306-*/*`, `Extensions/Actions/*/Layer8*Msg.xml`
+Files: `Layer8.Device/DeploymentRetry.cs`, `Layer8.Device/DeploymentStatus.cs`, `Layer8.Device/AppDiagnosis.cs`, `Layer8.Device/ContentRedistribute.cs`, `Layer8.Device/ErrorCodes.cs`, `Extensions/Actions/d1621955-*/*` (Monitoring > Deployments, apps and packages), `Extensions/Actions/*/Layer8MonitoringDeploymentsRetry.xml` (the Deployments tabs: 172d85e7 task sequences, 16d43bdd baselines, aa1cf6ab update groups, eaf4069d updates), `Extensions/Actions/14214306-*/*`, `Extensions/Actions/*/Layer8*Msg.xml`
 
 The test data comes from `tools\New-Layer8LabTestData.ps1`. Retry uses summarized status, so run Summarization first.
 
+The script's Deployments section checks the site's classes and columns, Why Isn't It Installed?'s rules, each deployment's rows against the console's counts, and Why Isn't It Installed? on each device of the app deployments (and offline). These steps are what it can't see.
+
+- [ ] **Deployment Status (1.5)** on Layer8 Fail App: the tiles' counts match the console's own Deployment Status for it; the Error tile shows the clients in Error with 1603 (0x643) and its meaning; the status line says "As of" the site's last summarization. Export opens in Excel with the same rows. Retry Failed on the Error tile asks first; No runs nothing.
+- [ ] **Deployment Status on the other kinds (1.5):** a software update deployment (Compliant, Unknown), a baseline (Non-compliant names the CI), a package or task sequence. Each opens with rows, or says the site has none.
+- [ ] **Why Isn't It Installed? (1.5)** on Layer8 Fail App: the question offers the devices that aren't installed (tick for all); the client in Error says Install failed with 1603's meaning and AppEnforce.log; a client where it's installed says Installed. With the second client switched off: Can't reach, with the site's last word. The Why? button in Deployment Status runs it on the selected rows.
+- [ ] **Menus (1.5):** in Monitoring > Deployments, an app deployment's Layer8 menu (just above Refresh) has Deployment Status and Why Isn't It Installed?; on a package deployment Why, Retry and Copy Failed are greyed out. Update, baseline and task sequence rows there have no Layer8 menu (the console doesn't load one there). On the Deployments tab of Layer8 Test TS: Deployment Status, Error Lookup, Layer8 Settings. Of Layer8 Test Baseline: Deployment Status, Retry Failed, Copy Failed, Re-evaluate Non-compliant. Of the 2026-11 Cumulative Update's software update group, and of the update itself: Deployment Status, Retry Failed, Copy Failed. Deployment Status from each opens the same window as from Monitoring. The script's Menus section checks each copy, and its Deployments section that an update tab's row finds its deployment.
 - [ ] **Copy Failed Devices:** on Layer8 Fail App it groups devices by error code ("2 x 1603 (0x643): Fatal error during installation", one per client in Error).
 - [ ] **Changes something:** Retry Failed Devices on the Required and the Available app deployment, with a client in Error.
 - [ ] **Changes something** (the site): Monitoring > Deployments > Delete on a throwaway app deployment.
@@ -218,15 +240,21 @@ Files: `Layer8/AddResourcesListDialog*`, `Layer8/RemoveResourcesListDialog*`, `E
 
 ### L. System Information
 
-Files: `Layer8.Device/SystemInfo.cs`, `Extensions/Actions/*/Layer8Devices.xml`
+Files: `Layer8.Device/SystemInfo.cs`, `Layer8.Device/ProcessReader.cs`, `Layer8.Device/RegistryBrowser.cs`, `Layer8.Device/StartupReader.cs`, `Layer8.Device/EventReader.cs`, `Layer8.Device/ClientSettingsReader.cs`, `Extensions/Actions/*/Layer8Devices.xml`
 
-- [ ] **Both clients:** all eight tabs load, Sign-ins among them (since 1.2.0.36).
+- [ ] **Both clients:** all thirteen tabs load, Sign-ins (since 1.2.0.36), Processes, Registry, Startup, Events and Client Settings (1.5) among them.
+- [ ] **Startup (1.5):** the second client's tasks outside \Microsoft\ (Edge's updaters, OneDrive's, the client's SensorFramework logon task) with what they run, their triggers and their last run (a disabled one, such as SoftLandingTriggerTask, has no Next run); the status line counts Windows' own as hidden. **Show Windows' own** lists all of them (about 250 on the second client) within a few seconds. \Layer8\Restart shows while a restart is scheduled. The script's Tools section checks the tasks and Run at sign-in rows against Task Scheduler and Win32_StartupCommand, and its Security section that the reader only reads.
+- [ ] **Events (1.5):** the second client's errors and warnings for the last 24 hours, newest first, with the Layer8Test 999 warning the script writes there; the range drop-down reads again for 3 and 7 days, and **Critical only** keeps only Critical and the crash events. Hovering a row shows your time and the whole message; Copy takes the whole message, and a multi-line one (DCOM 10016) pastes into Excel as one cell. The script checks the count against the event logs.
+- [ ] **Client Settings (1.5):** the second client's settings grouped by area, in words ("Every 1 hour", "90 minutes"), From "Default Client Settings" for each in the lab (it has no custom client settings), except Cache size, which is "The client (not set by client settings)" while Configure client cache size is No. Opened from the dashboard (double-click), From shows "-" and the status line says to open it from the device's menu. The script checks the values against the client's policy and From against the site, and that the site server (no client) gets a one-line note instead of an error.
+- [ ] **Processes (1.5):** CcmExec.exe is there as NT AUTHORITY\SYSTEM; CPU % and Memory sort as numbers. End Process on lsass.exe or CcmExec.exe says why it won't, and runs nothing.
+- [ ] **Changes something: End Process (1.5).** Start Notepad on the second client, then End Process on it: the question names it, its PID and user, No is the default, and Yes says "notepad.exe (PID n) ended" and the list refreshes without it.
+- [ ] **Registry (1.5):** opens at HKLM\SOFTWARE; Jump to > Uninstall lists the uninstall keys, and double-clicking the ConfigMgr client's key shows its DisplayName and UninstallString. Up goes back. Pasting `Computer\HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\SMS` works; `HKCU\Software` says it can't. Find... opens in front of System Information (1.4.0.65); "SmsClientVersion" below HKLM\SOFTWARE\Microsoft\SMS lists its hit as a full path (Mobile Client), double-clicking it opens that key, and the status line says how many keys it searched. Copy key path copies the key. The script's Security section checks the tab only calls StdRegProv's Enum and Get methods.
 - [ ] **Overview against the script:** its build, C: and client version match the script's columns. Its uptime is read from the counter first, so on the second client it can differ from the dashboard by about 10 minutes, because that client's clock was set after it booted.
 - [ ] **Programs:** lists the 64-bit programs once each, the ConfigMgr client and the Teams Meeting Add-in among them.
-- [ ] **Filter, sorting and Export:** filtering works, sorting goes both ways with an arrow, and Export writes the filtered rows in sorted order.
+- [ ] **Filter, sorting and Export:** filtering works, on Startup too (its Run at sign-in rows have empty cells; 1.4.0.65 closed the console there), sorting goes both ways with an arrow, and Export writes the filtered rows in sorted order.
 - [ ] **Uninstall, maximized,** next to the Filter box:
   - Edge "wasn't installed by Windows Installer", and nothing is run.
-  - The Teams add-in "was installed for one user ... Nothing was run".
+  - The Teams add-in on the first client "was installed for one user ... Nothing was run". (On the second client it's installed for the whole device, so it asks the real question: answer No.)
 - [ ] **Changes something:** uninstalling a test copy of Layer8.msi. The question shows the exact msiexec command, then "Uninstalled Layer8 ...", and the list refreshes without it.
 - [ ] **Changes something:** the test MSIs.
   - The one that asks for a restart: "needs a restart to finish".
@@ -256,7 +284,7 @@ The script checks the parsing and the text from the console's catalog (its Libra
 
 Files: `Layer8.DriverManager/*`, `Extensions/Actions/0ae7814c-*/*`, `Extensions/Actions/3ad39fd0-*/*`, `Extensions/Forms/Layer8*Driver*.xml`, `Extensions/Forms/Layer8Options.xml`
 
-The script checks Lenovo's catalog signature, the signature check on downloads, the lock on a pack while it's checked and run, the Dell pack hash check, Dell's and HP's catalog signatures on the copies their wizards keep (open each wizard once first), and the folder names and path checks the packs, Driver Grabber and the legacy importer use (its Library section).
+The script checks Lenovo's catalog signature (and that every pack in it has a SHA-256), the signature check on downloads (the vendors' signer names in full, and which revocation answers count as couldn't-check), that nothing runs elevated outside Authenticode.RunCopy (its Security section), the lock on a pack while it's checked and run, the Dell pack hash check, Dell's and HP's catalog signatures on the copies their wizards keep (open each wizard once first), and the folder names and path checks the packs, Driver Grabber and the legacy importer use (its Library section).
 
 - [ ] **Dell:** the catalog downloads, and lists Windows 11 and 10. An .exe pack is downloaded and unpacked since 1.4.0 (X9 runs one).
 - [ ] **HP:** the catalog downloads, and lists Windows 11.
@@ -385,7 +413,7 @@ It only reads: the device's session log, Security log and ProfileList, or the si
 
 Files: `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`, `tools/Layer8Features.ps1`
 
-Every build, the script's Menus section checks the device and collection menus in the cab entry for entry against the layout it expects (`$expectedMenus` in `tools\Test-Layer8Regression.ps1`): both console nodes' copies of the device menu, each entry naming its own node, and Status, Client Cycles, Fix and Power and Users offering the same items in the same order on a device and a collection, apart from Install Application (devices only) and Retry All Failed Deployments (collections only). A change to a menu changes that list in the same commit. Most sections' Files lines name the menu files, because an item's entry there is part of that feature; when a change only moves, renames or cuts items, this section and the every-build steps cover it.
+Every build, the script's Menus section checks the device and collection menus in the cab entry for entry against the layout it expects (`$expectedMenus` in `tools\Test-Layer8Regression.ps1`): both console nodes' copies of the device menu, each entry naming its own node, and Status, Client Cycles, Fix and Power and Users offering the same items in the same order on a device and a collection, apart from Retry All Failed Deployments (collections only). Since 1.5 Install Application is on both. A change to a menu changes that list in the same commit. Most sections' Files lines name the menu files, because an item's entry there is part of that feature; when a change only moves, renames or cuts items, this section and the every-build steps cover it.
 
 - [ ] **Both menus:** right-click a device > Layer8, then All Systems > Layer8. They match the script's layout: Status has Online Status (Ping), Fix has Client Cache Settings, Remote Tools has Continuous Ping and Driver Grabber, and the device menu's top has Copy Device Info, Copy Names, Error Lookup and System Information, with nothing nameless at the end. The ribbon's Layer8 drop-down on Devices shows the same groups.
 - [ ] **From their new places, on DEV02:** Online Status answers as the script's Online line says, Continuous Ping opens a `ping -t` window to DEV02, Driver Grabber opens and cancels, and Client Cache Settings opens the Client Cache window and cancels.
@@ -399,7 +427,7 @@ It only reads: the client service's state, the client's update agent, scan histo
 
 Keep DEV01 as it is: its KB5132061 has been installed since November 14, but its November 28 scan calls it missing, the case Scan disagrees with Windows is for. A Software Updates Scan Cycle on DEV01 (by hand, or from the dashboard's Not scanning tile) would likely end it.
 
-- [ ] **Menus:** right-click a device > Layer8 > Status, and All Systems > Layer8 > Status: Why Isn't It Patched? last, after Recent Sign-ins.
+- [ ] **Menus:** right-click a device > Layer8 > Status, and All Systems > Layer8 > Status: Why Isn't It Patched? last, after Warranty.
 - [ ] **All Systems:** the four placeholder records are skipped by name. Each row's Verdict and Why are what the script's "Why Isn't It Patched? on" lines say (November 30: DEV01 Scan disagrees with Windows, KB5132061; DEV02 Patched; CM01 No client). DEV01 takes about 2 s (Windows' hotfix list), the others under a second.
 - [ ] **Sorting and Export:** Verdict sorts in the verdicts' order, not alphabetically; Last scan and Deadline (device time) as dates, blanks last. Export writes every column in the sorted order.
 - [ ] **List Missing Updates on DEV01:** "Deployed, missing: KB5132061. Nothing else needed".
@@ -407,6 +435,19 @@ Keep DEV01 as it is: its KB5132061 has been installed since November 14, but its
 - [ ] **Changes something (a device), for the release checks:** with DEV02 switched off, Why Isn't It Patched? on Layer8 Dev. DEV02's Status says why it's offline, its Verdict is Can't reach, Why starts "The site's last word", and Source says "Site as of" a date. The script's offline line covers this path every build, with a made-up name.
 - [ ] **Changes something (a device), for the release checks:** stop DEV02's client service from an elevated prompt (`sc.exe \\DEV02 stop CcmExec`), then Why Isn't It Patched? on DEV02: its Verdict is No client and Why says "Its ConfigMgr client service (SMS Agent Host) is stopped" and points at Fix > Restart SMS Agent Host Service. Run that on DEV02 ("SMS Agent Host was stopped; started it"), and Why Isn't It Patched? says Patched again. Before 1.3.0.42 this ended in UnauthorizedAccessException, as it did on December 1 in the two minutes after DEV02 started, before its delayed-start service did. The Library covers the other states (disabled, starting, paused).
 - [ ] **The log, with -Since:** no warnings and no slow step from this tool.
+
+### Y. Warranty
+
+Files: `Layer8.Device/Warranty.cs`, `Layer8.Device/ClientActions.cs`, `Layer8.Device/DeviceProgressDialog*`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
+
+It only reads the site: manufacturer and model (SMS_G_System_COMPUTER_SYSTEM, and Computer System Product for a Lenovo's model name) and the serial (System Enclosure, then BIOS) from hardware inventory. It never contacts the device and never calls a vendor: Open Vendor Page opens the vendor's page in the browser, built from a checked serial. Every build, the script's Library section puts made-up names and serials through its rules (which vendor a manufacturer means, which serials are placeholders, each vendor's page, the columns) and checks that no vendor lookup is built in. Its Tools section runs it on every member of the collection, offline ones too, and checks each row against its own read of the site's inventory. The lab's VMs report QEMU and no vendor serial, so the Tools section can't open a real page; the console steps use a real serial typed in.
+
+- [ ] **Menus:** right-click a device > Layer8 > Status, and All Systems > Layer8 > Status: Warranty after Recent Sign-ins, before Why Isn't It Patched?.
+- [ ] **All Systems:** the four placeholder records are skipped by name. DEV01, DEV02 and CM01 answer in under a second each with Manufacturer, Model, Serial and Warranty as the script's "Warranty on" lines say. No "Checking it answers" step: an offline device answers from the site too.
+- [ ] **Open Vendor Page with nothing usable:** with only the lab's VMs selected, it says none of them has a page, and opens nothing.
+- [ ] **Open Vendor Page with a real serial:** run Warranty on a device whose inventory holds a real Dell, Lenovo or HP serial (or check the pages by hand from the Library's addresses with your own laptop's serial). Dell and Lenovo open that serial's warranty page; HP opens its lookup page with the serial on the clipboard and says so. More than 10 pages at once asks first.
+- [ ] **Copy Serials:** with two rows selected, the clipboard holds their two serials, one per line; with none selected, every row's. Placeholder serials ("To be filled by O.E.M.", a VM's) are left out, and with only those it says there are no serials to copy (the Library checks the list).
+- [ ] **The log, with -Since:** no warnings from this tool.
 
 ### Z. Shared code: run every section
 
@@ -419,6 +460,26 @@ Everything else is built on these, so a change here can touch any section.
 Files: `SharedAssemblyInfo.cs`, `docs/*`, `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `LICENSE`, `.github/*`, `*.gitignore`, `*.gitattributes`, `Extensions.Dev/*`, `tools/Test-Layer8Regression.ps1`, `tools/Test-Layer8Console.ps1`, `tools/Layer8Uia.cs`, `tools/New-Layer8LabTestData.ps1`, `tools/New-Layer8ScaleRecords.ps1`, `tools/Prepare-Layer8LabClient.ps1`
 
 Nothing beyond the every-build steps. When the console runner changes (`Test-Layer8Console.ps1`, `Layer8Uia.cs`), run it once without `-WithFixes`, and with it too when its fix steps changed.
+
+### AD. Health Dashboard: Free Up Space, Disk health and Battery worn
+
+Files: `Layer8.Device/ProfileCleanup.cs`, `Layer8.Device/DiskHealth.cs`, `Layer8.Device/HealthCheck.cs`, `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/SystemInfo.cs`, `Layer8/HealthDashboardOptionsControl.cs`, `Layer8/Layer8Settings.cs`
+
+Free Up Space is the riskiest action in 1.5: a deleted profile's files are gone. Every build, the script's DashboardNext section checks that Win32_UserProfile's Delete is called once in all of Layer8, only through FreeUpSpace (after a Yes/No and the typed count) and the Profiles tab's DeleteSelected (after its Yes/No); puts made-up profiles through the never-list (loaded, signed in, Windows' own, RID 500, no sign-out time, recent, a server) and made-up disks and batteries through their rules; and reads each online device's plan as Layer8 does (read only), checking it against the rules and against ProfileList read in 64-bit. The lab has no failing disk and no battery: the unhealthy and worn branches are tested on made-up values only, and the real reads prove OK and None.
+
+Lab setup on DEV02 (thread's lab launchers, each asks first): `3 Make old profiles on DEV02` makes disabled local users L8Old1 and L8Old2 with profiles last signed out of 200 days ago, and L8New, 1 day ago. `9 Remove old profiles test` removes the users and any profile left. Run 9 before calling it done.
+
+- [ ] **The script, after 3:** DashboardNext says DEV02 would delete L8Old1 and L8Old2 and keeps L8New as used recently.
+- [ ] **Tiles and columns:** on All Systems, Disk health and Battery columns at the end of the grid; Disk health "OK" on every VM, Battery "None"; neither tile counts anything; hover text gives each rule.
+- [ ] **Settings:** the Health Dashboard page shows Battery worn (60) and Free up space days (90); a value under 30 days can't be typed. Saving logs both.
+- [ ] **Changes something (a device): Free Up Space.** Raise Low disk in Layer8 Settings so DEV02 shows on the tile (set it back after). Click Low disk, then Free Up Space: the window offers profiles (90 days) and the client cache. Next: the question names DEV02: L8Old1, L8Old2 only, says the files are gone for good, and counts what's kept (L8New used recently). Yes: DEV02's row says "Freed ...", Profiles deleted names both, Not deleted is empty. System Information > Profiles on DEV02: L8Old1 and L8Old2 gone, L8New there.
+- [ ] **Free Up Space with nothing to delete:** run it again: it says nothing qualifies and runs nothing.
+- [ ] **Two devices:** with DEV01 and DEV02 on the tile and the cache ticked, the typed count is asked only when profiles would be deleted; a wrong count runs nothing.
+- [ ] **Warranty** is in the dashboard's right-click Client Actions, and runs read only. Double-clicking a row opens System Information with the site: its Client Settings tab's From column is filled in.
+- [ ] **Profiles tab (after 3 again):** System Information on DEV02 > Profiles: Last sign-out shows about 200 days ago for L8Old1 and L8Old2, yesterday for L8New, and Unknown never for a real user who has signed out. Delete... on L8New says Layer8 won't, used 1 day ago; on your own signed-in profile, loaded.
+- [ ] **Changes something (a device): Delete on the Profiles tab.** Select L8Old1, Delete...: the question names it with its folder and last sign-out, No is the default. Yes: the status line says "L8Old1 deleted" and the tab reads again without it.
+- [ ] **Undo:** `9 Remove old profiles test`, Low disk back to 10, then -Since.
+- [ ] **Overview's battery:** on a laptop if there's one (read only), "health n%" matches the dashboard's Battery column.
 
 ## Before tagging a release
 
@@ -449,6 +510,8 @@ Once per ConfigMgr release (2509 to 2609, and the 2609 client). After the next u
 Files: `Layer8.DriverManager/LenovoDriverPack*`, `Layer8.DriverManager/Authenticode.cs`
 
 The script checks the catalog's signature and the download signature check every run.
+
+Since 1.5 the pack runs elevated from a copy in its own folder under %TEMP% (Authenticode.RunCopy), never from the download folder, and only with the catalog's SHA-256 matching. Watch Layer8.log for "is signed by" (the pack's full certificate subject) and any "Couldn't check whether the certificate ... was revoked" warning.
 
 ### X3. The Driver Package Importer with the Lenovo pack (215 drivers, about 30 minutes)
 
@@ -488,4 +551,4 @@ Files: `Layer8.DriverManager/DellDriverPack*`, `Layer8.DriverManager/HPDriverPac
 
 The smallest Windows 11 x64 pack of each that Layer8 takes, into a test source folder (Driver Manager Options' source folder pointed at an empty folder while the wizards run, then back): Dell's Latitude 3300 .cab (790 MB; the Latitude 5455's is smaller but ARM64, which the wizard doesn't offer) and HP's VR Backpack G2 (sp113140, 510 MB, listed under Windows 11 64-bit, 21H2). Check the source folder in Options before each run: the pack list reads it when it opens. The Dell pack passes the hash from Dell's catalog and lands with its INF files, the HP SoftPaq runs elevated while Layer8 holds it locked and unpacks its INF files (HP's Softpaq Wrapper takes /s /e /f, and with the older -pdf -f -s -e it unpacked nothing), and both land in the folder with their .version file. 1.3 GB of downloads and more again extracted, so once, and again when their code changes.
 
-Since 1.4.0, also the smallest Windows 11 x64 Dell .exe pack: it matches the catalog's SHA-256, carries a Dell signature Windows trusts, runs with `/s /e=` from a copy in a new `Layer8-run-*` folder under your temp folder (gone afterwards) while Layer8 holds the copy locked, exits 0, leaves .inf files, and lands in the source folder with its .version file. Layer8.log has "Dell pack ... unpacked into ..., exit code". A copy of the pack with one byte changed (in the download folder, under the same name) is refused by the hash check and never runs.
+Since 1.4.0, also the smallest Windows 11 x64 Dell .exe pack: it matches the catalog's SHA-256, carries a Dell signature Windows trusts, runs with `/s /e=` from a copy in a new `Layer8-run-*` folder under your temp folder (gone afterwards) while Layer8 holds the copy locked, exits 0, leaves .inf files, and lands in the source folder with its .version file. Layer8.log has "Dell pack ... unpacked into ..., exit code". A copy of the pack with one byte changed (in the download folder, under the same name) is refused by the hash check and never runs. Since 1.4.0.56 the refusal is in Layer8.log too, as a warning ("Dell driver pack ...: ... doesn't match the hash"). On DEV01 the console runs as the built-in Administrator (no Admin Approval Mode), so the packs elevate with no UAC prompt; before a release, run one pack as a normal domain admin and click Yes on the prompt.

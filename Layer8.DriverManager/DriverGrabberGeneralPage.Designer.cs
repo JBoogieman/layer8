@@ -103,7 +103,7 @@
             this.label3.Name = "label3";
             this.label3.Size = new System.Drawing.Size(301, 13);
             this.label3.TabIndex = 7;
-            this.label3.Text = "- Usually local admininistrator access on the device is required.";
+            this.label3.Text = "- Usually local administrator access on the device is required.";
             // 
             // buttonOptions
             // 

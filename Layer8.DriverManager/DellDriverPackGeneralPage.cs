@@ -134,10 +134,10 @@ namespace Layer8.DriverManager
                 flag = false;
                 sb.AppendLine("No driver source structure specified!");
             }
-            else if (!Utility.CheckFolderPermissions(registry.ReadString("DriverSourceFolder"), FileSystemRights.Modify))
+            else if (Utility.FolderProblem("source folder", registry.ReadString("DriverSourceFolder")) is string problemSource)
             {
                 flag = false;
-                sb.AppendLine("Access denied to source folder");
+                sb.AppendLine(problemSource);
             }
 
             if (string.IsNullOrEmpty(registry.ReadString("TempDownloadPath")))

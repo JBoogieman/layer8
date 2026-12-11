@@ -18,6 +18,9 @@ namespace Layer8.Device.PropertiesDialog
     {
         private BackgroundWorker backgroundWorker;
 
+        private readonly ListSorting sorting;
+
+
         public ResultClientHealthControl(SmsPageData pageData)
           : base(pageData)
         {
@@ -27,6 +30,8 @@ namespace Layer8.Device.PropertiesDialog
             buttonEval.Image = new Icon(Properties.Resources.activate, new Size(16, 16)).ToBitmap();
 
             Title = "Client Health";
+            // Sorts numbers by value and names the way Explorer does, not by the console's text sort (issue #3).
+            sorting = new ListSorting(listViewClientHealth);
         }
 
         public override void InitializePageControl()
@@ -128,6 +133,7 @@ namespace Layer8.Device.PropertiesDialog
                     backgroundWorker = null;
                     UseWaitCursor = false;
                     listViewClientHealth.IsLoading = false;
+                    sorting.Apply();
                     listViewClientHealth.UpdateColumnWidth(columnHeaderDescription);
                     buttonRefresh.Enabled = true;
                 }
@@ -137,19 +143,23 @@ namespace Layer8.Device.PropertiesDialog
         private void ButtonEval_Click(object sender, EventArgs e)
         {
             buttonEval.Enabled = false;
+            UseWaitCursor = true;
 
             try
             {
-                ManagementClass clientaction = new ManagementClass(string.Format(@"\\{0}\root\cimv2:Win32_Process", Utility.ComputerName(PropertyManager["Name"].StringValue)));
-                object[] methodArgs = { @"C:\WINDOWS\CCM\ccmeval.exe" };
-                clientaction.InvokeMethod("Create", methodArgs);
+                // The same path as the menu's Run Client Health Check: the checked name, an encrypted WMI connection
+                // with a timeout, the device's own Windows folder, hidden, and Win32_Process.Create's answer checked.
+                string result = ClientActions.StartHealthCheck(PropertyManager["Name"].StringValue);
+                MessageBox.Show(this, result, "Client Health", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
-            catch (Exception ex)
+            catch (Exception ex) when (ex is ManagementException || ex is UnauthorizedAccessException || ex is System.Runtime.InteropServices.COMException ||
+                                       ex is ArgumentException || ex is InvalidOperationException || ex is FileNotFoundException)
             {
-                throw new InvalidOperationException(string.Format("{0}: {1}", ex.GetType().Name, ex.Message));
+                MessageBox.Show(this, "Couldn't start the health check: " + ex.Message, "Client Health", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             finally
             {
+                UseWaitCursor = false;
                 buttonEval.Enabled = true;
             }
         }

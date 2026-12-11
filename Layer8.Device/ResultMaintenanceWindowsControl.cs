@@ -8,6 +8,7 @@ using System.Windows.Forms;
 using System.Diagnostics;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 
 namespace Layer8.Device.PropertiesDialog
 {
@@ -23,7 +24,13 @@ namespace Layer8.Device.PropertiesDialog
             buttonRefresh.Image = new Icon(Properties.Resources.reload, new Size(16, 16)).ToBitmap();
 
             Title = "Maintenance Windows";
+            // The console's own sort compares the text, so dates sorted by weekday name (issue #3).
+            windowsSorting = new ListSorting(listViewWindows);
+            upcomingSorting = new ListSorting(listViewUpcomingWindows);
         }
+
+        private readonly ListSorting windowsSorting;
+        private readonly ListSorting upcomingSorting;
 
         public override void InitializePageControl()
         {
@@ -77,98 +84,22 @@ namespace Layer8.Device.PropertiesDialog
                         List<IResultObject> resultObjectList = ResultObjectHelpers.ScheduleReadFromString(ConnectionManager, arrayItem["ServiceWindowSchedules"].StringValue);
                         IResultObject schedule = resultObjectList[0];
 
-                        DateTime startTime = schedule["StartTime"].DateTimeValue;
-                        DateTime currentTime = DateTime.Now;
-                        int[] days = { 0, 7, 14, 21 };
+                        TimeSpan interval = new TimeSpan(Number(schedule, "DaySpan"), Number(schedule, "HourSpan"), Number(schedule, "MinuteSpan"), 0);
+                        DateTime? next = NextStart(arrayItem["RecurrenceType"].IntegerValue, schedule["StartTime"].DateTimeValue, DateTime.Now,
+                            interval, Number(schedule, "Day"), Number(schedule, "ForNumberOfWeeks"),
+                            Number(schedule, "WeekOrder"), Number(schedule, "MonthDay"), Number(schedule, "ForNumberOfMonths"));
 
-                        string date = "";
-
-                        switch (arrayItem["RecurrenceType"].IntegerValue)
+                        ListViewItem upcoming = new ListViewItem()
                         {
-                            case 1:
-                                // nothing to do here, just add the date
-                                date = startTime.ToString();
-
-                                break;
-                            case 2:
-                                // daily schedule, check when next windows occures
-                                do
-                                {
-                                    startTime = startTime.AddDays(schedule["DaySpan"].IntegerValue);
-                                } while (currentTime.CompareTo(startTime) >= 0);
-
-                                if (currentTime.CompareTo(startTime) <= 0)
-                                {
-                                    date = startTime.ToString();
-                                }
-
-                                break;
-                            case 3:
-                                // weekly schedule, check when next windows occures
-                                while ((int)currentTime.DayOfWeek != (schedule["Day"].IntegerValue - 1))
-                                {
-                                    currentTime = currentTime.AddDays(1);
-                                }
-
-                                currentTime = currentTime.AddDays(days[(schedule["ForNumberOfWeeks"].IntegerValue -1)]);
-                                currentTime = currentTime.Date.Add(startTime.TimeOfDay);
-
-                                date = currentTime.ToString();
-
-                                break;
-                            case 4:
-                                // monthly schedule with week selection, check when next windows occures
-                                currentTime = new DateTime(currentTime.Year, currentTime.Month, 1);
-                                // add months
-                                if (schedule["ForNumberOfMonths"].IntegerValue > 1)
-                                {
-                                    currentTime = currentTime.AddMonths(schedule["ForNumberOfMonths"].IntegerValue);
-                                }
-                                // find the day in month
-                                while ((int)currentTime.DayOfWeek != (schedule["Day"].IntegerValue - 1))
-                                {
-                                    currentTime = currentTime.AddDays(1);
-                                }
-                                // add weeks
-                                currentTime = currentTime.AddDays(days[(schedule["WeekOrder"].IntegerValue - 1)]);
-                                currentTime = currentTime.Date.Add(startTime.TimeOfDay);
-
-                                date = currentTime.ToLongDateString();
-
-                                break;
-                            case 5:
-                                // monthly schedule, check when next windows occures
-                                int monthDay = schedule["MonthDay"].IntegerValue;
-                                // day of month
-                                if (monthDay >= 1)
-                                {
-                                    currentTime = new DateTime(currentTime.Year, currentTime.Month, monthDay);
-                                }
-                                // last day of month
-                                else if (monthDay == 0)
-                                {
-                                    currentTime = new DateTime(currentTime.Year, currentTime.Month, DateTime.DaysInMonth(currentTime.Year, currentTime.Month));
-                                }
-
-                                if (schedule["ForNumberOfMonths"].IntegerValue > 1)
-                                {
-                                    currentTime = currentTime.AddMonths(schedule["ForNumberOfMonths"].IntegerValue);
-                                }
-                                currentTime = currentTime.Date.Add(startTime.TimeOfDay);
-
-                                date = currentTime.ToLongDateString();
-
-                                break;
-                        }
-
-                        listViewUpcomingWindows.Items.Add(new ListViewItem()
-                        {
-                            Text = date,
+                            Text = next.HasValue ? next.Value.ToString("f", CultureInfo.CurrentCulture) : "None ahead",
                             SubItems = {
                                 arrayItem["Name"].StringValue,
                             }
-                        });
-
+                        };
+                        // Sorted by the time itself (ListSorting), not the text; a window with none ahead goes last.
+                        upcoming.Tag = next ?? DateTime.MaxValue;
+                        upcoming.SubItems[0].Tag = next ?? DateTime.MaxValue;
+                        listViewUpcomingWindows.Items.Add(upcoming);
                     }
                 }
             }
@@ -192,6 +123,8 @@ namespace Layer8.Device.PropertiesDialog
                     listViewUpcomingWindows.IsLoading = false;
                     listViewWindows.UpdateColumnWidth(columnHeaderWindows);
                     listViewUpcomingWindows.UpdateColumnWidth(columnHeaderUpcomingTime);
+                    windowsSorting.Apply();
+                    upcomingSorting.Apply();
                 }
             }
         }
@@ -199,6 +132,72 @@ namespace Layer8.Device.PropertiesDialog
         private void ListView_CopyKeyEvent(object sender, EventArgs e)
         {
             Utility.CopyToClipboard((ListView)sender);
+        }
+
+        /// <summary>A schedule token's number, or 0 when the token doesn't have it (a daily token has no Day).</summary>
+        private static int Number(IResultObject schedule, string name)
+        {
+            return schedule.PropertyList.ContainsKey(name) ? schedule[name].IntegerValue : 0;
+        }
+
+        /// <summary>
+        /// When a maintenance window next starts after now, from its schedule token, or null when it won't again (a
+        /// one-off window in the past) or the token makes no sense. Recurrence types as ConfigMgr numbers them: 1 none,
+        /// 2 every interval (days, hours, minutes), 3 weekly (Day 1 = Sunday, every ForNumberOfWeeks weeks), 4 monthly by weekday
+        /// (WeekOrder 1 to 4, 0 = last), 5 monthly by date (MonthDay, 0 = last day), every ForNumberOfMonths months.
+        /// Counted from the schedule's own start, so "every 2 weeks" lands on the right week. The old code started
+        /// from today, showed dates already gone this month, and threw for "last week of the month".
+        /// </summary>
+        internal static DateTime? NextStart(int recurrence, DateTime start, DateTime now, TimeSpan interval, int day, int everyWeeks, int weekOrder, int monthDay, int everyMonths)
+        {
+            if (recurrence == 1) return start > now ? start : (DateTime?)null;
+            if (recurrence == 2)
+            {
+                // Every DaySpan days, HourSpan hours and MinuteSpan minutes (the old code only knew days, and looped
+                // forever on an hourly window).
+                if (interval.Ticks <= 0) return null;
+                if (start > now) return start;
+                long periods = (now - start).Ticks / interval.Ticks + 1;
+                return start.AddTicks(periods * interval.Ticks);
+            }
+
+            // Weekly and monthly: walk forward a day at a time from the later of start and now, for up to 13 months.
+            if (recurrence == 3 && (day < 1 || day > 7 || everyWeeks < 1)) return null;
+            if ((recurrence == 4 || recurrence == 5) && everyMonths < 1) return null;
+            if (recurrence == 4 && (day < 1 || day > 7 || weekOrder < 0 || weekOrder > 4)) return null;
+            if (recurrence == 5 && (monthDay < 0 || monthDay > 31)) return null;
+            if (recurrence < 3 || recurrence > 5) return null;
+
+            DateTime first = start.Date;
+            if (recurrence == 3) while ((int)first.DayOfWeek != day - 1) first = first.AddDays(1);
+            DateTime from = (start > now ? start : now).Date;
+            for (DateTime date = from; date <= from.AddDays(400); date = date.AddDays(1))
+            {
+                DateTime candidate = date.Add(start.TimeOfDay);
+                if (candidate <= now || candidate < start) continue;
+                bool matches;
+                if (recurrence == 3)
+                {
+                    matches = (int)date.DayOfWeek == day - 1 && ((date - first).Days / 7) % everyWeeks == 0;
+                }
+                else
+                {
+                    int months = (date.Year - start.Year) * 12 + date.Month - start.Month;
+                    if (months % everyMonths != 0) continue;
+                    int lastDay = DateTime.DaysInMonth(date.Year, date.Month);
+                    if (recurrence == 5)
+                    {
+                        matches = date.Day == (monthDay == 0 ? lastDay : Math.Min(monthDay, lastDay));
+                    }
+                    else
+                    {
+                        bool weekday = (int)date.DayOfWeek == day - 1;
+                        matches = weekday && (weekOrder == 0 ? date.Day + 7 > lastDay : (date.Day - 1) / 7 + 1 == weekOrder);
+                    }
+                }
+                if (matches) return candidate;
+            }
+            return null;
         }
 
         private static string GetServiceWindowType(ServiceWindowTypesControl.ServiceWindowTypes serviceWindowTypeValue)

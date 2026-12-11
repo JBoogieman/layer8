@@ -16,6 +16,8 @@ namespace Layer8.Device
     {
         RestartPending,
         LowDisk,
+        /// <summary>A physical disk says it's failing: Storage Management's health, or SMART's prediction.</summary>
+        DiskHealth,
         BitLockerOff,
         Defender,
         /// <summary>Windows wrote a crash dump lately: read from the minidump folder, not the event log.</summary>
@@ -29,6 +31,8 @@ namespace Layer8.Device
         /// <summary>The site hasn't heard from its client lately. Read from the site (SiteContact), not the device.</summary>
         NotReporting,
         LongUptime,
+        /// <summary>A battery holds less of the charge it was built to hold than Layer8 Settings' share. No battery, no issue.</summary>
+        BatteryWorn,
         /// <summary>One of the checks couldn't be read; the report's Unread list says which, and why.</summary>
         CouldNotCheck,
     }
@@ -39,7 +43,7 @@ namespace Layer8.Device
         public readonly HashSet<HealthIssue> Issues = new HashSet<HealthIssue>();
         /// <summary>The checks that couldn't be read, as "BitLocker (access denied)".</summary>
         public readonly List<string> Unread = new List<string>();
-        public InfoCell SignedIn, Uptime, DiskFree, Restart, BitLocker, Defender, BlueScreen, Windows, Updates, UpdateScan, Client;
+        public InfoCell SignedIn, Uptime, DiskFree, DiskHealth, Restart, BitLocker, Defender, BlueScreen, Windows, Updates, UpdateScan, Client, Battery;
         /// <summary>
         /// A server or domain controller (Win32_OperatingSystem.ProductType 2 or 3); null when Windows couldn't be
         /// read. A fix from the dashboard that restarts devices leaves out servers, and devices it can't tell about.
@@ -114,7 +118,8 @@ namespace Layer8.Device
     /// <summary>
     /// Reads one device's health for the Health Dashboard: who's signed in, uptime, free space on C:, recent blue
     /// screens, the Windows build, the ConfigMgr client, a pending restart, BitLocker on C:, Microsoft Defender,
-    /// deployed updates that are missing and the last software update scan. Read
+    /// deployed updates that are missing, the last software update scan, the physical disks' health and battery
+    /// wear. Read
     /// only: nothing on the device changes, and BitLocker recovery passwords are never read.
     ///
     /// The checks ask the same code the single-purpose tools use (Check Pending Restart, BitLocker Status, Defender
@@ -142,6 +147,7 @@ namespace Layer8.Device
             {
                 case HealthIssue.RestartPending: return "Restart pending";
                 case HealthIssue.LowDisk: return "Low disk";
+                case HealthIssue.DiskHealth: return "Disk health";
                 case HealthIssue.BitLockerOff: return "BitLocker off";
                 case HealthIssue.Defender: return "Defender";
                 case HealthIssue.BlueScreen: return "Blue screen";
@@ -151,6 +157,7 @@ namespace Layer8.Device
                 case HealthIssue.Client: return "Client";
                 case HealthIssue.NotReporting: return "Not reporting";
                 case HealthIssue.LongUptime: return "Long uptime";
+                case HealthIssue.BatteryWorn: return "Battery worn";
                 default: return "Couldn't check";
             }
         }
@@ -161,7 +168,7 @@ namespace Layer8.Device
         /// check stands alone: one that can't be read shows "?", is named in the Issues column, and the rest still
         /// answer.
         /// </summary>
-        public static HealthReport Check(string host, int lowDiskGB, int longUptimeDays, int blueScreenDays, Version windowsBuild, int notScanningDays)
+        public static HealthReport Check(string host, int lowDiskGB, int longUptimeDays, int blueScreenDays, Version windowsBuild, int notScanningDays, int batteryWornPercent)
         {
             HealthReport report = new HealthReport();
             Stopwatch connecting = Stopwatch.StartNew();
@@ -202,6 +209,15 @@ namespace Layer8.Device
                     return new InfoCell(text, free);
                 }
             });
+
+            report.DiskHealth = Read(report, host, "Disk health", () =>
+            {
+                InfoCell cell = Layer8.Device.DiskHealth.Read(host, out bool failing);
+                if (failing) report.Issues.Add(HealthIssue.DiskHealth);
+                return cell;
+            });
+
+            report.Battery = Read(report, host, "Battery", () => BatteryCell(BatteryHealth.Read(host, cimv2), batteryWornPercent, report));
 
             report.BlueScreen = Read(report, host, "Blue screen", () =>
             {
@@ -398,6 +414,19 @@ namespace Layer8.Device
             });
 
             return report;
+        }
+
+        /// <summary>
+        /// The Battery cell: "None" without one, "Capacity unknown" when it doesn't report its figures, else its health
+        /// as a share of design ("72%"), which sorts by the number. Under Layer8 Settings' share it counts as worn.
+        /// </summary>
+        internal static InfoCell BatteryCell(BatteryHealth battery, int wornPercent, HealthReport report)
+        {
+            if (battery.Count == 0) return new InfoCell("None", -1);
+            int? percent = battery.Percent;
+            if (!percent.HasValue) return new InfoCell("Capacity unknown", -1);
+            if (BatteryHealth.IsWorn(battery.Designed, battery.Full, wornPercent)) report?.Issues.Add(HealthIssue.BatteryWorn);
+            return new InfoCell(percent.Value.ToString(CultureInfo.CurrentCulture) + "%", percent.Value);
         }
 
         /// <summary>

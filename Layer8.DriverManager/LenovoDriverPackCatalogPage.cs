@@ -3,7 +3,6 @@ using Microsoft.ConfigurationManagement.ManagementProvider;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -28,7 +27,6 @@ namespace Layer8.DriverManager
 
         private BackgroundWorker backgroundWorker;
         private readonly ModifyRegistry registry = new ModifyRegistry();
-        private Process extractProcess;
         private WebClient webClient;
         private readonly Queue<KeyValuePair<LenovoDriverPackage, Uri>> _downloadUrls = new Queue<KeyValuePair<LenovoDriverPackage, Uri>>();
         private bool downloadQueueFinished = false;
@@ -39,7 +37,7 @@ namespace Layer8.DriverManager
         private readonly DriverPackDownloads downloads = new DriverPackDownloads();
         private int totalPacks;
         private int downloadedPacks = 0;
-        private readonly int extracted = 1;
+        private int extractedPacks;
         private string currentDownloadFileName;
         private string currentModel;
         private LenovoDriverPackage currentPackage;
@@ -81,7 +79,7 @@ namespace Layer8.DriverManager
             {
                 backgroundWorker = worker;
 
-                worker.ReportProgress(0, "Queuing up Driver Pack downloads ...");
+                worker.ReportProgress(0, "Queuing the driver pack downloads...");
 
                 List<LenovoDriverPackage> packages = (List<LenovoDriverPackage>)UserData["DriverPackItems"];
                 totalPacks = Math.Max(1, packages.Count);
@@ -98,7 +96,7 @@ namespace Layer8.DriverManager
                     Thread.Sleep(1000);
                 } while (downloadQueueFinished == false);
 
-                worker.ReportProgress(50, "Extracting Driver Packs ...");
+                worker.ReportProgress(50, "Unpacking the driver packs...");
 
                 if (_extractFiles.Count == 0) extractQueueFinished = true; else ExtractFiles();
 
@@ -346,11 +344,13 @@ namespace Layer8.DriverManager
 
         private void Client_DownloadProgressChanged(object sender, DownloadProgressChangedEventArgs e)
         {
+            // TotalBytesToReceive is -1 when the server sends no length; the division is in doubles, so packs past the
+            // first move the bar too.
             double bytesIn = e.BytesReceived;
             double totalBytes = e.TotalBytesToReceive > 0 ? e.TotalBytesToReceive : 1;
-            double percentage = bytesIn / totalBytes * 100;
-            double start = 100.0 / totalPacks * downloadedPacks;
-            backgroundWorker.ReportProgress(Convert.ToInt32((start + (percentage / totalPacks)) * 0.5),
+            double percentage = Math.Min(100, bytesIn / totalBytes * 100);
+            double start = 100.0 / Math.Max(1, totalPacks) * downloadedPacks;
+            backgroundWorker.ReportProgress(Convert.ToInt32((start + (percentage / Math.Max(1, totalPacks))) * 0.5),
                 string.Format("Downloading: {0} - {1} of {2}", currentModel, Utility.FormatBytes(bytesIn, "0"), Utility.FormatBytes(totalBytes, "0")));
         }
 
@@ -361,6 +361,7 @@ namespace Layer8.DriverManager
                 if (e.Error != null)
                 {
                     error[currentModel] = "Couldn't download the driver pack: " + e.Error.Message;
+                    Layer8.Layer8Log.GetLogger(GetType()).Warn("Lenovo driver pack " + currentModel + ": couldn't download it: " + e.Error.Message);
                 }
                 else
                 {
@@ -400,73 +401,62 @@ namespace Layer8.DriverManager
             LenovoDriverPackage package = data.Key;
             currentModel = package.DisplayName;
 
-            backgroundWorker.ReportProgress(Convert.ToInt32(50 + ((50.0 / totalPacks * extracted) * 0.5)), string.Format("Processing {0} : extracting to temp folder", currentModel));
+            backgroundWorker.ReportProgress(ExtractProgress(0), string.Format("Unpacking {0}...", currentModel));
 
             // Extract to the local temp folder first, then copy to the (often network) source folder.
             string tempFolder = Path.Combine(tempFolderPath, "extract", package.FolderName);
             string destinationFolder = Path.Combine(sourceFolderPath, package.FolderName);
 
-            using (extractProcess = new Process())
+            try
             {
-                try
+                // The folder names come from the vendor's catalog: never delete or fill a folder outside the two it belongs in.
+                if (!Utility.IsInside(sourceFolderPath, destinationFolder) || !Utility.IsInside(Path.Combine(tempFolderPath, "extract"), tempFolder))
+                    throw new InvalidOperationException(string.Format("{0} isn't a folder inside {1}, so Layer8 won't replace it", package.FolderName, sourceFolderPath));
+                // The pack runs elevated, so it has to be the file Lenovo's catalog describes and signed by Lenovo:
+                // not a file tampered with on the way, or one left in the download folder under the same name. It
+                // runs from a copy in a folder of its own, checked and locked there until it has finished
+                // (Authenticode.RunCopy), so no DLL left beside the download (by default in %TEMP%, which anything
+                // running as this user can write to) runs with it as administrator.
+                if (Directory.Exists(tempFolder)) Directory.Delete(tempFolder, true);
+
+                // Lenovo's packs are Inno Setup self-extractors: /EXTRACT=YES unpacks the drivers into /DIR.
+                // An hour is far past any real unpack, and stops a hung one holding the wizard.
+                int exitCode = Authenticode.RunCopy(data.Value, copy =>
                 {
-                    // The folder names come from the vendor's catalog: never delete or fill a folder outside the two it belongs in.
-                    if (!Utility.IsInside(sourceFolderPath, destinationFolder) || !Utility.IsInside(Path.Combine(tempFolderPath, "extract"), tempFolder))
-                        throw new InvalidOperationException(string.Format("{0} isn't a folder inside {1}, so Layer8 won't replace it", package.FolderName, sourceFolderPath));
-                    // The pack runs elevated, so it has to be the file Lenovo's catalog describes and signed by Lenovo:
-                    // not a file tampered with on the way, or one left in the download folder under the same name.
-                    // Locked from the checks until it has finished, so the file that runs is the one that was checked.
-                    int exitCode;
-                    using (Authenticode.Lock(data.Value))
-                    {
-                        Authenticode.RequireHash(data.Value, package.Crc, "Lenovo", required: false);
-                        Authenticode.RequireSignedBy(data.Value, Authenticode.LenovoSigner, "Lenovo");
+                    Authenticode.RequireHash(copy, package.Crc, "Lenovo", required: true);
+                    Authenticode.RequireSignedBy(copy, Authenticode.LenovoSigner, "Lenovo");
+                }, LenovoDriverPackage.ExtractArguments(tempFolder), elevate: true, timeout: TimeSpan.FromHours(1));
 
-                        if (Directory.Exists(tempFolder)) Directory.Delete(tempFolder, true);
+                backgroundWorker.ReportProgress(ExtractProgress(0.5), string.Format("Copying {0} to the source folder...", currentModel));
 
-                        // Lenovo's packs are Inno Setup self-extractors: /EXTRACT=YES unpacks the drivers into /DIR.
-                        extractProcess.StartInfo.FileName = data.Value;
-                        extractProcess.StartInfo.Arguments = string.Format("/VERYSILENT /DIR=\"{0}\" /EXTRACT=YES", tempFolder);
-                        extractProcess.StartInfo.CreateNoWindow = true;
-                        extractProcess.StartInfo.UseShellExecute = true;
-                        extractProcess.StartInfo.Verb = "RunAs";
-                        extractProcess.Start();
-                        extractProcess.WaitForExit();
-                        exitCode = extractProcess.ExitCode;
-                        extractProcess.Close();
-                    }
+                if (!Directory.Exists(tempFolder) || !Directory.EnumerateFileSystemEntries(tempFolder).Any())
+                    throw new DirectoryNotFoundException(string.Format("The pack extracted nothing into {0} (exit code {1})", tempFolder, exitCode));
 
-                    backgroundWorker.ReportProgress(Convert.ToInt32(50 + ((100.0 / totalPacks * extracted) * 0.5) - 1), string.Format("Processing {0} : moving to destination folder", currentModel));
+                // A version file in the folder shows later whether Lenovo has a newer pack.
+                File.Create(Path.Combine(tempFolder, package.VersionFile)).Close();
 
-                    if (!Directory.Exists(tempFolder) || !Directory.EnumerateFileSystemEntries(tempFolder).Any())
-                        throw new DirectoryNotFoundException(string.Format("The pack extracted nothing into {0} (exit code {1})", tempFolder, exitCode));
+                if (registry.ReadBool("WipeSource") && Directory.Exists(destinationFolder))
+                    Directory.Delete(destinationFolder, true);
 
-                    // A version file in the folder shows later whether Lenovo has a newer pack.
-                    File.Create(Path.Combine(tempFolder, package.VersionFile)).Close();
-
-                    if (registry.ReadBool("WipeSource") && Directory.Exists(destinationFolder))
-                        Directory.Delete(destinationFolder, true);
-
-                    if (Directory.Exists(destinationFolder))
-                    {
-                        foreach (string file in Directory.GetFiles(destinationFolder, "*.version"))
-                        {
-                            File.Delete(file);
-                        }
-                    }
-
-                    Utility.Copy(tempFolder, destinationFolder, true);
-                    Directory.Delete(tempFolder, true);
-                    log.InfoFormat("Lenovo driver pack {0} extracted to {1}", currentModel, destinationFolder);
-                }
-                catch (Exception ex)
+                if (Directory.Exists(destinationFolder))
                 {
-                    error[currentModel] = "Couldn't extract the driver pack: " + ex.Message;
-                    log.Warn("Lenovo driver pack " + currentModel + ": " + ex.Message);
-                    downloads.Failed(data.Value, currentModel);
-                    CheckExtractQueueCompleted();
-                    return;
+                    foreach (string file in Directory.GetFiles(destinationFolder, "*.version"))
+                    {
+                        File.Delete(file);
+                    }
                 }
+
+                Utility.Copy(tempFolder, destinationFolder, true);
+                Directory.Delete(tempFolder, true);
+                log.InfoFormat("Lenovo driver pack {0} extracted to {1}", currentModel, destinationFolder);
+            }
+            catch (Exception ex)
+            {
+                error[currentModel] = "Couldn't extract the driver pack: " + ex.Message;
+                log.Warn("Lenovo driver pack " + currentModel + ": " + ex.Message);
+                downloads.Failed(data.Value, currentModel);
+                CheckExtractQueueCompleted();
+                return;
             }
 
             // Its drivers are in the source folder now. The download goes when the run is done, unless a pack that
@@ -476,8 +466,15 @@ namespace Layer8.DriverManager
             CheckExtractQueueCompleted();
         }
 
+        /// <summary>The bar's second half: step 0 when a pack starts unpacking, 0.5 when it's being copied.</summary>
+        private int ExtractProgress(double step)
+        {
+            return Convert.ToInt32(50 + 50.0 * (extractedPacks + step) / Math.Max(1, totalPacks));
+        }
+
         private void CheckExtractQueueCompleted()
         {
+            ++extractedPacks;
             if (_extractFiles.Count > 0)
             {
                 ExtractFiles();

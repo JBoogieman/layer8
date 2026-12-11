@@ -106,7 +106,7 @@ namespace Layer8
                 if (deployment.UserUIExperience && !deployment.NotifyUser)
                     AddActionDetailMessage(deployment.Collection["CollectionID"].StringValue, "User Notifications: Display in Software Center, and only show notifications for computer restarts");
                 else if (!deployment.UserUIExperience && !deployment.NotifyUser)
-                    AddActionDetailMessage(deployment.Collection["CollectionID"].StringValue, "User Notifications: Hide in Software Center and all notifcations");
+                    AddActionDetailMessage(deployment.Collection["CollectionID"].StringValue, "User Notifications: Hide in Software Center and all notifications");
                 else
                     AddActionDetailMessage(deployment.Collection["CollectionID"].StringValue, "User Notifications: Display in Software Center and show all notifications");
 

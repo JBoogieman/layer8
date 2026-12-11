@@ -158,6 +158,18 @@
           </ActionAssembly>
           <DialogId>RecentSignIns</DialogId>
         </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Warranty" MnemonicDisplayName="Warranty" Description="Manufacturer, model and serial from the site's hardware inventory, with a button that opens each device's warranty page at Dell, Lenovo or HP, in columns you can sort and export">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ClientActions</Type>
+            <Method>RunClientTool</Method>
+          </ActionAssembly>
+          <DialogId>Warranty</DialogId>
+        </ActionDescription>
         <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Why Isn't It Patched?" MnemonicDisplayName="Why Isn't It Patched?" Description="One verdict per device on why its software updates aren't installed, with the reason, the evidence and what to do next (scan, restart, deployments, maintenance windows, content), from each device (the site's record when it's offline), in columns you can sort and export">
           <ShowOn>
             <string>DefaultHomeTab</string>
@@ -355,6 +367,17 @@
           </ActionAssembly>
           <DialogId>GroupPolicyUpdate</DialogId>
         </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Install Application..." MnemonicDisplayName="Install Application" Description="Pick an application or task sequence deployment and install or run it on every device in the collection now, like Install in Software Center">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ApplicationInstall</Type>
+            <Method>Show</Method>
+          </ActionAssembly>
+        </ActionDescription>
         <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Install Missing Updates" MnemonicDisplayName="Install Missing Updates" Description="Install every deployed software update the device reports as missing, now">
           <ShowOn>
             <string>DefaultHomeTab</string>
@@ -452,7 +475,7 @@
         <ImageResourceName>tools</ImageResourceName>
       </ImagesDescription>
       <ActionGroups>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Cancel Restart" MnemonicDisplayName="Cancel Restart" Description="Cancel a restart Windows has scheduled, such as Restart Computer (not ConfigMgr restart countdowns)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Cancel Restart" MnemonicDisplayName="Cancel Restart" Description="Cancel a restart from Restart Computer, now or scheduled (not ConfigMgr restart countdowns)">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
@@ -464,7 +487,7 @@
           </ActionAssembly>
           <DialogId>CancelRestart</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Restart Computer" MnemonicDisplayName="Restart Computer" Description="Restart the device after a 5-minute warning to whoever is signed in">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Restart Computer" MnemonicDisplayName="Restart Computer" Description="Restart the device now or at a time you pick, after a 5-minute warning to whoever is signed in">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>

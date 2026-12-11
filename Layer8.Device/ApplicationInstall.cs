@@ -24,10 +24,15 @@ namespace Layer8.Device
         /// <summary>Console entry point: runs ShowCore behind Layer8's crash guard.</summary>
         public static void Show(object sender, ScopeNode scopeNode, ActionDescription action, IResultObject selectedObject, PropertyDataUpdated dataUpdatedDelegate, Status status)
         {
-            SafeAction.Run(action?.DisplayName ?? "Install Application", () => ShowCore(selectedObject));
+            SafeAction.Run(action?.DisplayName ?? "Install Application", () =>
+            {
+                // A collection, or more than one device: pick a deployment from the site and run it on all of them.
+                if (selectedObject.ObjectClass == "SMS_Collection" || selectedObject.Count > 1) AppInstallMany.ShowCore(action, selectedObject);
+                else ShowCore(action, selectedObject);
+            });
         }
 
-        private static void ShowCore(IResultObject selectedObject)
+        private static void ShowCore(ActionDescription action, IResultObject selectedObject)
         {
             string name = selectedObject["Name"].StringValue;
             if (!RemoteTools.IsComputerName(name))
@@ -35,10 +40,15 @@ namespace Layer8.Device
                 MessageBox.Show(name + " isn't a computer name.", "Install Application", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
+            bool taskSequence;
             using (ApplicationsDialog dialog = new ApplicationsDialog(name))
             {
                 dialog.ShowDialog();
+                taskSequence = dialog.WantsTaskSequence;
             }
+            // Task sequences aren't in this list (CCM_Application): Task Sequence... opens the many-devices picker on
+            // this one device, which lists the site's task sequence deployments too.
+            if (taskSequence) AppInstallMany.ShowCore(action, selectedObject);
         }
 
         internal sealed class DeployedApp
@@ -48,6 +58,8 @@ namespace Layer8.Device
             public string Error;
             public bool IsMachineTarget, Installed, CanInstall, CanUninstall, CanRepair;
             public DateTime? Deadline;
+            /// <summary>CCM_Application.EvaluationState as the client reported it, or -1.</summary>
+            public long EvaluationState = -1;
         }
 
         /// <summary>The applications deployed to the device, from root\ccm\ClientSDK.</summary>
@@ -104,35 +116,95 @@ namespace Layer8.Device
         }
 
         /// <summary>
-        /// Retry Failed Devices for an Available deployment: installs one app on one device now, found by its ID
-        /// (the deployment's ModelName, which is the client's CCM_Application.Id).
+        /// One deployed app on the device, found by its ID (a deployment's ModelName, which is the client's
+        /// CCM_Application.Id), read in full. Null when the device doesn't list it. Retry Failed Devices and
+        /// Install Application on many devices both start here.
         /// </summary>
-        internal static string InstallById(string host, string appId)
+        internal static DeployedApp FindById(string host, string appId)
         {
             ManagementScope clientSdk = Utility.GetWMIScope(host, @"ccm\ClientSDK");
+            DeployedApp userTargeted = null;
+            // CCM_Application refuses a column list, so every column comes back; the device's own list is short.
             foreach (ManagementObject app in Utility.SearchWMIToList(clientSdk, "SELECT * FROM CCM_Application"))
             {
                 using (app)
                 {
                     if (!string.Equals(app["Id"] as string, appId, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (!(app["IsMachineTarget"] is bool machine && machine)) continue;
-
-                    if (string.Equals(app["InstallState"] as string, "Installed", StringComparison.OrdinalIgnoreCase))
-                        return "Already installed";
-                    if (app["Revision"] == null) app.Get();   // a lazy property on some clients
-
-                    Install(host, new DeployedApp
+                    bool machine = app["IsMachineTarget"] is bool target && target;
+                    if (app["Revision"] == null || app["EvaluationState"] == null)
                     {
-                        Id = appId,
+                        try
+                        {
+                            app.Get();   // lazy properties on some clients
+                        }
+                        catch (ManagementException ex)
+                        {
+                            log.Warn("Couldn't read all of " + appId + " on " + host, ex);
+                        }
+                    }
+                    string installState = app["InstallState"] as string ?? string.Empty;
+                    long errorCode = app["ErrorCode"] == null ? 0 : Convert.ToInt64(app["ErrorCode"]);
+                    string error = errorCode != 0 ? ErrorCodes.FormatAndDescribe(unchecked((uint)errorCode)) : null;
+                    DeployedApp found = new DeployedApp
+                    {
+                        Id = app["Id"] as string,
                         Revision = app["Revision"] as string,
-                        IsMachineTarget = true,
-                        Name = app["Name"] as string ?? appId,
+                        Name = app["Name"] as string ?? app["FullName"] as string ?? appId,
                         Version = app["SoftwareVersion"] as string ?? string.Empty,
-                    });
-                    return "Install started";
+                        IsMachineTarget = machine,
+                        Installed = string.Equals(installState, "Installed", StringComparison.OrdinalIgnoreCase),
+                        Error = error,
+                        State = StateText(installState, app["EvaluationState"], error),
+                        EvaluationState = app["EvaluationState"] == null ? -1 : Convert.ToInt64(app["EvaluationState"]),
+                    };
+                    // The same app can show once for the device and once for the admin's own user deployment.
+                    if (machine) return found;
+                    userTargeted = found;
                 }
             }
-            throw new InvalidOperationException("The device doesn't have this app deployed to it as a device (it may be a user deployment, or policy hasn't arrived yet).");
+            return userTargeted;
+        }
+
+        /// <summary>
+        /// Retry Failed Devices for an Available deployment: installs one app on one device now, found by its ID
+        /// (the deployment's ModelName, which is the client's CCM_Application.Id).
+        /// </summary>
+        internal static string InstallById(string host, string appId)
+        {
+            DeployedApp app = FindById(host, appId);
+            if (app == null || !app.IsMachineTarget)
+                throw new InvalidOperationException("The device doesn't have this app deployed to it as a device (it may be a user deployment, or policy hasn't arrived yet).");
+            if (app.Installed) return "Already installed";
+            Install(host, app);
+            return "Install started";
+        }
+
+        // EvaluationState values that mean the client has finished with an install attempt and it failed
+        // (4 last install failed, 16 failed to evaluate, 24 and 25 download failed).
+        private static readonly long[] FailedStates = { 4, 16, 24, 25 };
+
+        /// <summary>
+        /// Install Application on many devices, one device's row: skips when the app isn't there for the device or is
+        /// already installed, otherwise installs it now with the same call as the one-device window, waits a few
+        /// seconds and says once what the client is doing with it.
+        /// </summary>
+        internal static string InstallOnDevice(string host, string appId, int settleSeconds = 6)
+        {
+            DeployedApp app = FindById(host, appId);
+            if (app == null) return "Not deployed to this device (or policy not received yet: run Machine Policy)";
+            if (!app.IsMachineTarget) return "User-targeted: install from the user's Software Center";
+            if (app.Installed) return "Already installed";
+
+            Install(host, app);
+            if (settleSeconds <= 0) return "Install started";
+            System.Threading.Thread.Sleep(settleSeconds * 1000);
+
+            DeployedApp after = FindById(host, appId);
+            if (after == null) return "Install started";
+            if (after.Installed) return "Installed";
+            if (Array.IndexOf(FailedStates, after.EvaluationState) >= 0)
+                return "Failed: " + (after.Error ?? after.State) + ". AppEnforce.log on the device says why";
+            return "Install started: " + after.State;
         }
 
         /// <summary>Installs now: immediate, high priority, no restart even if one is needed (the deployment's own settings decide restarts later).</summary>
@@ -239,6 +311,9 @@ namespace Layer8.Device
             private readonly Button repair;
             private bool fitting, fitQueued;
 
+            /// <summary>Task Sequence... was clicked: the caller opens the picker for this device.</summary>
+            public bool WantsTaskSequence { get; private set; }
+
             public ApplicationsDialog(string host)
             {
                 this.host = host;
@@ -248,7 +323,7 @@ namespace Layer8.Device
                 AutoScaleMode = AutoScaleMode.Font;
                 Text = "Install Application: " + host;
                 ClientSize = new Size(860, 340);
-                MinimumSize = new Size(480, 260);
+                MinimumSize = new Size(600, 260);
                 StartPosition = FormStartPosition.CenterParent;
                 ShowInTaskbar = false;
                 MinimizeBox = false;
@@ -289,10 +364,16 @@ namespace Layer8.Device
                 status = new Label
                 {
                     Location = new Point(12, 302),
-                    Size = new Size(430, 26),
+                    Size = new Size(324, 26),
                     Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
                     AutoEllipsis = true,
                     Text = "Loading...",
+                };
+                Button taskSequence = new Button { Text = "Task Sequence...", Location = new Point(343, 302), Size = new Size(100, 23), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
+                taskSequence.Click += (s, e) =>
+                {
+                    WantsTaskSequence = true;
+                    Close();
                 };
                 uninstall = new Button { Text = "Uninstall", Location = new Point(449, 302), Size = new Size(75, 23), Anchor = AnchorStyles.Bottom | AnchorStyles.Right, Enabled = false };
                 uninstall.Click += (s, e) => EnforceSelected("Uninstall");
@@ -304,7 +385,7 @@ namespace Layer8.Device
                 refresh.Click += (s, e) => Reload();
                 Button close = new Button { Text = "Close", DialogResult = DialogResult.Cancel, Location = new Point(773, 302), Size = new Size(75, 23), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
 
-                Controls.AddRange(new Control[] { intro, list, status, uninstall, repair, install, refresh, close });
+                Controls.AddRange(new Control[] { intro, list, status, taskSequence, uninstall, repair, install, refresh, close });
                 CancelButton = close;
                 ResumeLayout(false);
                 PerformLayout();

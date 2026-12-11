@@ -104,6 +104,26 @@ namespace Layer8.Device
                 title = "Find Software: " + search;
                 run = device => FindSoftware(device, search);
             }
+            else if (tool == nameof(RestartComputer))
+            {
+                RestartChoice choice = RestartDialog.Ask();
+                if (choice == null) return false;
+                string message = choice.Message;
+                if (choice.AtUtc.HasValue)
+                {
+                    DateTime atUtc = choice.AtUtc.Value;
+                    DateTime mine = atUtc.ToLocalTime();
+                    title = string.Format("Restart Computer at {0:t} {0:ddd M/d}", mine);
+                    confirmQuestion = string.Format("Restart {{0}} at {0:t} on {0:dddd, MMM d} (your time; {1:HH:mm} UTC)?\n\n"
+                        + "Each device gets a one-time task that restarts it then, after a 5-minute warning to whoever is signed in, even if programs have unsaved work. "
+                        + "A device that's off at that time isn't restarted later. Cancel Restart removes it.", mine, atUtc);
+                    run = device => ScheduleRestart(device, atUtc, message);
+                }
+                else
+                {
+                    run = device => RestartComputerNow(device, message);
+                }
+            }
             else if (tool == nameof(SendMessage))
             {
                 string message = AskForMessage();
@@ -140,6 +160,7 @@ namespace Layer8.Device
             { nameof(QuickStatus), null },
             { nameof(RecentSignIns), null },
             { nameof(WhyNotPatched), null },
+            { nameof(Warranty), null },
             { nameof(FindSoftware), null },
             { nameof(MissingUpdates), null },
             { nameof(CheckPendingRestart), null },
@@ -307,19 +328,13 @@ namespace Layer8.Device
         }
 
         /// <summary>
-        /// Is the device reachable? Pings it twice, and when ping is blocked (Windows Firewall blocks it by
-        /// default) tries port 445, the file-sharing port Browse C$ and the client logs use anyway.
+        /// Is the device reachable, and if Layer8 can't use it, why not? Checks DNS, ping, the ports Layer8 uses, the
+        /// WMI sign-in and C$ (Reachability has the checks and the wording), and says the first thing to fix.
         /// </summary>
         public static DeviceColumns OnlineStatus(IResultObject resultObject)
         {
-            try
-            {
-                return OnlineStatusCore(resultObject);
-            }
-            catch (DeviceOfflineException ex)
-            {
-                throw new DeviceOfflineException(ex.Message + LastOnline(resultObject));
-            }
+            string host = resultObject["Name"].StringValue;
+            return Reachability.Columns(Reachability.Check(host, LastOnline(resultObject)));
         }
 
         /// <summary>
@@ -372,38 +387,6 @@ namespace Layer8.Device
             return utc.Year > 2000 ? utc.ToLocalTime() : (DateTime?)null;
         }
 
-        /// <summary>
-        /// Online Status in columns that sort and export like Quick Status's (1.4.0): how it answered, the ping time and
-        /// the address. The whole answer, as before, is the log line (Summary).
-        /// </summary>
-        private static DeviceColumns OnlineStatusCore(IResultObject resultObject)
-        {
-            string host = resultObject["Name"].StringValue;
-            IPAddress address = Resolve(host);
-            // Sorts as a number, like Quick Status's; an IPv6 address sorts after every IPv4 one.
-            IComparable addressKey = address.AddressFamily == AddressFamily.InterNetwork ? (IComparable)AddressKey(address.ToString()) : long.MaxValue;
-            using (Ping ping = new Ping())
-            {
-                for (int attempt = 0; attempt < 2; attempt++)
-                {
-                    PingReply reply = ping.Send(address, 1000);
-                    if (reply.Status == IPStatus.Success)
-                    {
-                        return new DeviceColumns { Status = "Online", Summary = string.Format("Online: ping {0} ms ({1})", reply.RoundtripTime, address) }
-                            .Add("Answered", "Ping").Add("Ping (ms)", reply.RoundtripTime.ToString(CultureInfo.InvariantCulture), reply.RoundtripTime)
-                            .Add("IP address", address.ToString(), addressKey);
-                    }
-                }
-            }
-
-            if (PortAnswers(address, 445, 1000))
-            {
-                return new DeviceColumns { Status = "Online", Summary = string.Format("Online: ping blocked, port 445 answers ({0})", address) }
-                    .Add("Answered", "Port 445 (ping blocked)").Add("Ping (ms)", null).Add("IP address", address.ToString(), addressKey);
-            }
-            throw new DeviceOfflineException(string.Format("Offline: no ping reply, port 445 closed ({0})", address));
-        }
-
         /// <summary>The device's address from DNS, IPv4 when it has one (that's the address people recognise).</summary>
         internal static IPAddress Resolve(string host)
         {
@@ -419,11 +402,6 @@ namespace Layer8.Device
             IPAddress best = addresses.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork) ?? addresses.FirstOrDefault();
             if (best == null) throw new DeviceOfflineException("Not found in DNS");
             return best;
-        }
-
-        private static bool PortAnswers(IPAddress address, int port, int timeoutMs)
-        {
-            return AnyPortAnswers(address, new[] { port }, timeoutMs);
         }
 
         /// <summary>
@@ -837,6 +815,18 @@ namespace Layer8.Device
             return PatchReader.Columns(answer);
         }
 
+        /// <summary>
+        /// Each device's manufacturer, model and serial from the site's hardware inventory, and where to check its
+        /// warranty, in columns that sort and export like Quick Status's. WarrantyReader has the rules. It reads only
+        /// the site, so the progress dialog skips the quick offline check and an offline device answers too.
+        /// </summary>
+        public static DeviceColumns Warranty(IResultObject resultObject)
+        {
+            int resourceId = ResourceId(resultObject);
+            if (resourceId == 0) return WarrantyReader.NoRecordColumns();
+            return WarrantyReader.Columns(WarrantyReader.ReadSite(resultObject.ConnectionManager, resourceId));
+        }
+
         /// <summary>The record's ResourceID, or 0 when it doesn't carry one.</summary>
         private static int ResourceId(IResultObject resultObject)
         {
@@ -977,34 +967,28 @@ namespace Layer8.Device
             return string.Format("{0}m", Math.Max(0, (int)uptime.TotalMinutes));
         }
 
-        /// <summary>Asks the client whether it's waiting on a restart: ConfigMgr's own view, plus Windows servicing and Windows Update.</summary>
-        public static string CheckPendingRestart(IResultObject resultObject)
+        /// <summary>
+        /// Whether each device is waiting on a restart: every reason (ConfigMgr, Windows servicing, Windows Update, pending
+        /// file renames, a computer rename, a domain join), what's waiting, ConfigMgr's deadline, and what's in the way, in
+        /// columns that sort and export like Quick Status's. RestartReader has the rules. As for Why Isn't It Patched?, the
+        /// progress dialog leaves the quick offline check to this tool, so an offline device gets the site's record.
+        /// </summary>
+        public static DeviceColumns CheckPendingRestart(IResultObject resultObject)
         {
             string host = resultObject["Name"].StringValue;
-            List<string> reasons = new List<string>();
-            string configMgr = ConfigMgrRestartReason(Utility.GetWMIScope(host, @"ccm\ClientSDK"));
-            if (configMgr != null) reasons.Add(configMgr);
-            reasons.AddRange(WindowsRestartReasons(Utility.GetWMIScope(host, "default")));
-            return reasons.Count == 0 ? "No restart pending" : "Restart pending: " + string.Join("; ", reasons);
+            int quickCheckMs = Layer8Settings.CheckReachable ? Layer8Settings.ReachableSeconds * 1000 : 0;
+            RestartAnswer answer = RestartReader.Read(host, resultObject.ConnectionManager, ResourceId(resultObject), quickCheckMs);
+            return RestartReader.Columns(answer);
         }
 
         /// <summary>
         /// Whether the ConfigMgr client is waiting on a restart: "ConfigMgr", or "ConfigMgr (hard restart)", with its
-        /// deadline when it has one. Null when it isn't. Check Pending Restart and the Health Dashboard both ask here.
+        /// deadline when it has one. Null when it isn't. The Health Dashboard and Why Isn't It Patched? ask here
+        /// (RestartReader.ReadConfigMgr has the deadline's rule).
         /// </summary>
         internal static string ConfigMgrRestartReason(ManagementScope clientSdk)
         {
-            using (ManagementClass utilities = new ManagementClass(clientSdk, new ManagementPath("CCM_ClientUtilities"), null))
-            using (ManagementBaseObject outParams = utilities.InvokeMethod("DetermineIfRebootPending", null, null))
-            {
-                if (!IsTrue(outParams["RebootPending"]) && !IsTrue(outParams["IsHardRebootPending"])) return null;
-                string reason = IsTrue(outParams["IsHardRebootPending"]) ? "ConfigMgr (hard restart)" : "ConfigMgr";
-                // Marked +000 but on the device's clock, like the agent's other times (PatchReader.DeviceClock, and
-                // Install Application's deadlines): read as UTC, a deadline moved by the console's offset from UTC.
-                DateTime? deadline = PatchReader.DeviceClock(outParams["RebootDeadline"]);
-                if (deadline.HasValue) reason += ", deadline " + deadline.Value.ToString("g");
-                return reason;
-            }
+            return RestartReader.ConfigMgrText(RestartReader.ReadConfigMgr(clientSdk));
         }
 
         /// <summary>
@@ -1013,15 +997,7 @@ namespace Layer8.Device
         /// </summary>
         internal static List<string> WindowsRestartReasons(ManagementScope registryScope)
         {
-            List<string> reasons = new List<string>();
-            using (ManagementClass registry = new ManagementClass(registryScope, new ManagementPath("StdRegProv"), null))
-            {
-                if (HasSubKey(registry, @"SOFTWARE\Microsoft\Windows\CurrentVersion\Component Based Servicing", "RebootPending"))
-                    reasons.Add("Windows servicing");
-                if (HasSubKey(registry, @"SOFTWARE\Microsoft\Windows\CurrentVersion\WindowsUpdate\Auto Update", "RebootRequired"))
-                    reasons.Add("Windows Update");
-            }
-            return reasons;
+            return RestartReader.WindowsReasons(registryScope, false);
         }
 
         /// <summary>Installs every update the client reports as missing (ComplianceState 0) from its deployments.</summary>
@@ -1265,7 +1241,16 @@ namespace Layer8.Device
         /// <summary>Runs the client's own health check (CcmEval.exe), which repairs what it can and writes CcmEval.log.</summary>
         public static string ClientHealthCheck(IResultObject resultObject)
         {
-            string host = resultObject["Name"].StringValue;
+            return StartHealthCheck(resultObject["Name"].StringValue);
+        }
+
+        /// <summary>
+        /// Starts the client's own health check (CcmEval.exe) on the device, hidden, through the checked WMI connection.
+        /// Also the device's Client Health tab's Run button. Not an overload of ClientHealthCheck: the menu finds that
+        /// by name.
+        /// </summary>
+        internal static string StartHealthCheck(string host)
+        {
             ManagementObject os = Utility.GetFirstWMIInstance(Utility.GetWMIScope(host, "cimv2"), "SELECT WindowsDirectory FROM Win32_OperatingSystem");
             string windows = os?["WindowsDirectory"] as string ?? @"C:\Windows";
             StartRemoteProcess(host, "\"" + Path.Combine(windows, @"CCM\CcmEval.exe") + "\"", "CcmEval.exe");
@@ -1298,27 +1283,6 @@ namespace Layer8.Device
                         case 9: throw new FileNotFoundException(programName + " isn't on " + host + ".");
                         default: throw new InvalidOperationException(string.Format("Starting {0} on {1} failed (Win32_Process.Create returned {2}).", programName, host, code));
                     }
-                }
-            }
-        }
-
-        // In the 64-bit view, where Windows keeps these keys. The console is 32-bit, and without the context WMI's
-        // registry provider answered from the 32-bit view (WOW6432Node): on the lab's Windows 11 clients and the site
-        // server, Component Based Servicing had 2 of its 14 subkeys there and WindowsUpdate\Auto Update wasn't there at
-        // all, so neither restart flag could ever be found.
-        private static bool HasSubKey(ManagementClass registry, string keyPath, string subKey)
-        {
-            const uint HKEY_LOCAL_MACHINE = 0x80000002;
-            InvokeMethodOptions options = new InvokeMethodOptions { Context = Utility.Provider64Context() };
-            using (ManagementBaseObject inParams = registry.GetMethodParameters("EnumKey"))
-            {
-                inParams["hDefKey"] = HKEY_LOCAL_MACHINE;
-                inParams["sSubKeyName"] = keyPath;
-                using (ManagementBaseObject outParams = registry.InvokeMethod("EnumKey", inParams, options))
-                {
-                    // A missing key returns an error code and no names: that just means "not pending".
-                    string[] names = outParams["sNames"] as string[];
-                    return names != null && Array.Exists(names, n => string.Equals(n, subKey, StringComparison.OrdinalIgnoreCase));
                 }
             }
         }
@@ -1391,10 +1355,28 @@ namespace Layer8.Device
                 .Add("Client ID", clientId);
         }
 
-        /// <summary>Restarts the device after a 5-minute warning to whoever is signed in.</summary>
+        /// <summary>Restarts the device after a 5-minute warning to whoever is signed in, with the usual message.</summary>
         public static string RestartComputer(IResultObject resultObject)
         {
+            return RestartComputerNow(resultObject, RestartSchedule.DefaultMessage);
+        }
+
+        /// <summary>
+        /// Restarts the device after a 5-minute warning with this message. A restart Layer8 scheduled for later is
+        /// removed first: the device is restarting now, and the old task would restart it again.
+        /// </summary>
+        internal static string RestartComputerNow(IResultObject resultObject, string message)
+        {
             string host = resultObject["Name"].StringValue;
+            DateTime? replaced = null;
+            try
+            {
+                replaced = RestartSchedule.Remove(host);
+            }
+            catch (ManagementException ex)
+            {
+                log.Warn("Couldn't check " + host + " for a scheduled restart", ex);
+            }
             ManagementScope cimv2 = Utility.GetWMIScope(host, "cimv2");
             using (ManagementObject os = Utility.GetFirstWMIInstance(cimv2, "SELECT * FROM Win32_OperatingSystem"))
             {
@@ -1402,7 +1384,7 @@ namespace Layer8.Device
                 using (ManagementBaseObject inParams = os.GetMethodParameters("Win32ShutdownTracker"))
                 {
                     inParams["Timeout"] = 300u;                                  // seconds of warning
-                    inParams["Comment"] = "IT is restarting this computer in 5 minutes. Save your work now.";
+                    inParams["Comment"] = RestartSchedule.CleanMessage(message);
                     inParams["ReasonCode"] = 0x80040001u;                        // planned, application, maintenance
                     inParams["Flags"] = 6;                                       // 2 restart + 4 force
                     using (ManagementBaseObject outParams = os.InvokeMethod("Win32ShutdownTracker", inParams, null))
@@ -1412,17 +1394,42 @@ namespace Layer8.Device
                     }
                 }
             }
+            // Windows' own warning for a remote restart comes from session 0, and on DEV02 (Windows 11 build 26300)
+            // the signed-in user saw nothing; msg.exe puts the message on their screen, as Send Message does. Best effort:
+            // the restart is already under way.
+            try
+            {
+                StartRemoteProcess(host, "msg.exe " + RestartSchedule.MessageArguments(message), "msg.exe");
+            }
+            catch (Exception ex) when (ex is ManagementException || ex is UnauthorizedAccessException || ex is FileNotFoundException || ex is InvalidOperationException)
+            {
+                log.Warn("Couldn't show the restart message on " + host, ex);
+            }
             log.InfoFormat("Restart requested on {0}, in 5 minutes", host);
-            return "Restarting in 5 minutes";
+            return replaced.HasValue ? "Restarting in 5 minutes (replaces the restart scheduled for later)" : "Restarting in 5 minutes";
         }
 
-        /// <summary>Cancels a restart Windows has scheduled (shutdown /a). ConfigMgr's own restart countdown is not affected.</summary>
+        /// <summary>Schedules the restart for a time (UTC) as a one-time task on the device; RestartSchedule has how.</summary>
+        internal static string ScheduleRestart(IResultObject resultObject, DateTime atUtc, string message)
+        {
+            return RestartSchedule.Schedule(resultObject["Name"].StringValue, atUtc, message);
+        }
+
+        /// <summary>
+        /// Removes a restart Layer8 scheduled for later, and cancels a restart countdown Windows is running (shutdown /a),
+        /// such as Restart Computer's 5 minutes. ConfigMgr's own restart countdown is not affected.
+        /// </summary>
         public static string CancelRestart(IResultObject resultObject)
         {
             string host = resultObject["Name"].StringValue;
+            DateTime? scheduled = RestartSchedule.Remove(host);
             StartRemoteProcess(host, "shutdown.exe /a", "shutdown.exe");
-            log.InfoFormat("Restart cancel requested on {0}", host);
-            return "Asked Windows to cancel its scheduled restart";
+            log.InfoFormat("Restart cancel requested on {0}{1}", host, scheduled.HasValue ? string.Format(" (removed the restart scheduled for {0:u})", scheduled) : string.Empty);
+            // Short: it's the Status column. The log line above has the whole story.
+            if (!scheduled.HasValue) return "No scheduled restart; countdown stopped if any";
+            return scheduled.Value == DateTime.MinValue
+                ? "Removed the scheduled restart; countdown stopped if any"
+                : string.Format("Removed the {0:t} {0:ddd M/d} restart; countdown stopped if any", scheduled.Value.ToLocalTime());
         }
 
         /// <summary>The longest message msg.exe passes on whole.</summary>
@@ -1434,16 +1441,29 @@ namespace Layer8.Device
             string message = lastMessage;
             while (true)
             {
-                message = InputPrompt.Ask("Send Message", "Message for whoever is signed in. It pops up on their screen and stays for an hour or until they close it.", message);
+                message = InputPrompt.Ask("Send Message", "Message for whoever is signed in. It pops up on their screen and stays for an hour or until they close it.", message, allowEmpty: true);
                 if (message == null) return null;
-                if (message.Length <= MaxMessageLength)
+                string problem = MessageProblem(message);
+                if (problem == null)
                 {
                     lastMessage = message;
                     return message;
                 }
-                MessageBox.Show(string.Format("A message can be up to {0} characters; this one is {1}.", MaxMessageLength, message.Length),
-                                "Send Message", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(problem, "Send Message", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
+        }
+
+        /// <summary>
+        /// Why msg.exe can't send this text as it is, or null. Over 255 characters it's cut; and msg.exe reads a message
+        /// that starts with / as one of its options and one that starts with @ as the name of a file to send.
+        /// </summary>
+        internal static string MessageProblem(string message)
+        {
+            string text = (message ?? string.Empty).Trim();
+            if (text.Length == 0) return "Type a message to send.";
+            if (message.Length > MaxMessageLength) return string.Format("A message can be up to {0} characters; this one is {1}.", MaxMessageLength, message.Length);
+            if (text[0] == '/' || text[0] == '@') return "A message can't start with " + text[0] + ": Windows' msg.exe would read it as " + (text[0] == '/' ? "an option" : "a file name") + ". Start it with something else.";
+            return null;
         }
 
         /// <summary>
@@ -1453,6 +1473,8 @@ namespace Layer8.Device
         /// </summary>
         public static string SendMessage(IResultObject resultObject, string message)
         {
+            string problem = MessageProblem(message);
+            if (problem != null) throw new ArgumentException(problem, nameof(message));
             string host = resultObject["Name"].StringValue;
             List<string> users = SignedInUsers(Utility.GetWMIScope(host, "cimv2"));
             if (users.Count == 0) return "Nobody signed in; not sent";

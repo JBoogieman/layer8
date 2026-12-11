@@ -87,7 +87,7 @@ namespace Layer8.DriverManager
 
             progressInformationDialog = new ProgressInformationDialog
             {
-                Title = "Validating requirments"
+                Title = "Checking requirements"
             };
             progressWorker = new BackgroundWorker();
             progressWorker.DoWork += new DoWorkEventHandler(ValidateWorker_DoWork);

@@ -427,7 +427,7 @@ namespace Layer8
 
         // Letters, digits, dots, hyphens and underscores: a NetBIOS name or an FQDN, never a path or a command line.
         private static readonly System.Text.RegularExpressions.Regex ComputerNamePattern =
-            new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9][A-Za-z0-9.\-_]{0,254}$");
+            new System.Text.RegularExpressions.Regex(@"^[A-Za-z0-9][A-Za-z0-9.\-_]{0,254}\z");
 
         /// <summary>
         /// True for names that can be a computer name. ConfigMgr also lists placeholder records such as
@@ -450,7 +450,6 @@ namespace Layer8
 
         public static ManagementScope GetWMIScope(string host, string space, string username = null, string password = null)
         {
-            // TODO update to have all the wmi connection catch here, so we can remove it from the other places
             ConnectionOptions options = new ConnectionOptions
             {
                 Authentication = AuthenticationLevel.PacketPrivacy,
@@ -861,6 +860,18 @@ namespace Layer8
             return -1;
         }
 
+        /// <summary>
+        /// A local time Layer8 saved in the registry: round-trip format ("o") since 1.5, or the region format older
+        /// versions wrote. Anything that doesn't read, such as a region-format time after the region changed, is
+        /// DateTime.MinValue, which only means "long ago": the catalog is downloaded again.
+        /// </summary>
+        public static DateTime ParseSavedTime(string text)
+        {
+            if (DateTime.TryParseExact(text, "o", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out DateTime saved)) return saved;
+            if (DateTime.TryParse(text, System.Globalization.CultureInfo.CurrentCulture, System.Globalization.DateTimeStyles.None, out saved)) return saved;
+            return DateTime.MinValue;
+        }
+
         public static long GetFileSize(string url)
         {
             return GetFileSize(new Uri(url)); 
@@ -938,6 +949,24 @@ namespace Layer8
                 foreach (var directory in Directory.GetDirectories(sourceDir))
                     Copy(directory, Path.Combine(targetDir, Path.GetFileName(directory)), overwrite);
             }
+        }
+
+        /// <summary>
+        /// What's wrong with a folder a Driver Manager wizard writes to, as one line that names the folder, or null
+        /// when it's fine. A folder that isn't there used to say "Access denied", which sent people looking at
+        /// permissions on a folder that had been deleted (December 6, 2026).
+        /// </summary>
+        public static string FolderProblem(string what, string directoryPath)
+        {
+            if (!Directory.Exists(directoryPath))
+            {
+                return string.Format("The {0} {1} doesn't exist or can't be reached", what, directoryPath);
+            }
+            if (!CheckFolderPermissions(directoryPath, FileSystemRights.Modify))
+            {
+                return string.Format("Access denied to the {0} {1}", what, directoryPath);
+            }
+            return null;
         }
 
         /// <summary>

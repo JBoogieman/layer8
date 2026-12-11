@@ -30,7 +30,7 @@ namespace Layer8.DriverManager
         private readonly DriverPackDownloads downloads = new DriverPackDownloads();
         private int totalPacks;
         private int downloadedPacks = 0;
-        private readonly int extracted = 1;
+        private int extractedPacks;
         private string currentDownloadFileName;
         private string currentModel;
         private DellDriverPackage currentPackage;
@@ -70,7 +70,7 @@ namespace Layer8.DriverManager
             {
                 backgroundWorker = worker;
 
-                worker.ReportProgress(0, "Queuing up Driver Pack downloads ...");
+                worker.ReportProgress(0, "Queuing the driver pack downloads...");
 
                 List<DellDriverPackage> packages = (List<DellDriverPackage>)UserData["DriverPackItems"];
 
@@ -80,6 +80,7 @@ namespace Layer8.DriverManager
                     if (package.Unsupported != null)
                     {
                         error[package.Model] = package.Unsupported;
+                        Layer8.Layer8Log.GetLogger(GetType()).Warn("Dell driver pack " + package.Model + ": " + package.Unsupported);
                         continue;
                     }
 
@@ -99,7 +100,7 @@ namespace Layer8.DriverManager
                     Thread.Sleep(1000);
                 } while (queueFinished == false);
 
-                worker.ReportProgress(50, "Extracting Driver Packs ...");
+                worker.ReportProgress(50, "Unpacking the driver packs...");
 
                 ExtractFiles();
 
@@ -355,14 +356,14 @@ namespace Layer8.DriverManager
 
         private void Client_DownloadProgressChanged(object sender, DownloadProgressChangedEventArgs e)
         {
-            // I hate calculating progress bars
-            double bytesIn = double.Parse(e.BytesReceived.ToString());
-            double totalBytes = double.Parse(e.TotalBytesToReceive.ToString());
-            double percentage = bytesIn / totalBytes * 100;
-            double start = 100 / totalPacks * downloadedPacks;
-            backgroundWorker.ReportProgress(Convert.ToInt32((start + (percentage / totalPacks)) * 0.5), 
-                string.Format("Downloading: {0} - {1} of {2}", currentModel, Utility.FormatBytes(bytesIn, "0"), Utility.FormatBytes(totalBytes, "0")
-                ));
+            // TotalBytesToReceive is -1 when the server sends no length; the division is in doubles, so packs past the
+            // first move the bar too.
+            double bytesIn = e.BytesReceived;
+            double totalBytes = e.TotalBytesToReceive > 0 ? e.TotalBytesToReceive : 1;
+            double percentage = Math.Min(100, bytesIn / totalBytes * 100);
+            double start = 100.0 / Math.Max(1, totalPacks) * downloadedPacks;
+            backgroundWorker.ReportProgress(Convert.ToInt32((start + (percentage / Math.Max(1, totalPacks))) * 0.5),
+                string.Format("Downloading: {0} - {1} of {2}", currentModel, Utility.FormatBytes(bytesIn, "0"), Utility.FormatBytes(totalBytes, "0")));
         }
 
         private void Client_DownloadFileCompleted(object sender, AsyncCompletedEventArgs e)
@@ -371,7 +372,8 @@ namespace Layer8.DriverManager
             {
                 if (e.Error != null)
                 {
-                    error.Add(currentModel, "Could download driver pack: " + e.Error.Message);
+                    error[currentModel] = "Couldn't download the driver pack: " + e.Error.Message;
+                    Layer8.Layer8Log.GetLogger(GetType()).Warn("Dell driver pack " + currentModel + ": couldn't download it: " + e.Error.Message);
                 }
                 else
                 {
@@ -444,8 +446,7 @@ namespace Layer8.DriverManager
                 DellDriverPackage package = data.Key;
                 currentModel = package.Model;
 
-                // update my best friend the progress bar
-                backgroundWorker.ReportProgress(Convert.ToInt32(50 + ((40 / totalPacks * extracted) * 0.5)), string.Format("Processing {0} : extracting to temp folder", currentModel));
+                backgroundWorker.ReportProgress(ExtractProgress(0), string.Format("Unpacking {0}...", currentModel));
                 // generate model folder name
 
                 // hp sp extract does not work directly to network share, put in temp folder first and than copy to share
@@ -469,8 +470,7 @@ namespace Layer8.DriverManager
                         else Utility.ExtractCab(data.Value, tempFolder, clearDestination: true);
                     }
 
-                    // update my best friend the progress bar
-                    backgroundWorker.ReportProgress(Convert.ToInt32(50 + ((80 / totalPacks * extracted) * 0.5)), string.Format("Processing {0} : moving to destination folder", currentModel));
+                    backgroundWorker.ReportProgress(ExtractProgress(0.5), string.Format("Copying {0} to the source folder...", currentModel));
 
                     if (!Directory.Exists(tempFolder))
                         throw new DirectoryNotFoundException("Temp folder not found " + tempFolder);
@@ -479,7 +479,7 @@ namespace Layer8.DriverManager
                     string versionFile = Path.Combine(tempFolderPath, "extract", package.FolderName, package.VersionFile);
                     File.Create(versionFile).Close();
 
-                    // wipe old soruce folder
+                    // Wipe the old source folder (Options)
                     if (registry.ReadBool("WipeSource") && Directory.Exists(destinationFolder))
                         Directory.Delete(destinationFolder, true);
 
@@ -499,7 +499,9 @@ namespace Layer8.DriverManager
                 }
                 catch (Exception ex)
                 {
-                    error.Add(package.Model, "Cannot extract driver pack: " + ex.Message);
+                    error[package.Model] = "Couldn't extract the driver pack: " + ex.Message;
+                    // In the log too, not only on the Completion page: a pack refused on its hash or signature is worth finding later.
+                    Layer8.Layer8Log.GetLogger(GetType()).Warn("Dell driver pack " + package.Model + ": " + ex.Message);
                     Utility.DeleteTempFolder(Path.Combine(tempFolderPath, "extract"), tempFolder);
                     downloads.Failed(data.Value, currentModel);
 
@@ -526,8 +528,15 @@ namespace Layer8.DriverManager
             }
         }
 
+        /// <summary>The bar's second half: step 0 when a pack starts unpacking, 0.5 when it's being copied.</summary>
+        private int ExtractProgress(double step)
+        {
+            return Convert.ToInt32(50 + 50.0 * (extractedPacks + step) / Math.Max(1, totalPacks));
+        }
+
         private void CheckExtractQueueCompleted()
         {
+            ++extractedPacks;
             // if queue is still active extract next file
             if (_extractFiles.Count > 0)
             {

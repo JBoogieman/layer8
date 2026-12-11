@@ -64,7 +64,7 @@ namespace Layer8.DriverManager
                             CloseDialog();
                             return;
                         }
-                        labelInformation.Text = "Cancelling ...";
+                        labelInformation.Text = "Canceling...";
                         ReceivedRequestToClose = true;
                         Enabled = false;
                     }

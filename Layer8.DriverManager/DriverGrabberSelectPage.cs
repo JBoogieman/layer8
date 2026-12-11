@@ -366,35 +366,32 @@ namespace Layer8.DriverManager
 
         private string GetCatalog(IniData Data)
         {
-            string catalogFile = null;
-            try
+            // An INF without a [Manufacturer] or [Version] section has no catalog to name.
+            if (!Data.Sections.ContainsSection("Manufacturer") || !Data.Sections.ContainsSection("Version")) return null;
+            // The first manufacturer line names the models' sections, one per supported OS after the first comma.
+            string[] manufacturers = (Data["Manufacturer"].FirstOrDefault()?.Value ?? string.Empty).Split(',');
+            string catalog = "CatalogFile";
+            // check if we have more then one supported os
+            if (manufacturers.Length > 1)
             {
-                // set manufacturers to ini data manufacuter
-                string[] manufacturers = Data["Manufacturer"].FirstOrDefault().Value.Split(',');
-                string catalog = "CatalogFile";
-                // check if we have more then one supported os
-                if (manufacturers.Length > 1)
+                for (int i = 1; i < manufacturers.Length; i++)
                 {
-                    for (int i = 1; i < manufacturers.Length; i++)
+                    // create the os manufacurer string
+                    string test = manufacturers[0].Trim() + "." + manufacturers[i].Trim();
+                    if (Data.Sections.ContainsSection(test) && Data[test].Count != 0)
                     {
-                        // create the os manufacurer string
-                        string test = manufacturers[0].Trim() + "." + manufacturers[i].Trim();
-                        if (Data.Sections.ContainsSection(test) && Data[test].Count != 0)
-                        {
-                            // if we found driver name string break
-                            catalog = "CatalogFile." + manufacturers[i].Trim();
-                            break;
-                        }
+                        // if we found driver name string break
+                        catalog = "CatalogFile." + manufacturers[i].Trim();
+                        break;
                     }
-
                 }
 
-                // get model from os section
-                catalogFile = Data["Version"][catalog];
-                if (catalogFile == null)
-                    catalogFile = Data["Version"]["CatalogFile"];
             }
-            catch { }
+
+            // The catalog file named for that OS, or the plain one.
+            string catalogFile = Data["Version"][catalog];
+            if (catalogFile == null)
+                catalogFile = Data["Version"]["CatalogFile"];
 
             return catalogFile;
         }

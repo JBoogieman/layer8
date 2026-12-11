@@ -11,7 +11,7 @@ namespace Layer8.Device
         /// Like Ask, with a drop-down of suggestions; anything typed is accepted too. The trimmed answer, or null
         /// when the user cancels or leaves it empty.
         /// </summary>
-        public static string AskFromList(string title, string question, IEnumerable<string> suggestions, string initialAnswer)
+        public static string AskFromList(string title, string question, IEnumerable<string> suggestions, string initialAnswer, IWin32Window owner = null)
         {
             using (Form form = new Form())
             {
@@ -47,14 +47,18 @@ namespace Layer8.Device
                 form.ResumeLayout(false);
                 answer.SelectAll();
 
-                if (form.ShowDialog() != DialogResult.OK) return null;
+                if (form.ShowDialog(owner) != DialogResult.OK) return null;
                 string text = answer.Text.Trim();
                 return text.Length == 0 ? null : text;
             }
         }
 
-        /// <summary>The trimmed answer, or null when the user cancels or leaves it empty.</summary>
-        public static string Ask(string title, string question, string initialAnswer)
+        /// <summary>
+        /// The trimmed answer, or null when the user cancels or leaves it empty. With <paramref name="allowEmpty"/>,
+        /// OK on an empty box gives "" instead, so the caller can say what's missing instead of closing as if cancelled.
+        /// Pass <paramref name="owner"/> from a Layer8 window, or the box can open behind it on the console.
+        /// </summary>
+        public static string Ask(string title, string question, string initialAnswer, bool allowEmpty = false, IWin32Window owner = null)
         {
             using (Form form = new Form())
             {
@@ -80,9 +84,9 @@ namespace Layer8.Device
                 form.ResumeLayout(false);
                 answer.SelectAll();
 
-                if (form.ShowDialog() != DialogResult.OK) return null;
+                if (form.ShowDialog(owner) != DialogResult.OK) return null;
                 string text = answer.Text.Trim();
-                return text.Length == 0 ? null : text;
+                return text.Length == 0 && !allowEmpty ? null : text;
             }
         }
     }

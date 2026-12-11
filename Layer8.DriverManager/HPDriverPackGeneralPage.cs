@@ -112,7 +112,7 @@ namespace Layer8.DriverManager
                 string cabFile = Path.Combine(Path.GetTempPath(), "HPClientDriverPackCatalog.cab");
 
                 DateTime date1 = DateTime.Now;
-                DateTime date2 = DateTime.Parse(registry.ReadString("HPCatalogDownloadTime")).AddHours(1);
+                DateTime date2 = Utility.ParseSavedTime(registry.ReadString("HPCatalogDownloadTime")).AddHours(1);
                 int result = DateTime.Compare(date1, date2);
 
                 if (File.Exists(cabFile) && result < 0)
@@ -131,7 +131,7 @@ namespace Layer8.DriverManager
                     if (fileSize == webSize)
                     {
                         downloadedCatalog = true;
-                        registry.Write("HPCatalogDownloadTime", DateTime.Now.ToString());
+                        registry.Write("HPCatalogDownloadTime", DateTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture));
 
                         if (processedCatalog = ProcessCatalog())
                         {
@@ -151,10 +151,10 @@ namespace Layer8.DriverManager
                 flag = false;
                 sb.AppendLine("No driver source structure specified!");
             }
-            else if (!Utility.CheckFolderPermissions(registry.ReadString("DriverSourceFolder"), FileSystemRights.Modify))
+            else if (Utility.FolderProblem("source folder", registry.ReadString("DriverSourceFolder")) is string problemSource)
             {
                 flag = false;
-                sb.AppendLine("Access denied to source folder");
+                sb.AppendLine(problemSource);
             }
 
             if (string.IsNullOrEmpty(registry.ReadString("TempDownloadPath")))
@@ -238,7 +238,7 @@ namespace Layer8.DriverManager
 
                 downloadedCatalog = true;
 
-                registry.Write("HPCatalogDownloadTime", DateTime.Now.ToString());
+                registry.Write("HPCatalogDownloadTime", DateTime.Now.ToString("o", System.Globalization.CultureInfo.InvariantCulture));
             }
 
             progressWorker.ReportProgress(100, "Done");

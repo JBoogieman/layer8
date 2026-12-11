@@ -214,7 +214,7 @@ namespace Layer8.Device
         private const string Restart = "Power and Users > Restart Computer";
         private const string RestartService = "Fix > Restart SMS Agent Host Service";
 
-        private static readonly Regex GuidText = new Regex(@"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex GuidText = new Regex(@"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex Guids = new Regex(@"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex ExtensionError = new Regex(@"<ErrorCode>\s*(-?\d+)\s*</ErrorCode>", RegexOptions.CultureInvariant);
 
@@ -765,7 +765,9 @@ namespace Layer8.Device
 
         /// <summary>
         /// The site's record of an offline device: its client, the updates its last report called required with each
-        /// one's last install message, and the deployments that target its collections. The site keeps no scan time.
+        /// one's last install message, and the deployments that target its collections. The SMS Provider has no update
+        /// scan time: v_UpdateScanStatus has no provider class (SMS_UpdateScanStatus is "Invalid class" on 2609), and
+        /// SMS_UpdateComplianceStatus' LastStatusCheckTime doesn't move with each scan (DEV02, Dec 5: Nov 14 against a scan that day).
         /// </summary>
         internal static SitePatchFacts ReadSite(ConnectionManagerBase connection, int resourceId, string host)
         {

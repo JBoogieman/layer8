@@ -255,7 +255,7 @@ Layer8 goes only where the console is. Nothing is installed on the devices: Laye
 |---|---|
 | Client actions and client tools (Quick Status, Install Application, Find Software, BitLocker and Defender status, and so on) | Windows Management Instrumentation (WMI) |
 | Restart SMS Agent Host Service, Browse C$, Client Logs, Browse ccmcache, Collect Client Logs, Client Log in CMTrace | File and Printer Sharing (port 445 and the admin shares) |
-| Online Status | File and Printer Sharing: the Echo Request rules for ping; otherwise it falls back to port 445 |
+| Online Status | None of its own: it checks everything in this table that it can (see **Firewall ports** below). Ping needs File and Printer Sharing's Echo Request rules, but Online Status doesn't depend on it |
 | Computer Management, Event Viewer, Services | Remote Event Log Management, Remote Service Management, COM+ Network Access |
 | Recent Sign-ins | Remote Event Log Management, for its quick route: under a second a device. Without it, Recent Sign-ins finds the event log service's port closed (it asks over WMI) and reads the Security log's last 14 days over WMI instead: 8 to 25 s a device, depending on how busy its log is, and no further back than that log reaches. Unlocks need logon auditing, which is on by default |
 | Remote Desktop | Remote Desktop, and Remote Desktop turned on |
@@ -263,6 +263,24 @@ Layer8 goes only where the console is. Nothing is installed on the devices: Laye
 | Remote Assistance | Remote Assistance, and the **Configure Offer Remote Assistance** policy |
 
 Managed networks usually open WMI and File and Printer Sharing by Group Policy already, because ConfigMgr's own client push and remote tools need them. A device with WMI blocked shows **Online, but WMI is blocked** when it answers a ping or port 135 or 445, and **Offline, or its firewall blocks WMI** when it answers nothing: Windows blocks ping by default, so a fully firewalled device looks the same as one that's switched off.
+
+### Firewall ports
+
+The same list by port, from the console's computer to the device. **Online Status** checks each of these and says the first one that's blocking in its **What to fix** column, so it's the quickest way to find out what to ask the network or desktop team for.
+
+| Port | Windows Firewall rule group | What needs it | Online Status column |
+|---|---|---|---|
+| ICMP echo (ping) | File and Printer Sharing (Echo Request) | Nothing; Online Status shows it if it answers | Ping (ms) |
+| TCP 135, then a dynamic port (49152-65535) | Windows Management Instrumentation (WMI) | Almost every tool: client actions, Quick Status, System Information, Check Pending Restart, Restart Computer | WMI |
+| TCP 445 | File and Printer Sharing | Browse C$, client logs, Collect Client Logs, Restart SMS Agent Host Service | Files (C$) |
+| TCP 3389 | Remote Desktop | Remote Desktop | Remote Desktop |
+| TCP 5985 | Windows Remote Management | PowerShell Session | PowerShell |
+| TCP 2701 | Opened by the ConfigMgr client when Remote Control is on in client settings | ConfigMgr Remote Control | Remote Control |
+
+Two things the ports don't cover, which Online Status also checks:
+
+- **DNS.** Online Status looks the device up, then looks its address back up. If the address belongs to another computer (a stale DNS record), it says **Wrong computer**, because every other tool would be reading that other computer.
+- **Rights.** Port 135 can be open and WMI still refuse you: **Access denied** means the account running the console isn't a local administrator on the device.
 
 **LAPS Password** reads Active Directory, not the device, as the account running the console. For Windows LAPS, that account needs read access on the computers' OU (`Set-LapsADReadPasswordPermission`), and for an encrypted password it has to be in the group the LAPS policy names as authorized decryptors (Domain Admins unless the policy says otherwise). **Expire Now** also needs `Set-LapsADResetPasswordPermission`. Legacy LAPS uses its own (`Set-AdmPwdReadPasswordPermission`, `Set-AdmPwdResetPasswordPermission`).
 
