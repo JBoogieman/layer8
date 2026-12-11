@@ -5975,7 +5975,7 @@ $installManyChecks = {
         # The test device: each deployment that reaches it, looked up as a run's row starts (nothing is installed or run).
         if ($Device) {
             $findById = Get-Method $install 'FindById'
-            $findProgram = Get-Method $many 'FindProgram'
+            $findTaskSequence = Get-Method $many 'FindTaskSequence'
             foreach ($d in $answer.Deployments | Where-Object { $answer.Reach[$_.CollectionId] -gt 0 }) {
                 if ($d.FeatureType -eq 1) {
                     try {
@@ -5986,9 +5986,8 @@ $installManyChecks = {
                 }
                 elseif ($d.FeatureType -eq 7 -and $d.Intent -eq 2) {
                     try {
-                        $program = $findProgram.Invoke($null, @($Device, $d.PackageId))
-                        $answer.Programs += [pscustomobject]@{ Name = $d.Name; PackageId = $d.PackageId; Found = $null -ne $program; ProgramId = $(if ($program) { $program['ProgramID'] }); State = $(if ($program) { $program['EvaluationState'] }); Error = $null }
-                        if ($program) { $program.Dispose() }
+                        $program = $findTaskSequence.Invoke($null, @($Device, $d.PackageId))
+                        $answer.Programs += [pscustomobject]@{ Name = $d.Name; PackageId = $d.PackageId; Found = $null -ne $program; ProgramId = $(if ($program) { $program.ProgramId }); State = $(if ($program) { $program.State }); FromPolicy = $(if ($program) { $program.FromPolicy }); Error = $null }
                     }
                     catch { $answer.Programs += [pscustomobject]@{ Name = $d.Name; PackageId = $d.PackageId; Found = $false; Error = Get-Message $_.Exception } }
                 }
@@ -6032,6 +6031,7 @@ function Test-InstallMany {
     if ($deviceId) { foreach ($m in Get-WmiObject -ComputerName $site.Server -Namespace $site.Namespace -Query "SELECT CollectionID FROM SMS_FullCollectionMembership WHERE ResourceID = $deviceId") { $myCollections[$m.CollectionID] = $true } }
     $myApps = @{}
     $myPrograms = @{}
+    $programSource = ''
     if ($deviceId) {
         $session = $null
         try {
@@ -6039,7 +6039,15 @@ function Test-InstallMany {
             foreach ($app in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -ClassName CCM_Application -ErrorAction Stop) {
                 if ($app.IsMachineTarget) { $myApps[$app.Id] = $app.InstallState }
             }
-            foreach ($program in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -ClassName CCM_Program -ErrorAction Stop) { $myPrograms[$program.PackageID] = $program.ProgramID }
+            # CCM_Program answers only while someone is signed in; the machine policy says what's deployed either way.
+            try {
+                foreach ($program in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -ClassName CCM_Program -ErrorAction Stop) { $myPrograms[$program.PackageID] = $program.ProgramID }
+                $programSource = 'CCM_Program'
+            }
+            catch {
+                foreach ($program in Get-CimInstance -CimSession $session -Namespace 'root\ccm\Policy\Machine\ActualConfig' -ClassName CCM_TaskSequence -ErrorAction Stop) { $myPrograms[$program.PKG_PackageID] = $program.PRG_ProgramID }
+                $programSource = 'the machine policy (CCM_Program didn''t answer: nobody signed in?)'
+            }
         }
         catch { Add-Result WARN "Install many: this script's read of $InstallDevice" $_.Exception.Message }
         finally { if ($session) { Remove-CimSession -CimSession $session } }
@@ -6089,8 +6097,9 @@ function Test-InstallMany {
         $check = "Install many: task sequence $($program.Name) on $InstallDevice"
         if ($program.Error) { Add-Result FAIL $check $program.Error; continue }
         $there = $myPrograms.ContainsKey($program.PackageId)
-        if ($program.Found -and $there) { Add-Result PASS $check ("found in CCM_Program (program {0}, state {1})" -f $program.ProgramId, $program.State) }
-        elseif (-not $program.Found -and -not $there) { Add-Result WARN $check 'deployed to its collection but not in the device''s CCM_Program yet: run Machine Policy on it before the console step' }
+        $where = $(if ($program.FromPolicy) { 'in the machine policy (CCM_Program didn''t answer)' } else { "in CCM_Program, state $($program.State)" })
+        if ($program.Found -and $there) { Add-Result PASS $check ("found {0}, program {1}; this script read {2}" -f $where, $program.ProgramId, $programSource) }
+        elseif (-not $program.Found -and -not $there) { Add-Result WARN $check 'deployed to its collection but not on the device yet: run Machine Policy on it before the console step' }
         else { Add-Result FAIL $check "Layer8 found $($program.Found); the device lists it $there" }
     }
 }

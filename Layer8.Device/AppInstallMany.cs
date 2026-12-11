@@ -445,6 +445,49 @@ namespace Layer8.Device
             return Utility.GetFirstWMIInstance(clientSdk, "SELECT * FROM CCM_Program WHERE PackageID = '" + Utility.WqlText(packageId) + "'");
         }
 
+        /// <summary>A task sequence as the device knows it: the program ID to run, and where that came from.</summary>
+        internal sealed class DeviceTaskSequence
+        {
+            public string ProgramId = "*";
+            /// <summary>CCM_Program.EvaluationState, or -1 when it came from the machine policy.</summary>
+            public long State = -1;
+            /// <summary>True when CCM_Program didn't answer and the machine policy said it's deployed.</summary>
+            public bool FromPolicy;
+        }
+
+        /// <summary>
+        /// The task sequence on the device, or null when it isn't deployed there. CCM_Program answers only while
+        /// someone is signed in: with nobody signed in, the client SDK's provider fails every query of it with "Generic
+        /// failure" (CcmSDKProvider.log: it can't find the default signed-in user; DEV02, December 10), while CCM_Application
+        /// still answers. The machine policy (root\ccm\Policy\Machine\ActualConfig CCM_TaskSequence) says whether it's
+        /// deployed either way.
+        /// </summary>
+        internal static DeviceTaskSequence FindTaskSequence(string host, string packageId)
+        {
+            try
+            {
+                using (ManagementObject program = FindProgram(host, packageId))
+                {
+                    if (program == null) return null;
+                    return new DeviceTaskSequence
+                    {
+                        ProgramId = program["ProgramID"] as string ?? "*",
+                        State = program["EvaluationState"] == null ? -1 : Convert.ToInt64(program["EvaluationState"]),
+                    };
+                }
+            }
+            catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.Failed)
+            {
+                log.Debug("CCM_Program on " + host + " didn't answer (" + ex.Message + "); reading the machine policy instead");
+            }
+            ManagementScope policy = Utility.GetWMIScope(host, @"ccm\Policy\Machine\ActualConfig");
+            using (ManagementObject assignment = Utility.GetFirstWMIInstance(policy, "SELECT * FROM CCM_TaskSequence WHERE PKG_PackageID = '" + Utility.WqlText(packageId) + "'"))
+            {
+                if (assignment == null) return null;
+                return new DeviceTaskSequence { ProgramId = assignment["PRG_ProgramID"] as string ?? "*", FromPolicy = true };
+            }
+        }
+
         private static bool TaskSequenceRunning(string host)
         {
             using (ManagementObject process = Utility.GetFirstWMIInstance(Utility.GetWMIScope(host, "cimv2"), "SELECT ProcessId FROM Win32_Process WHERE Name = 'TsManager.exe'"))
@@ -453,52 +496,77 @@ namespace Layer8.Device
             }
         }
 
+        internal const string NobodySignedIn = "Not started: nobody is signed in, and the client only starts an Available task sequence for a signed-in user. Run it when someone is signed in, or deploy it Required";
+
+        private static bool AnyoneSignedIn(string host)
+        {
+            try
+            {
+                return ClientActions.SignedInUsers(Utility.GetWMIScope(host, "cimv2")).Count > 0;
+            }
+            catch (ManagementException ex)
+            {
+                log.Debug("Couldn't read who is signed in on " + host + ": " + ex.Message);
+                return true;   // can't tell: let the error say what it says
+            }
+        }
+
         /// <summary>
-        /// One device's row for a task sequence: finds it in the client's Available programs, starts it with
+        /// One device's row for a task sequence: finds it on the device, starts it with
         /// CCM_ProgramsManager.ExecuteProgram (as Install in Software Center does), then watches for up to 30 seconds
         /// for the client to pick it up: TsManager.exe starting, or the program's state changing.
         /// </summary>
         internal static string RunTaskSequenceOnDevice(string host, string packageId)
         {
-            string programId;
-            long stateBefore;
-            using (ManagementObject program = FindProgram(host, packageId))
-            {
-                if (program == null) return "Not deployed to this device as Available (or policy not received yet: run Machine Policy)";
-                programId = program["ProgramID"] as string ?? "*";
-                stateBefore = program["EvaluationState"] == null ? -1 : Convert.ToInt64(program["EvaluationState"]);
-            }
+            DeviceTaskSequence found = FindTaskSequence(host, packageId);
+            if (found == null) return "Not deployed to this device (or policy not received yet: run Machine Policy)";
             if (TaskSequenceRunning(host)) return "Not started: a task sequence is already running on this device";
 
             ManagementScope clientSdk = Utility.GetWMIScope(host, @"ccm\ClientSDK");
-            using (ManagementClass manager = new ManagementClass(clientSdk, new ManagementPath("CCM_ProgramsManager"), null))
-            using (ManagementBaseObject inParams = manager.GetMethodParameters("ExecuteProgram"))
+            try
             {
-                inParams["ProgramID"] = programId;
-                inParams["PackageID"] = packageId;
-                using (ManagementBaseObject outParams = manager.InvokeMethod("ExecuteProgram", inParams, null))
+                using (ManagementClass manager = new ManagementClass(clientSdk, new ManagementPath("CCM_ProgramsManager"), null))
+                using (ManagementBaseObject inParams = manager.GetMethodParameters("ExecuteProgram"))
                 {
-                    long code = Convert.ToInt64(outParams?["ReturnValue"] ?? 0);
-                    if (code != 0) throw new InvalidOperationException("CCM_ProgramsManager.ExecuteProgram returned error " + ErrorCodes.FormatAndDescribe(unchecked((uint)code)) + ".");
+                    inParams["ProgramID"] = found.ProgramId;
+                    inParams["PackageID"] = packageId;
+                    using (ManagementBaseObject outParams = manager.InvokeMethod("ExecuteProgram", inParams, null))
+                    {
+                        long code = Convert.ToInt64(outParams?["ReturnValue"] ?? 0);
+                        if (code != 0) throw new InvalidOperationException("CCM_ProgramsManager.ExecuteProgram returned error " + ErrorCodes.FormatAndDescribe(unchecked((uint)code)) + ".");
+                    }
                 }
             }
-            log.InfoFormat("ExecuteProgram of task sequence {0} ({1}) requested on {2}; state before {3}", packageId, programId, host, stateBefore);
+            catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.Failed && !AnyoneSignedIn(host))
+            {
+                log.Info("ExecuteProgram of task sequence " + packageId + " on " + host + " failed with nobody signed in: " + ex.Message);
+                return NobodySignedIn;
+            }
+            log.InfoFormat("ExecuteProgram of task sequence {0} ({1}) requested on {2}; state before {3}{4}", packageId, found.ProgramId, host, found.State, found.FromPolicy ? " (found in the machine policy: CCM_Program didn't answer)" : "");
 
             for (int waited = 0; waited < WatchSeconds; waited += WatchEverySeconds)
             {
                 Thread.Sleep(WatchEverySeconds * 1000);
                 if (TaskSequenceRunning(host)) return "Started: the task sequence is running";
-                using (ManagementObject program = FindProgram(host, packageId))
+                if (found.FromPolicy) continue;
+                try
                 {
-                    if (program == null) continue;
-                    long state = program["EvaluationState"] == null ? -1 : Convert.ToInt64(program["EvaluationState"]);
-                    if (state == stateBefore) continue;
-                    if (state == ProgramErrorState)
+                    using (ManagementObject program = FindProgram(host, packageId))
                     {
-                        long error = program["ErrorCode"] == null ? 0 : Convert.ToInt64(program["ErrorCode"]);
-                        return "Failed: " + (error != 0 ? ErrorCodes.FormatAndDescribe(unchecked((uint)error)) : "the client reports an error") + ". execmgr.log on the device says why";
+                        if (program == null) continue;
+                        long state = program["EvaluationState"] == null ? -1 : Convert.ToInt64(program["EvaluationState"]);
+                        if (state == found.State) continue;
+                        if (state == ProgramErrorState)
+                        {
+                            long error = program["ErrorCode"] == null ? 0 : Convert.ToInt64(program["ErrorCode"]);
+                            return "Failed: " + (error != 0 ? ErrorCodes.FormatAndDescribe(unchecked((uint)error)) : "the client reports an error") + ". execmgr.log on the device says why";
+                        }
+                        return "Started: " + ProgramStateText(state);
                     }
-                    return "Started: " + ProgramStateText(state);
+                }
+                catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.Failed)
+                {
+                    found.FromPolicy = true;   // the user signed out meanwhile: TsManager.exe is all that's left to watch
                 }
             }
             return "Asked to start; no change in " + WatchSeconds + " seconds: check Monitoring > Deployments, or execmgr.log on the device";
