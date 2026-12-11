@@ -5257,9 +5257,9 @@ $deploymentClasses = [ordered]@{
     SMS_AppDeploymentErrorAssetDetails      = @{ Need = 'AssignmentID', 'MachineID', 'MachineName', 'UserName', 'ErrorCode'; Use = @() }
     SMS_CIDeploymentUnknownAssetDetails     = @{ Need = 'AssignmentID', 'MachineID', 'MachineName', 'UserName'; Use = @() }
     SMS_SUMDeploymentAssetDetails           = @{ Need = 'AssignmentID', 'ResourceID', 'DeviceName', 'StatusType', 'StatusErrorCode', 'StatusDescription', 'StatusTime'; Use = @() }
-    SMS_DCMDeploymentCompliantAssetDetails  = @{ Need = 'AssignmentID', 'AssetID', 'AssetName', 'AssetType'; Use = 'CIName', 'BLName' }
-    SMS_DCMDeploymentNonCompliantAssetDetails = @{ Need = 'AssignmentID', 'AssetID', 'AssetName', 'AssetType'; Use = 'CIName', 'BLName' }
-    SMS_DCMDeploymentErrorAssetDetails      = @{ Need = 'AssignmentID', 'AssetID', 'AssetName', 'AssetType', 'ErrorCode'; Use = 'CIName', 'BLName', 'ErrorDescription' }
+    SMS_DCMDeploymentCompliantAssetDetails  = @{ Need = 'AssignmentID', 'AssetID', 'AssetName'; Use = 'CIName', 'BLName' }
+    SMS_DCMDeploymentNonCompliantAssetDetails = @{ Need = 'AssignmentID', 'AssetID', 'AssetName'; Use = 'CIName', 'BLName' }
+    SMS_DCMDeploymentErrorAssetDetails      = @{ Need = 'AssignmentID', 'AssetID', 'AssetName', 'ErrorCode'; Use = 'CIName', 'BLName', 'ErrorDescription' }
     SMS_ClassicDeploymentAssetDetails       = @{ Need = 'DeploymentID', 'DeviceName', 'StatusType'; Use = 'DeviceID', 'ResourceID', 'LastStatusTime', 'StatusTime', 'LastExitCode', 'ExitCode', 'LastStatusErrorCode', 'LastStatusMessageIDName', 'StatusDescription', 'LastStatusMessageDesc' }
     SMS_Collection                          = @{ Need = 'CollectionID', 'CollectionType'; Use = @() }
     SMS_CombinedDeviceResources             = @{ Need = 'ResourceID', 'IsClient', 'ClientActiveStatus', 'ClientCheckPass', 'LastPolicyRequest'; Use = @() }
@@ -5452,6 +5452,12 @@ $deploymentChecks = {
                     $rest = [Math]::Max([int](F $info 'Other') + [int](F $info 'Unknown'), [int](F $info 'Targeted') - $counted)
                     $theirs = 'success {0}, in progress {1}, error {2}, other and unknown {3}' -f (F $info 'Success'), (F $info 'InProgress'), (F $info 'Errors'), $rest
                     $detail = "$($rows.Count) rows in $([Math]::Round($watch.Elapsed.TotalSeconds, 1)) s; Layer8 $mine; the console $theirs"
+                    # A device deployment's every row names its device (1.4.0.71's baseline rows put it under User).
+                    $nameless = @($rows | Where-Object { -not (F $_ 'Device') }).Count
+                    if (-not $user) {
+                        if ($nameless) { Add-Check FAIL "$label names each device" "$nameless of $($rows.Count) rows have no device name" }
+                        elseif ($rows.Count) { Add-Check PASS "$label names each device" "$($rows.Count) rows" }
+                    }
                     if ($user) { Add-Check INFO $label "a user deployment, one row per user and device: $detail" }
                     elseif ($mine -eq $theirs) { Add-Check PASS "$label matches the console's counts" $detail }
                     else { Add-Check FAIL "$label matches the console's counts" $detail }

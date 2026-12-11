@@ -267,11 +267,12 @@ namespace Layer8.Device
 
                 case DeploymentInfo.Baseline:
                     // One row per device and CI: compliant, non-compliant (with the CI), or in error (with the CI's code).
-                    rows.Query(connection, "SELECT * FROM SMS_DCMDeploymentCompliantAssetDetails WHERE AssignmentID = " + assignment, row => BaselineRow(row, DeployState.Success));
-                    rows.Query(connection, "SELECT * FROM SMS_DCMDeploymentNonCompliantAssetDetails WHERE AssignmentID = " + assignment, row => BaselineRow(row, DeployState.NonCompliant));
+                    bool toUsers = deployment.UserCollection(connection);
+                    rows.Query(connection, "SELECT * FROM SMS_DCMDeploymentCompliantAssetDetails WHERE AssignmentID = " + assignment, row => BaselineRow(row, DeployState.Success, toUsers));
+                    rows.Query(connection, "SELECT * FROM SMS_DCMDeploymentNonCompliantAssetDetails WHERE AssignmentID = " + assignment, row => BaselineRow(row, DeployState.NonCompliant, toUsers));
                     rows.Query(connection, "SELECT * FROM SMS_DCMDeploymentErrorAssetDetails WHERE AssignmentID = " + assignment, row =>
                     {
-                        StatusRow error = BaselineRow(row, DeployState.Error);
+                        StatusRow error = BaselineRow(row, DeployState.Error, toUsers);
                         error.Error = Code(row, "ErrorCode");
                         error.ErrorText = Text(row, "ErrorDescription");
                         return error;
@@ -318,10 +319,11 @@ namespace Layer8.Device
             return list;
         }
 
-        private static StatusRow BaselineRow(IResultObject row, DeployState state)
+        private static StatusRow BaselineRow(IResultObject row, DeployState state, bool toUsers)
         {
-            // AssetType 0 is a user (a baseline deployed to users), 1 a device.
-            bool user = Int(row, "AssetType") == 0;
+            // An asset is a user when the baseline goes to a user collection. AssetType isn't used: the SDK documents
+            // 0 as a user and 1 as a device, but a device collection's rows have 0 too (Layer8 Test Baseline, Dec 10).
+            bool user = toUsers;
             string name = Text(row, "AssetName");
             string ci = Text(row, "CIName") ?? Text(row, "BLName");
             return new StatusRow
