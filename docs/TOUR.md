@@ -130,7 +130,7 @@ BitLocker: each drive's protection, encryption, method and kinds of key protecto
 
 ![LAPS Password for a device: the account, a hidden password, when it changed and expires, and that it's stored as Windows LAPS, encrypted](images/tour/laps-password.png)
 
-**Install Application**: the apps deployed to the device and where each one stands, with the meaning of any error code. Install starts the selected one now, like Software Center.
+**Install Application**: the apps deployed to the device and where each one stands, with the meaning of any error code. Install starts the selected one now, like Software Center. Task Sequence... opens the picker below for this one device, to run a task sequence deployed to it.
 
 ![Install Application for a device: three deployed apps, one failed with error 1603 (0x643), fatal error during installation](images/tour/install-application.png)
 

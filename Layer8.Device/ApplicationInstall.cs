@@ -28,11 +28,11 @@ namespace Layer8.Device
             {
                 // A collection, or more than one device: pick a deployment from the site and run it on all of them.
                 if (selectedObject.ObjectClass == "SMS_Collection" || selectedObject.Count > 1) AppInstallMany.ShowCore(action, selectedObject);
-                else ShowCore(selectedObject);
+                else ShowCore(action, selectedObject);
             });
         }
 
-        private static void ShowCore(IResultObject selectedObject)
+        private static void ShowCore(ActionDescription action, IResultObject selectedObject)
         {
             string name = selectedObject["Name"].StringValue;
             if (!RemoteTools.IsComputerName(name))
@@ -40,10 +40,15 @@ namespace Layer8.Device
                 MessageBox.Show(name + " isn't a computer name.", "Install Application", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
+            bool taskSequence;
             using (ApplicationsDialog dialog = new ApplicationsDialog(name))
             {
                 dialog.ShowDialog();
+                taskSequence = dialog.WantsTaskSequence;
             }
+            // Task sequences aren't in this list (CCM_Application): Task Sequence... opens the many-devices picker on
+            // this one device, which lists the site's task sequence deployments too.
+            if (taskSequence) AppInstallMany.ShowCore(action, selectedObject);
         }
 
         internal sealed class DeployedApp
@@ -306,6 +311,9 @@ namespace Layer8.Device
             private readonly Button repair;
             private bool fitting, fitQueued;
 
+            /// <summary>Task Sequence... was clicked: the caller opens the picker for this device.</summary>
+            public bool WantsTaskSequence { get; private set; }
+
             public ApplicationsDialog(string host)
             {
                 this.host = host;
@@ -315,7 +323,7 @@ namespace Layer8.Device
                 AutoScaleMode = AutoScaleMode.Font;
                 Text = "Install Application: " + host;
                 ClientSize = new Size(860, 340);
-                MinimumSize = new Size(480, 260);
+                MinimumSize = new Size(600, 260);
                 StartPosition = FormStartPosition.CenterParent;
                 ShowInTaskbar = false;
                 MinimizeBox = false;
@@ -356,10 +364,16 @@ namespace Layer8.Device
                 status = new Label
                 {
                     Location = new Point(12, 302),
-                    Size = new Size(430, 26),
+                    Size = new Size(324, 26),
                     Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
                     AutoEllipsis = true,
                     Text = "Loading...",
+                };
+                Button taskSequence = new Button { Text = "Task Sequence...", Location = new Point(343, 302), Size = new Size(100, 23), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
+                taskSequence.Click += (s, e) =>
+                {
+                    WantsTaskSequence = true;
+                    Close();
                 };
                 uninstall = new Button { Text = "Uninstall", Location = new Point(449, 302), Size = new Size(75, 23), Anchor = AnchorStyles.Bottom | AnchorStyles.Right, Enabled = false };
                 uninstall.Click += (s, e) => EnforceSelected("Uninstall");
@@ -371,7 +385,7 @@ namespace Layer8.Device
                 refresh.Click += (s, e) => Reload();
                 Button close = new Button { Text = "Close", DialogResult = DialogResult.Cancel, Location = new Point(773, 302), Size = new Size(75, 23), Anchor = AnchorStyles.Bottom | AnchorStyles.Right };
 
-                Controls.AddRange(new Control[] { intro, list, status, uninstall, repair, install, refresh, close });
+                Controls.AddRange(new Control[] { intro, list, status, taskSequence, uninstall, repair, install, refresh, close });
                 CancelButton = close;
                 ResumeLayout(false);
                 PerformLayout();
