@@ -109,7 +109,10 @@ function Build-Report {
     $maxWidth = 7.5
     foreach ($d in $def.DataSets) {
         $sql = Read-Layer8Query (Join-Path $root ('Queries\' + $d.Query))
-        $sets += New-DataSet -Name $d.Name -Sql $sql -Params @('UserSIDs', 'CollID') -Fields (@($d.Columns) | ForEach-Object { $_.Field })
+        $fields = @(@($d.Columns) | ForEach-Object { $_.Field })
+        # A field the header uses (DataAsOf) must be declared too, even if no column shows it.
+        if ($def.ContainsKey('DataAsOf') -and $def.DataAsOf.DataSet -eq $d.Name -and $fields -notcontains $def.DataAsOf.Field) { $fields += $def.DataAsOf.Field }
+        $sets += New-DataSet -Name $d.Name -Sql $sql -Params @('UserSIDs', 'CollID') -Fields $fields
         $body += New-Textbox -Name "head_$($d.Name)" -Value $d.Heading -Top $top -Left 0 -Width 7.5 -Height 0.3 -Size '11pt' -Weight 'Bold'
         $top += 0.32
         $t = New-Tablix -DataSet $d -Top $top

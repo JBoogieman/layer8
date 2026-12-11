@@ -34,5 +34,6 @@ Each date column a report shows is listed here with whether it's UTC or the site
 ## Reports (`Definitions\<Report>.psd1` builds `Rdl\<Report>.rdl`)
 
 - Never edit an `.rdl` by hand; edit the definition or the query and run `Build-Layer8Reports.ps1`. The linter fails a report that doesn't match (R07).
+- Every `Fields!X.Value` in a report must be a field its dataset declares (R10); the report server refuses the upload otherwise. Found on the first lab deploy, Dec 11, 2026.
 - Every report gets, from the build: the ConfigMgr shared data source (R05), `UserTokenSIDs` then `UserSIDs` as the first two parameters, both internal so no URL can set them (R02), the `SrsResources` code module (R03), a 300-second timeout on every dataset (R04), the collection picker, a header with the collection and the data's newest time, and a footer with the Layer8 version (R06).
 - Tier: **default** needs only what a stock site collects. **extra** needs an inventory class or collector a stock site doesn't have; its name and README entry say so.
