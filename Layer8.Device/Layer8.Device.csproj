@@ -105,6 +105,8 @@
     <Compile Include="HealthCheck.cs" />
     <Compile Include="HealthDashboard.cs" />
     <Compile Include="HealthRun.cs" />
+    <Compile Include="DiskHealth.cs" />
+    <Compile Include="ProfileCleanup.cs" />
     <Compile Include="Tile.cs" />
     <Compile Include="ADCleanup.cs" />
     <Compile Include="ADCleanupDialog.cs">
@@ -119,6 +121,9 @@
     <Compile Include="RestartSchedule.cs" />
     <Compile Include="Reachability.cs" />
     <Compile Include="ProcessReader.cs" />
+    <Compile Include="StartupReader.cs" />
+    <Compile Include="EventReader.cs" />
+    <Compile Include="ClientSettingsReader.cs" />
     <Compile Include="RegistryBrowser.cs" />
     <Compile Include="RecentSignIns.cs" />
     <Compile Include="Warranty.cs" />
@@ -138,6 +143,8 @@
     <Compile Include="ApplicationInstall.cs" />
     <Compile Include="AppInstallMany.cs" />
     <Compile Include="DeploymentRetry.cs" />
+    <Compile Include="DeploymentStatus.cs" />
+    <Compile Include="AppDiagnosis.cs" />
     <Compile Include="ErrorCodes.cs" />
     <Compile Include="ErrorLookup.cs" />
     <Compile Include="ResultClientHealthControl.cs">

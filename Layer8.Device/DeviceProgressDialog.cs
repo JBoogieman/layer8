@@ -36,8 +36,8 @@ namespace Layer8.Device
         // a 5,000-device collection opened 5,000 connections together; this keeps the console and the network calm.
         private readonly SemaphoreSlim slots = new SemaphoreSlim(Layer8Settings.DevicesAtOnce);
         // The quick offline check (Layer8 Settings), read once per run. Online Status does its own, fuller check.
-        // Recent Sign-ins and Why Isn't It Patched? do the quick one themselves, so that an offline device gets the
-        // site's record instead.
+        // Recent Sign-ins, Why Isn't It Patched? and Why Isn't It Installed? do the quick one themselves, so that an
+        // offline device gets the site's record instead.
         private readonly bool checkReachable;
         private readonly int reachableMs = Layer8Settings.ReachableSeconds * 1000;
 
@@ -122,7 +122,8 @@ namespace Layer8.Device
             this.actionName = actionName;
             this.run = run;
             checkReachable = Layer8Settings.CheckReachable && actionName != nameof(ClientActions.OnlineStatus) && actionName != nameof(ClientActions.RecentSignIns)
-                && actionName != nameof(ClientActions.WhyNotPatched) && actionName != nameof(ClientActions.Warranty) && actionName != nameof(ClientActions.CheckPendingRestart);
+                && actionName != nameof(ClientActions.WhyNotPatched) && actionName != nameof(ClientActions.Warranty) && actionName != nameof(ClientActions.CheckPendingRestart)
+                && actionName != AppDiagnosis.ActionName;
 
             Title = title ?? action.DisplayName;
 

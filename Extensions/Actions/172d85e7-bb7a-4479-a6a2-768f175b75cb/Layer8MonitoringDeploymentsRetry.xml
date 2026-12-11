@@ -1,0 +1,70 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<ActionDescription NamespaceGuid="58ACA788-534C-40A7-875E-500A39893EC8" Class="Group" SelectionMode="Single" DisplayName="Layer8" MnemonicDisplayName="Layer8" Description="Layer8 tools for this task sequence deployment" NodeInConsole="172d85e7-bb7a-4479-a6a2-768f175b75cb" RibbonDisplayType="TextAndSmallImage">
+  <ShowOn>
+    <string>DefaultHomeTab</string>
+    <string>ContextMenu</string>
+  </ShowOn>
+  <ImagesDescription>
+    <ResourceAssembly>
+      <Assembly>Layer8.dll</Assembly>
+      <Type>Layer8.Properties.Resources.resources</Type>
+    </ResourceAssembly>
+    <ImageResourceName>tools</ImageResourceName>
+  </ImagesDescription>
+  <ActionGroups>
+    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Deployment Status" MnemonicDisplayName="Deployment Status" Description="Every device of this deployment and where it stands (success, in progress, error with its meaning, requirements not met, unknown), as of the site's last summarization, with counts you can click, filter, copy and export" NodeInConsole="172d85e7-bb7a-4479-a6a2-768f175b75cb" RibbonDisplayType="TextAndSmallImage">
+      <ShowOn>
+        <string>DefaultHomeTab</string>
+        <string>ContextMenu</string>
+      </ShowOn>
+      <ImagesDescription>
+        <ResourceAssembly>
+          <Assembly>Layer8.dll</Assembly>
+          <Type>Layer8.Properties.Resources.resources</Type>
+        </ResourceAssembly>
+        <ImageResourceName>tools</ImageResourceName>
+      </ImagesDescription>
+      <ActionAssembly>
+        <Assembly>Layer8.Device.dll</Assembly>
+        <Type>Layer8.Device.DeploymentStatus</Type>
+        <Method>Show</Method>
+      </ActionAssembly>
+    </ActionDescription>
+    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Error Lookup..." MnemonicDisplayName="Error Lookup" Description="What an error code means: ConfigMgr, Windows Update, Windows and installer codes" NodeInConsole="172d85e7-bb7a-4479-a6a2-768f175b75cb" RibbonDisplayType="TextAndSmallImage">
+      <ShowOn>
+        <string>DefaultHomeTab</string>
+        <string>ContextMenu</string>
+      </ShowOn>
+      <ImagesDescription>
+        <ResourceAssembly>
+          <Assembly>Layer8.dll</Assembly>
+          <Type>Layer8.Properties.Resources.resources</Type>
+        </ResourceAssembly>
+        <ImageResourceName>tools</ImageResourceName>
+      </ImagesDescription>
+      <ActionAssembly>
+        <Assembly>Layer8.Device.dll</Assembly>
+        <Type>Layer8.Device.Device</Type>
+        <Method>OpenErrorLookup</Method>
+      </ActionAssembly>
+    </ActionDescription>
+    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Layer8 Settings..." MnemonicDisplayName="Layer8 Settings" Description="Devices contacted at once, the quick offline check and the log level" NodeInConsole="172d85e7-bb7a-4479-a6a2-768f175b75cb" RibbonDisplayType="TextAndSmallImage">
+      <ShowOn>
+        <string>DefaultHomeTab</string>
+        <string>ContextMenu</string>
+      </ShowOn>
+      <ImagesDescription>
+        <ResourceAssembly>
+          <Assembly>Layer8.dll</Assembly>
+          <Type>Layer8.Properties.Resources.resources</Type>
+        </ResourceAssembly>
+        <ImageResourceName>tools</ImageResourceName>
+      </ImagesDescription>
+      <ActionAssembly>
+        <Assembly>Layer8.Device.dll</Assembly>
+        <Type>Layer8.Device.Device</Type>
+        <Method>OpenSettings</Method>
+      </ActionAssembly>
+    </ActionDescription>
+  </ActionGroups>
+</ActionDescription>

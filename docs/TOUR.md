@@ -14,7 +14,9 @@ Right-click a device, **Layer8**: **Health Dashboard** first, then everything el
 
 ## Health Dashboard
 
-Right-click a device collection, **Health Dashboard** (or select devices, **Layer8** > **Health Dashboard**): one live pass over every device. The tiles fill in as devices answer. Click one to show just those devices; click it again, or **Devices**, for all of them. Hover over a tile for its rule. On Missing updates and Not scanning, **Why?** runs Why Isn't It Patched? on the devices the tile shows, without asking, since it only reads. The grid sorts on any column, filters as you type, and Copy and Export take what's shown. Double-click a device for System Information. Right-click selected devices to check them again, or to run a client action on them: the console's own (policy and inventory cycles, update scans and installs, Send Message, restarts, client health and repair, Defender quick scan, Find Software), with the same questions before anything that changes a device and the same progress window. The check itself only reads.
+Right-click a device collection, **Health Dashboard** (or select devices, **Layer8** > **Health Dashboard**): one live pass over every device. The tiles fill in as devices answer. Click one to show just those devices; click it again, or **Devices**, for all of them. Hover over a tile for its rule. On Missing updates and Not scanning, **Why?** runs Why Isn't It Patched? on the devices the tile shows, without asking, since it only reads. The grid sorts on any column, filters as you type, and Copy and Export take what's shown. Double-click a device for System Information. Right-click selected devices to check them again, or to run a client action on them: the console's own (policy and inventory cycles, update scans and installs, Send Message, restarts, client health and repair, Defender quick scan, Find Software, Warranty), with the same questions before anything that changes a device and the same progress window. The check itself only reads.
+
+**Free Up Space** (1.5) is the Low disk tile's fix, on the workstations it shows. Tick what to free: user profiles nobody has signed out of in 90 days (Layer8 Settings), the client cache, or both. Layer8 first reads what each device would lose, then asks once, naming every profile on every device; on more than one device you type the count too. A profile goes the Windows way (the same delete as System Properties > User Profiles), so its files are gone for good. Never deleted: anyone signed in or a profile in use, Windows' own profiles, the built-in Administrator, one whose last sign-out can't be read, or anything on a server. The age is the last sign-out Windows records, not the profile's "last used" date, which Windows updates touch on every profile. Each row then says how much C: gained ("Freed 6.2 GB"), which profiles went, and any Windows refused.
 
 Each full run on a collection is kept for your Windows account (in `%LOCALAPPDATA%\Layer8\Dashboard`, one small file per collection), so the next run shows what changed: the **Since last run** column says what's new and what's gone on each device, the **Changed** tile counts those devices, and once a run ends each tile shows how its count moved ("+1"), with the last run's count in its hover text. Check Again on a few devices, and a run stopped early, aren't kept. Selected devices, rather than a collection, aren't compared.
 
@@ -24,6 +26,7 @@ Each full run on a collection is kept for your Windows account (in `%LOCALAPPDAT
 | Changed | its issues aren't the ones the collection's last full run found, or it wasn't in that run |
 | Restart pending | ConfigMgr, Windows servicing or Windows Update is waiting on a restart |
 | Low disk | C: has less than 10 GB free |
+| Disk health | a physical disk says it's failing: Windows' Storage health is Warning or Unhealthy (the Disk health column says which disk and why), or its SMART data predicts a failure |
 | BitLocker off | C: isn't protected: BitLocker off, or protection suspended |
 | Defender | antivirus or real-time protection is off, or the signatures are more than 7 days old (not counted when Defender is passive behind another antivirus) |
 | Blue screen | Windows wrote a crash dump in the last 14 days (read from the minidump folder; the column shows when, and the stop code) |
@@ -33,6 +36,7 @@ Each full run on a collection is kept for your Windows account (in `%LOCALAPPDAT
 | Client | there's no ConfigMgr client, its service (CcmExec) isn't running, or it's in provisioning mode |
 | Not reporting | the site hasn't had a policy request from its client in 7 days or more (read from the site, so it counts offline devices too) |
 | Long uptime | it's been up 14 days or more |
+| Battery worn | a battery holds less than 60% of the charge it was built to hold (the Battery column shows each device's share; devices without one say None and aren't counted) |
 | Couldn't check | it answered but couldn't be checked (access denied, a WMI error), or one check couldn't be read; the Issues column says which |
 
 ![Health Dashboard on All Systems: tiles counting offline, BitLocker off and client problems over one row per device](images/tour/health-dashboard.png)
@@ -90,13 +94,21 @@ Every client action opens a window like these, with one answer per device: done,
 
 ## One device
 
-**System Information**: one window instead of remoting in. Reading changes nothing on the device; the exceptions are Uninstall on the Programs tab and End Process on the Processes tab, and both ask first.
+**System Information**: one window instead of remoting in. Reading changes nothing on the device; the exceptions are Uninstall on the Programs tab, End Process on the Processes tab and Delete on the Profiles tab, and each asks first.
 
 ![System Information for a device, Overview tab: model, BIOS, Windows version and build, uptime, last restart, processor, memory, free space, IP address, battery and client version](images/tour/system-information-overview.png)
 
-The other tabs (programs, updates, services, processes, drivers, profiles, sign-ins, local administrators, registry) work the same way: sort, filter as you type, copy or export what's shown. On Programs, select a Windows Installer program and click **Uninstall...** to remove it quietly; Layer8 asks first, waits for msiexec, and puts the result in the status line.
+The other tabs (programs, updates, services, startup, processes, drivers, profiles, sign-ins, events, local administrators, client settings, registry) work the same way: sort, filter as you type, copy or export what's shown. On Programs, select a Windows Installer program and click **Uninstall...** to remove it quietly; Layer8 asks first, waits for msiexec, and puts the result in the status line.
 
 **Processes** lists what's running with its user, memory, a one-second CPU sample, start time and command line. **End Process...** ends the selected ones after asking. It won't end Windows' core processes or the ConfigMgr client (CcmExec, which has Restart SMS Agent Host Service), and it checks each process is still the one you saw, since Windows reuses process IDs.
+
+**Profiles** lists each user profile with **Last sign-out** (when Windows last unloaded it, the date Free Up Space goes by) beside Windows' own Last used, which Windows updates touch on every profile. **Delete...** removes the selected profiles the Windows way after asking, with the same never-list as Free Up Space: nothing in use, Windows' own, the built-in Administrator, one used inside Layer8 Settings' days (90), or on a server. Their files are gone for good.
+
+**Startup** lists what runs on its own: scheduled tasks (what each runs, when, as whom, when it last ran and how that went, and when it runs next) and the programs Windows starts at sign-in (the Run keys and Startup folders). Windows' own 150-odd tasks are hidden until you tick **Show Windows' own**. Layer8's own scheduled restart shows here as \Layer8\Restart.
+
+**Events** lists errors and warnings from the System and Application logs, newest first, for the last 24 hours, 3 days or 7 days. **Critical only** narrows it to what "why did it crash" needs: Windows' Critical events, unexpected shutdowns, blue screens and disk errors. Times are the device's clock; hover a row for yours and the whole message, and Copy takes the whole message too. When the device's firewall blocks the event log service, it reads over WMI instead, slower and up to 500 events a log, and says so.
+
+**Client Settings** shows what the ConfigMgr client actually got, one row per setting (policy polling, restart countdown, update scans, inventory schedules, cache size, remote control, BITS and more), and **From**: the client setting that won it. That's the custom device setting with the lowest priority number that's deployed to one of the device's collections and configures that area, otherwise Default Client Settings. When a setting changed on the site after the client last asked for policy, the status line says so: run Machine Policy to bring it in. Device settings only. On a device without the client, such as the site server, it says so instead.
 
 **Registry** browses the device's registry, read-only. Type or paste a key (regedit's paths work), or pick one from **Jump to** (Uninstall, Run, Policies, the ConfigMgr client); double-click a key to open it, **Up** to go back. **Find...** searches key names, value names and text below the current key, up to 5 levels and 2,000 keys so it answers in seconds. Nothing on the tab can change the registry.
 
@@ -128,7 +140,11 @@ BitLocker: each drive's protection, encryption, method and kinds of key protecto
 
 ## Deployments
 
-Monitoring > Deployments, right-click a deployment, **Layer8**: Retry Failed Devices re-runs the deployment on every device in error. Copy Failed Devices copies them with their error codes, ready to paste into Excel. Delete removes the deployment.
+Monitoring > Deployments, right-click an application or package deployment, **Layer8**. For a software update, baseline or task sequence deployment, use the Deployments tab of its software update group (or update), baseline or task sequence: the console doesn't offer an extension's menu on those rows in Monitoring. Retry Failed Devices re-runs the deployment on every device in error. Copy Failed Devices copies them with their error codes, ready to paste into Excel. Delete removes the deployment.
+
+**Deployment Status** lists every device of the deployment and where it stands: Success (Compliant for updates and baselines), In progress, Error with the code and what it means, Requirements not met, Non-compliant (baselines) and Unknown (no status yet), with the last status time and, for a user deployment, the user. Tiles count each state; click one to see just those devices. Filter, sort, Copy and Export (CSV) as everywhere else. On the Error tile, **Retry Failed** is Retry Failed Devices, with its question. It works for applications, software updates and update groups, baselines, packages and task sequences. The numbers are the site's summarized status, so the window says when the site last summarized the deployment.
+
+**Why Isn't It Installed?** (application deployments) is Why Isn't It Patched?'s twin: one verdict per device, the first that fits, in this order: Can't reach, No client (or the client service stopped, or provisioning mode), No policy yet, Requirements not met, Waiting on a dependency, Content, Waiting (a maintenance window, or a deadline still ahead), Install failed (with the error's meaning; 0x87D00324 says to check the detection rule), In progress or Restart pending, Overdue, not started, Available only, Installed. Why names the menu item to use next. It asks the devices that aren't installed, or all of them with a tick, and is also the **Why?** button in Deployment Status. An offline device gets the site's last report, labelled as the site's; so does every device of a user deployment, because only machine-targeted apps can be read remotely. It only reads: nothing is installed or evaluated.
 
 Monitoring > Distribution Status: **Redistribute Failed Content** and **Copy Failed Distribution Points**.
 
@@ -166,6 +182,6 @@ Software Library > Driver Packages, **Layer8** on the ribbon: the Driver Package
 
 ## Settings
 
-**Layer8 Settings** (on the Layer8 menus): how many devices to contact at once, when to ask before a big run, the quick check that each device answers, and the log level. A second page sets the Health Dashboard's low disk, long uptime, not reporting, blue screen, not scanning and Windows behind tiles, and a third the AD Cleanup Report's number of days and the OU its Move to OU offers first. They're saved for your Windows account. **Export** and **Import** on the General page put every page's settings in one file, so a team's consoles can match; your log level stays your own, and Import asks first and says what it changed.
+**Layer8 Settings** (on the Layer8 menus): how many devices to contact at once, when to ask before a big run, the quick check that each device answers, and the log level. A second page sets the Health Dashboard's low disk, long uptime, not reporting, blue screen, not scanning, Windows behind and battery worn tiles, and how long a profile goes unused before Free Up Space offers to delete it, and a third the AD Cleanup Report's number of days and the OU its Move to OU offers first. They're saved for your Windows account. **Export** and **Import** on the General page put every page's settings in one file, so a team's consoles can match; your log level stays your own, and Import asks first and says what it changed.
 
 ![Layer8 Settings: 32 devices at once, ask before more than 100, check that each device answers within 2 seconds, log level Info](images/tour/layer8-settings.png)

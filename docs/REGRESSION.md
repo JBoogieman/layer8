@@ -212,12 +212,18 @@ Files: `Layer8.Device/ClientCache.cs`, `Layer8.Device/ResultCacheControl*`, `Lay
 - [ ] **Client Cache sorting** (issue #3): Size sorts by size both ways (3 KB below 8 MB below 670 MB, whatever the decimal separator), and Last Used by date, not by day of the month. The arrow follows the sorted column.
 - [ ] **Device tabs sort by value (1.5):** on a device's properties, Maintenance Windows' Upcoming list sorts by date (not weekday name) and shows each window's next start in one format, "None ahead" for a one-off in the past; Software Updates sorts Article ID as numbers; Software Update Compliance, Collections, Client Health and Driver Compliance sort on a header click, with the arrow.
 
-### J. Deployments: Retry, Copy Failed, Delete, Redistribute
+### J. Deployments: Status, Why Isn't It Installed?, Retry, Copy Failed, Delete, Redistribute
 
-Files: `Layer8.Device/DeploymentRetry.cs`, `Layer8.Device/ContentRedistribute.cs`, `Layer8.Device/ErrorCodes.cs`, `Extensions/Actions/d1621955-*/*`, `Extensions/Actions/14214306-*/*`, `Extensions/Actions/*/Layer8*Msg.xml`
+Files: `Layer8.Device/DeploymentRetry.cs`, `Layer8.Device/DeploymentStatus.cs`, `Layer8.Device/AppDiagnosis.cs`, `Layer8.Device/ContentRedistribute.cs`, `Layer8.Device/ErrorCodes.cs`, `Extensions/Actions/d1621955-*/*` (Monitoring > Deployments, apps and packages), `Extensions/Actions/*/Layer8MonitoringDeploymentsRetry.xml` (the Deployments tabs: 172d85e7 task sequences, 16d43bdd baselines, aa1cf6ab update groups, eaf4069d updates), `Extensions/Actions/14214306-*/*`, `Extensions/Actions/*/Layer8*Msg.xml`
 
 The test data comes from `tools\New-Layer8LabTestData.ps1`. Retry uses summarized status, so run Summarization first.
 
+The script's Deployments section checks the site's classes and columns, Why Isn't It Installed?'s rules, each deployment's rows against the console's counts, and Why Isn't It Installed? on each device of the app deployments (and offline). These steps are what it can't see.
+
+- [ ] **Deployment Status (1.5)** on Layer8 Fail App: the tiles' counts match the console's own Deployment Status for it; the Error tile shows the clients in Error with 1603 (0x643) and its meaning; the status line says "As of" the site's last summarization. Export opens in Excel with the same rows. Retry Failed on the Error tile asks first; No runs nothing.
+- [ ] **Deployment Status on the other kinds (1.5):** a software update deployment (Compliant, Unknown), a baseline (Non-compliant names the CI), a package or task sequence. Each opens with rows, or says the site has none.
+- [ ] **Why Isn't It Installed? (1.5)** on Layer8 Fail App: the question offers the devices that aren't installed (tick for all); the client in Error says Install failed with 1603's meaning and AppEnforce.log; a client where it's installed says Installed. With the second client switched off: Can't reach, with the site's last word. The Why? button in Deployment Status runs it on the selected rows.
+- [ ] **Menus (1.5):** in Monitoring > Deployments, an app deployment's Layer8 menu (just above Refresh) has Deployment Status and Why Isn't It Installed?; on a package deployment Why, Retry and Copy Failed are greyed out. Update, baseline and task sequence rows there have no Layer8 menu (the console doesn't load one there). On the Deployments tab of Layer8 Test TS: Deployment Status, Error Lookup, Layer8 Settings. Of Layer8 Test Baseline: Deployment Status, Retry Failed, Copy Failed, Re-evaluate Non-compliant. Of the 2026-11 Cumulative Update's software update group, and of the update itself: Deployment Status, Retry Failed, Copy Failed. Deployment Status from each opens the same window as from Monitoring. The script's Menus section checks each copy, and its Deployments section that an update tab's row finds its deployment.
 - [ ] **Copy Failed Devices:** on Layer8 Fail App it groups devices by error code ("2 x 1603 (0x643): Fatal error during installation", one per client in Error).
 - [ ] **Changes something:** Retry Failed Devices on the Required and the Available app deployment, with a client in Error.
 - [ ] **Changes something** (the site): Monitoring > Deployments > Delete on a throwaway app deployment.
@@ -232,18 +238,21 @@ Files: `Layer8/AddResourcesListDialog*`, `Layer8/RemoveResourcesListDialog*`, `E
 
 ### L. System Information
 
-Files: `Layer8.Device/SystemInfo.cs`, `Layer8.Device/ProcessReader.cs`, `Layer8.Device/RegistryBrowser.cs`, `Extensions/Actions/*/Layer8Devices.xml`
+Files: `Layer8.Device/SystemInfo.cs`, `Layer8.Device/ProcessReader.cs`, `Layer8.Device/RegistryBrowser.cs`, `Layer8.Device/StartupReader.cs`, `Layer8.Device/EventReader.cs`, `Layer8.Device/ClientSettingsReader.cs`, `Extensions/Actions/*/Layer8Devices.xml`
 
-- [ ] **Both clients:** all ten tabs load, Sign-ins (since 1.2.0.36), Processes and Registry (1.5) among them.
+- [ ] **Both clients:** all thirteen tabs load, Sign-ins (since 1.2.0.36), Processes, Registry, Startup, Events and Client Settings (1.5) among them.
+- [ ] **Startup (1.5):** the second client's tasks outside \Microsoft\ (Edge's updaters, OneDrive's, the client's SensorFramework logon task) with what they run, their triggers and their last run (a disabled one, such as SoftLandingTriggerTask, has no Next run); the status line counts Windows' own as hidden. **Show Windows' own** lists all of them (about 250 on the second client) within a few seconds. \Layer8\Restart shows while a restart is scheduled. The script's Tools section checks the tasks and Run at sign-in rows against Task Scheduler and Win32_StartupCommand, and its Security section that the reader only reads.
+- [ ] **Events (1.5):** the second client's errors and warnings for the last 24 hours, newest first, with the Layer8Test 999 warning the script writes there; the range drop-down reads again for 3 and 7 days, and **Critical only** keeps only Critical and the crash events. Hovering a row shows your time and the whole message; Copy takes the whole message, and a multi-line one (DCOM 10016) pastes into Excel as one cell. The script checks the count against the event logs.
+- [ ] **Client Settings (1.5):** the second client's settings grouped by area, in words ("Every 1 hour", "90 minutes"), From "Default Client Settings" for each in the lab (it has no custom client settings), except Cache size, which is "The client (not set by client settings)" while Configure client cache size is No. Opened from the dashboard (double-click), From shows "-" and the status line says to open it from the device's menu. The script checks the values against the client's policy and From against the site, and that the site server (no client) gets a one-line note instead of an error.
 - [ ] **Processes (1.5):** CcmExec.exe is there as NT AUTHORITY\SYSTEM; CPU % and Memory sort as numbers. End Process on lsass.exe or CcmExec.exe says why it won't, and runs nothing.
 - [ ] **Changes something: End Process (1.5).** Start Notepad on the second client, then End Process on it: the question names it, its PID and user, No is the default, and Yes says "notepad.exe (PID n) ended" and the list refreshes without it.
-- [ ] **Registry (1.5):** opens at HKLM\SOFTWARE; Jump to > Uninstall lists the uninstall keys, and double-clicking the ConfigMgr client's key shows its DisplayName and UninstallString. Up goes back. Pasting `Computer\HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\SMS` works; `HKCU\Software` says it can't. Find... "SmsClientVersion" below HKLM\SOFTWARE\Microsoft\SMS lists its hit as a full path (Mobile Client), double-clicking it opens that key,, and the status line says how many keys it searched. Copy key path copies the key. The script's Security section checks the tab only calls StdRegProv's Enum and Get methods.
+- [ ] **Registry (1.5):** opens at HKLM\SOFTWARE; Jump to > Uninstall lists the uninstall keys, and double-clicking the ConfigMgr client's key shows its DisplayName and UninstallString. Up goes back. Pasting `Computer\HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\SMS` works; `HKCU\Software` says it can't. Find... opens in front of System Information (1.4.0.65); "SmsClientVersion" below HKLM\SOFTWARE\Microsoft\SMS lists its hit as a full path (Mobile Client), double-clicking it opens that key, and the status line says how many keys it searched. Copy key path copies the key. The script's Security section checks the tab only calls StdRegProv's Enum and Get methods.
 - [ ] **Overview against the script:** its build, C: and client version match the script's columns. Its uptime is read from the counter first, so on the second client it can differ from the dashboard by about 10 minutes, because that client's clock was set after it booted.
 - [ ] **Programs:** lists the 64-bit programs once each, the ConfigMgr client and the Teams Meeting Add-in among them.
-- [ ] **Filter, sorting and Export:** filtering works, sorting goes both ways with an arrow, and Export writes the filtered rows in sorted order.
+- [ ] **Filter, sorting and Export:** filtering works, on Startup too (its Run at sign-in rows have empty cells; 1.4.0.65 closed the console there), sorting goes both ways with an arrow, and Export writes the filtered rows in sorted order.
 - [ ] **Uninstall, maximized,** next to the Filter box:
   - Edge "wasn't installed by Windows Installer", and nothing is run.
-  - The Teams add-in "was installed for one user ... Nothing was run".
+  - The Teams add-in on the first client "was installed for one user ... Nothing was run". (On the second client it's installed for the whole device, so it asks the real question: answer No.)
 - [ ] **Changes something:** uninstalling a test copy of Layer8.msi. The question shows the exact msiexec command, then "Uninstalled Layer8 ...", and the list refreshes without it.
 - [ ] **Changes something:** the test MSIs.
   - The one that asks for a restart: "needs a restart to finish".
@@ -449,6 +458,26 @@ Everything else is built on these, so a change here can touch any section.
 Files: `SharedAssemblyInfo.cs`, `docs/*`, `README.md`, `SECURITY.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `LICENSE`, `.github/*`, `*.gitignore`, `*.gitattributes`, `Extensions.Dev/*`, `tools/Test-Layer8Regression.ps1`, `tools/Test-Layer8Console.ps1`, `tools/Layer8Uia.cs`, `tools/New-Layer8LabTestData.ps1`, `tools/New-Layer8ScaleRecords.ps1`, `tools/Prepare-Layer8LabClient.ps1`
 
 Nothing beyond the every-build steps. When the console runner changes (`Test-Layer8Console.ps1`, `Layer8Uia.cs`), run it once without `-WithFixes`, and with it too when its fix steps changed.
+
+### AD. Health Dashboard: Free Up Space, Disk health and Battery worn
+
+Files: `Layer8.Device/ProfileCleanup.cs`, `Layer8.Device/DiskHealth.cs`, `Layer8.Device/HealthCheck.cs`, `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/SystemInfo.cs`, `Layer8/HealthDashboardOptionsControl.cs`, `Layer8/Layer8Settings.cs`
+
+Free Up Space is the riskiest action in 1.5: a deleted profile's files are gone. Every build, the script's DashboardNext section checks that Win32_UserProfile's Delete is called once in all of Layer8, only through FreeUpSpace (after a Yes/No and the typed count) and the Profiles tab's DeleteSelected (after its Yes/No); puts made-up profiles through the never-list (loaded, signed in, Windows' own, RID 500, no sign-out time, recent, a server) and made-up disks and batteries through their rules; and reads each online device's plan as Layer8 does (read only), checking it against the rules and against ProfileList read in 64-bit. The lab has no failing disk and no battery: the unhealthy and worn branches are tested on made-up values only, and the real reads prove OK and None.
+
+Lab setup on DEV02 (thread's lab launchers, each asks first): `3 Make old profiles on DEV02` makes disabled local users L8Old1 and L8Old2 with profiles last signed out of 200 days ago, and L8New, 1 day ago. `9 Remove old profiles test` removes the users and any profile left. Run 9 before calling it done.
+
+- [ ] **The script, after 3:** DashboardNext says DEV02 would delete L8Old1 and L8Old2 and keeps L8New as used recently.
+- [ ] **Tiles and columns:** on All Systems, Disk health and Battery columns at the end of the grid; Disk health "OK" on every VM, Battery "None"; neither tile counts anything; hover text gives each rule.
+- [ ] **Settings:** the Health Dashboard page shows Battery worn (60) and Free up space days (90); a value under 30 days can't be typed. Saving logs both.
+- [ ] **Changes something (a device): Free Up Space.** Raise Low disk in Layer8 Settings so DEV02 shows on the tile (set it back after). Click Low disk, then Free Up Space: the window offers profiles (90 days) and the client cache. Next: the question names DEV02: L8Old1, L8Old2 only, says the files are gone for good, and counts what's kept (L8New used recently). Yes: DEV02's row says "Freed ...", Profiles deleted names both, Not deleted is empty. System Information > Profiles on DEV02: L8Old1 and L8Old2 gone, L8New there.
+- [ ] **Free Up Space with nothing to delete:** run it again: it says nothing qualifies and runs nothing.
+- [ ] **Two devices:** with DEV01 and DEV02 on the tile and the cache ticked, the typed count is asked only when profiles would be deleted; a wrong count runs nothing.
+- [ ] **Warranty** is in the dashboard's right-click Client Actions, and runs read only. Double-clicking a row opens System Information with the site: its Client Settings tab's From column is filled in.
+- [ ] **Profiles tab (after 3 again):** System Information on DEV02 > Profiles: Last sign-out shows about 200 days ago for L8Old1 and L8Old2, yesterday for L8New, and Unknown never for a real user who has signed out. Delete... on L8New says Layer8 won't, used 1 day ago; on your own signed-in profile, loaded.
+- [ ] **Changes something (a device): Delete on the Profiles tab.** Select L8Old1, Delete...: the question names it with its folder and last sign-out, No is the default. Yes: the status line says "L8Old1 deleted" and the tab reads again without it.
+- [ ] **Undo:** `9 Remove old profiles test`, Low disk back to 10, then -Since.
+- [ ] **Overview's battery:** on a laptop if there's one (read only), "health n%" matches the dashboard's Battery column.
 
 ## Before tagging a release
 

@@ -15,7 +15,8 @@
                  certificate; every XML file in the cab parses.
       Menus      The device and collection menus in the cab, entry for entry against the layout this script expects
                  ($expectedMenus): each console node's copy, each entry naming its own node, and the groups both
-                 menus have offering the same items in the same order.
+                 menus have offering the same items in the same order. The deployment menu on each node it's on
+                 ($expectedDeploymentMenus), with that node's kinds and items.
       Security  The security analyzers' findings from this build (Build\Analysis\Release\*.sarif, set up in
                  Directory.Build.*): each project's SARIF is from its current DLL and lists the security rules, every
                  open finding is a FAIL, and every suppression is listed with its justification. Then tools\*.ps1
@@ -64,12 +65,25 @@
                  checked against this script's own reading of AD and the site and its own copy of the rules. Then
                  its fixes' reads, all read-only: the domain controller, the site's servers, the Recycle Bin, the
                  OUs a move can use, and each computer object read again as a fix reads it.
-      InstallMany  In 32-bit PowerShell, as the console runs: Install Application on many devices' read of the site's
-                 application and task sequence deployments and which reach -InstallDevice, each Available task
-                 sequence's wipe check, and on -InstallDevice the app and task sequence lookups a run starts with,
-                 each against this script's own read. Nothing is installed or run. The wipe check on made-up task
-                 sequence XML, the typed count and name, the devices a wiping one leaves out, and (from the code)
-                 that ExecuteProgram is only reached after the questions.
+      Deployments
+                 Deployment Status and Why Isn't It Installed? (1.5): the SMS Provider classes and columns they read,
+                 on the site's own class definitions; in 32-bit PowerShell, Why Isn't It Installed?'s verdicts on
+                 made-up devices and site records, Deployment Status's rows for the site's deployments (up to 25)
+                 against the console's own counts, and Why Isn't It Installed? on each device of the device-targeted
+                 application deployments, and on a name not in DNS lent a device's site record. Then that neither
+                 window's code calls a method that writes.
+      DashboardNext
+                 Free up space and the Disk health and Battery worn tiles (1.5): that a profile delete is reachable only
+                 through the question, then in 32-bit PowerShell the never-list on made-up profiles, the sign-out time,
+                 the disk and battery rules, and each online device's plan as Free up space reads it (read only),
+                 checked against the rules and against ProfileList read here; the lab's L8Old1, L8Old2 and L8New.
+      InstallMany
+                 Install Application on many devices (1.5), in 32-bit PowerShell: its read of the site's application
+                 and task sequence deployments and which reach -InstallDevice, each Available task sequence's wipe
+                 check, and on -InstallDevice the app and task sequence lookups a run starts with, each against this
+                 script's own read. Nothing is installed or run. The wipe check on made-up task sequence XML, the
+                 typed count and name, the devices a wiping one leaves out, and (from the code) that ExecuteProgram
+                 is only reached after the questions.
       Log       With -Since: the errors, warnings and slow steps Layer8 logged since then (Recent Sign-ins'
                  two on a device whose event log service doesn't answer are listed as known), each fix run from a
                  Health Dashboard tile (the right action for its tile, a restart on 50 devices at most and never on
@@ -89,8 +103,8 @@
 
 .PARAMETER Since
     For the second run, after the console steps: adds the Log section from this time on, and skips Build, Menus,
-    Security, Customize, Library, Tools, ADCleanup and InstallMany (unless -Skip says otherwise). The first run prints the command
-    to use.
+    Security, Customize, Library, Tools, ADCleanup, Deployments, DashboardNext and InstallMany (unless -Skip says otherwise). The first
+    run prints the command to use.
 
 .PARAMETER Collection
     The collection the Devices and Log sections look at. Default: All Systems.
@@ -107,7 +121,7 @@
 
 .PARAMETER Skip
     Sections to leave out: Build, Menus, Security, Installed, Customize, Library, Settings, Devices, Tools, ADCleanup,
-    InstallMany, Log, Changes.
+    Deployments, DashboardNext, InstallMany, Log, Changes.
 
 .PARAMETER InstallDevice
     The device the InstallMany section looks up apps and task sequences on. Default: DEV02.
@@ -128,7 +142,7 @@ param(
     [string]$SiteServer,
     [string]$SiteCode,
     [string]$LenovoCatalog = (Join-Path ([IO.Path]::GetTempPath()) 'LenovoCatalogV2.xml'),
-    [ValidateSet('Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'InstallMany', 'Log', 'Changes')]
+    [ValidateSet('Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'Deployments', 'DashboardNext', 'InstallMany', 'Log', 'Changes')]
     [string[]]$Skip,
     [string]$InstallDevice = 'DEV02'
 )
@@ -161,7 +175,7 @@ Add-Type -AssemblyName System.Management
 $sinceGiven = $PSBoundParameters.ContainsKey('Since')
 # The second run comes after the console steps, which don't change the build or the devices' answers, so by default
 # it doesn't repeat those checks.
-if ($sinceGiven -and -not $PSBoundParameters.ContainsKey('Skip')) { $Skip = 'Build', 'Menus', 'Security', 'Customize', 'Library', 'Tools', 'ADCleanup', 'InstallMany' }
+if ($sinceGiven -and -not $PSBoundParameters.ContainsKey('Skip')) { $Skip = 'Build', 'Menus', 'Security', 'Customize', 'Library', 'Tools', 'ADCleanup', 'Deployments', 'DashboardNext', 'InstallMany' }
 
 # Layer8's permanent console extension ID, the same in every Layer8 cab (Build-Layer8Extension.ps1).
 $extensionId = '3b900076-0ea8-46a7-b3b3-57bc7336c50f'
@@ -500,6 +514,17 @@ function Test-Security {
     elseif (-not $registryCalls) { Add-Result FAIL 'Registry tab is read-only' "RegistryBrowser.cs names no StdRegProv methods at all (moved?)" }
     else { Add-Result PASS 'Registry tab is read-only' "RegistryBrowser.cs calls only $($registryCalls -join ', ')" }
 
+    # The Startup, Events and Client Settings tabs are read-only (1.5): their readers may run queries, Task Scheduler's
+    # GetInfoByName and event log reads, nothing else. A method call, a write or a process here would change the device.
+    foreach ($file in 'StartupReader.cs', 'EventReader.cs', 'ClientSettingsReader.cs') {
+        $source = Get-Content -LiteralPath (Join-Path $repo "Layer8.Device\$file") -Raw
+        $methods = @([regex]::Matches($source, 'GetMethodParameters\("(\w+)"\)|InvokeMethod\("(\w+)"') | ForEach-Object { $_.Groups[1].Value + $_.Groups[2].Value } | Sort-Object -Unique)
+        $writes = @([regex]::Matches($source, '\.(Put|Delete|Terminate|ClearLog|Create|SetPropertyValue)\(|StartRemoteProcess|Process\.Start|eventcreate|RegisterByXml') | ForEach-Object Value | Sort-Object -Unique)
+        $calls = @($methods | Where-Object { $_ -ne 'GetInfoByName' }) + $writes
+        if ($calls) { Add-Result FAIL "$file is read-only" "it names $($calls -join ', '): only queries, GetInfoByName and event log reads are allowed" }
+        else { Add-Result PASS "$file is read-only" $(if ($methods) { "only reads: queries and $($methods -join ', ')" } else { 'only reads: no method calls, writes or processes' }) }
+    }
+
     # PowerShell: tools\*.ps1 through PSScriptAnalyzer's security rules (tools\PSScriptAnalyzerSettings.psd1), then every
     # InjectionHunter rule in a second pass. Both read the scripts; neither runs them.
     $analyzer = Get-Module -ListAvailable PSScriptAnalyzer | Where-Object Version -eq $scriptAnalyzerVersion | Select-Object -First 1
@@ -834,6 +859,20 @@ Layer8 Settings...
 # On one of the two menus only, by design. Every other item in a group both menus have is on both, in the same order.
 $oneMenuOnly = 'Retry All Failed Deployments'
 
+# Layer8's deployment menu: on Monitoring > Deployments for applications and packages, and on the Deployments tab of
+# task sequences, baselines, software update groups and software updates. Monitoring > Deployments shows updates, task
+# sequences and baselines from other queries of the same view (93218e21, e6a632fa in MonitoringNode.xml), and the
+# console doesn't load an extension's menu on those (1.4.0.68 to .70). Each node: the group's FeatureType pattern
+# ('' for none: an update tab's rows are assignments, without FeatureType), then its items. Each copy's group has its
+# own NamespaceGuid.
+$expectedDeploymentMenus = [ordered]@{
+    'd1621955-48ad-4bba-9c85-95f74c0c6538' = '^(1|2)$', "Deployment Status|Why Isn't It Installed?|Retry Failed Devices|Copy Failed Devices|Error Lookup...|Layer8 Settings..."
+    '172d85e7-bb7a-4479-a6a2-768f175b75cb' = '', 'Deployment Status|Error Lookup...|Layer8 Settings...'
+    '16d43bdd-43fa-491d-9d5f-ffca03b1aaba' = '', 'Deployment Status|Retry Failed Devices|Copy Failed Devices|Re-evaluate Non-compliant Devices|Error Lookup...|Layer8 Settings...'
+    'aa1cf6ab-d613-466d-a6f5-63c55370ee0a' = '', 'Deployment Status|Retry Failed Devices|Copy Failed Devices|Error Lookup...|Layer8 Settings...'
+    'eaf4069d-1bf5-4a5e-ba8c-64c79a825d4b' = '', 'Deployment Status|Retry Failed Devices|Copy Failed Devices|Error Lookup...|Layer8 Settings...'
+}
+
 # A menu file's entries as $expectedMenus writes them.
 function Get-MenuOutline([Xml.XmlDocument]$Xml) {
     foreach ($action in @($Xml.DocumentElement.SelectNodes('ActionGroups//ActionDescription'))) {
@@ -887,6 +926,29 @@ function Test-Menus {
             if ($wrongNode) { Add-Result FAIL "$($copy.Name) console node" ("{0} entries name another node than {1}: {2}" -f $wrongNode.Count, $copy.Node, (($wrongNode | Select-Object -First 3) -join ', ')) }
             else { Add-Result PASS "$($copy.Name) console node" "every entry names $($copy.Node)" }
         }
+    }
+
+    # The deployment menu on each Monitoring > Deployments node, with that node's kinds and items.
+    $deploymentCopies = @($menuFiles | Where-Object { $_.Name -match '^Layer8MonitoringDeploymentsRetry(\.[0-9a-f]{8})?\.xml$' })
+    $deploymentNamespaces = @{}
+    foreach ($node in $expectedDeploymentMenus.Keys) {
+        $pattern, $items = $expectedDeploymentMenus[$node]
+        $copy = @($deploymentCopies | Where-Object Node -eq $node)[0]
+        if (-not $copy) { Add-Result FAIL "Deployment menu on $node" 'not in the cab'; continue }
+        $xml = New-Object Xml.XmlDocument
+        $xml.Load((Join-Path $cab.Folder $copy.Name))
+        $actualPattern = "$($xml.DocumentElement.SelectSingleNode('MatchPattern').InnerText)"
+        $actual = (@(Get-MenuOutline $xml) -join '|')
+        $wrongNode = @($xml.SelectNodes('//ActionDescription[@NodeInConsole]') | Where-Object { $_.GetAttribute('NodeInConsole') -ne $node })
+        $problems = @()
+        if ($actualPattern -cne $pattern) { $problems += "matches '$actualPattern', expected '$pattern'" }
+        if ($actual -cne $items) { $problems += "items $actual, expected $items" }
+        if ($wrongNode) { $problems += "$($wrongNode.Count) entries name another node" }
+        $namespace = $xml.DocumentElement.GetAttribute('NamespaceGuid')
+        if ($deploymentNamespaces.ContainsKey($namespace)) { $problems += "its NamespaceGuid $namespace is also the group's on $($deploymentNamespaces[$namespace])" }
+        else { $deploymentNamespaces[$namespace] = $node }
+        if ($problems) { Add-Result FAIL "Deployment menu on $node" ($problems -join '; ') }
+        else { Add-Result PASS "Deployment menu on $node" "FeatureType $(if ($pattern) { $pattern } else { 'any' }), $(($items -split '\|').Count) items, every entry on its node, its own NamespaceGuid" }
     }
 
     # A group on both menus offers the same items in the same order, apart from $oneMenuOnly.
@@ -1975,6 +2037,55 @@ $libraryChecks = {
         Test-Same 'Registry: a multi-string joined' 'a | b' ([string]$formatData.Invoke($null, [object[]]@(7, [string[]]@('a', 'b'))))
         Test-Same 'Registry: a long binary value is cut at 64 bytes' 'True' (([string]$formatData.Invoke($null, [object[]]@(3, [byte[]](1..70)))).EndsWith('... (70 bytes)'))
 
+        # System Information's Startup, Events and Client Settings tabs (1.5): their rules on made-up answers.
+        $startupType = $device.GetType('Layer8.Device.StartupReader', $true)
+        Test-Same 'Startup: \Microsoft\Windows\ tasks are Windows'' own' 'True' ([string](Get-Method $startupType 'IsWindowsOwn').Invoke($null, [object[]]@('\Microsoft\Windows\UpdateOrchestrator\')))
+        Test-Same 'Startup: \Layer8\ and \ tasks aren''t Windows'' own, so they show' 'False False' ('{0} {1}' -f (Get-Method $startupType 'IsWindowsOwn').Invoke($null, [object[]]@('\Layer8\')), (Get-Method $startupType 'IsWindowsOwn').Invoke($null, [object[]]@('\')))
+        Test-Same 'Startup: weekdays in short' 'Mon, Tue, Wed, Thu, Fri' ([string](Get-Method $startupType 'Days').Invoke($null, [object[]]@([int]62)))
+        $resultCell = Get-Method $startupType 'ResultCell'
+        Test-Same 'Startup: a running task''s result in words' '0x41301: running now' ($resultCell.Invoke($null, [object[]]@([uint32]0x41301))).Text
+        Test-Same 'Startup: success' '0: success' ($resultCell.Invoke($null, [object[]]@([uint32]0))).Text
+        Test-Same 'Startup: a task state' 'Ready Disabled Running' ('{0} {1} {2}' -f (Get-Method $startupType 'State').Invoke($null, [object[]]@([uint32]3)), (Get-Method $startupType 'State').Invoke($null, [object[]]@([uint32]1)), (Get-Method $startupType 'State').Invoke($null, [object[]]@([uint32]4)))
+
+        $eventType = $device.GetType('Layer8.Device.EventReader', $true)
+        $xpath = Get-Method $eventType 'XPath'
+        Test-Same 'Events: errors and warnings in the last 24 hours, filtered on the device' '*[System[(Level=1 or Level=2 or Level=3) and TimeCreated[timediff(@SystemTime) <= 86400000]]]' ([string]$xpath.Invoke($null, [object[]]@(24, $false)))
+        Test-Same 'Events: Critical only asks for Kernel-Power 41 and BugCheck 1001' 'True' ([string]((([string]$xpath.Invoke($null, [object[]]@(168, $true))).Contains("(Provider[@Name='Microsoft-Windows-Kernel-Power'] and EventID=41)")) -and ([string]$xpath.Invoke($null, [object[]]@(168, $true))).Contains("(Provider[@Name='BugCheck'] and EventID=1001)") -and ([string]$xpath.Invoke($null, [object[]]@(168, $true))).Contains('<= 604800000')))
+        $isCritical = Get-Method $eventType 'IsCritical'
+        foreach ($case in @(@(1, 'Anything', 99, 'True', 'a Critical event'), @(2, 'disk', 7, 'True', 'a bad block'), @(2, 'EventLog', 6008, 'True', 'an unexpected shutdown'),
+                @(3, 'Microsoft-Windows-DistributedCOM', 10016, 'False', 'DCOM 10016'), @(2, 'Service Control Manager', 7000, 'False', 'a service that didn''t start'))) {
+            Test-Same "Events: Critical only and $($case[4])" $case[3] ([string]$isCritical.Invoke($null, [object[]]@([int]$case[0], [string]$case[1], [long]$case[2])))
+        }
+        $infoCell = $device.GetType('Layer8.Device.InfoCell', $true)
+        $long = (Get-Method $infoCell 'Long').Invoke($null, [object[]]@("First line`r`nSecond line"))
+        Test-Same 'Events: a message shows its first line, and Copy gets all of it' "First line|First line`r`nSecond line" ('{0}|{1}' -f $long.Text, $long.Full)
+        # A null passed straight to InfoTable.Add (Startup's Run at sign-in rows do) is an empty cell, so the filter can't crash on it (1.4.0.65 closed the console).
+        $infoTable = [Activator]::CreateInstance($device.GetType('Layer8.Device.InfoTable', $true), [object[]]@(, [string[]]@('A', 'B')))
+        $nullRow = $infoTable.GetType().GetMethod('Add').Invoke($infoTable, [object[]]@(, [Array]::CreateInstance($infoCell, 2)))
+        Test-Same 'System Information: a null cell becomes an empty one' 'True True' ('{0} {1}' -f ($null -ne $nullRow[0] -and $nullRow[0].Text -eq ''), ($null -ne $nullRow[1] -and $nullRow[1].Text -eq ''))
+
+        $settingsType = $device.GetType('Layer8.Device.ClientSettingsReader', $true)
+        $scheduleToken = Get-Method $settingsType 'ScheduleToken'
+        Test-Same 'Client Settings: a 7-day schedule token' 'Every 7 days' ([string]$scheduleToken.Invoke($null, [object[]]@('0001200000100038')))
+        Test-Same 'Client Settings: a one-time schedule token' 'Once' ([string]$scheduleToken.Invoke($null, [object[]]@('91EFBE0000080001')))
+        Test-Same 'Client Settings: the policy polling schedule' 'Every 1 hour' ([string](Get-Method $settingsType 'ScheduleText').Invoke($null, [object[]]@(, [string[]]@('SimpleInterval;Minutes=60;MaxRandomDelayMinutes=60'))))
+        $secondsText = Get-Method $settingsType 'Seconds'
+        Test-Same 'Client Settings: the restart countdown in words' '90 minutes 15 minutes 2 days' ('{0} {1} {2}' -f $secondsText.Invoke($null, [object[]]@([uint32]5400)), $secondsText.Invoke($null, [object[]]@([uint32]900)), $secondsText.Invoke($null, [object[]]@([uint32]172800)))
+        # Which setting wins: the lowest priority number that configures the area, else Default Client Settings.
+        $answerType = $device.GetType('Layer8.Device.ClientSettingsReader+SiteAnswer', $true)
+        $deployedType = $device.GetType('Layer8.Device.ClientSettingsReader+Deployed', $true)
+        $siteAnswer = [Activator]::CreateInstance($answerType)
+        foreach ($made in @(@('Lab workstations', 5, 'SMS_PolicyAgentConfig', 'SMS_ClientRestartAgentConfig'), @('Pilot', 2, 'SMS_PolicyAgentConfig'), @('Users', 1, 'SMS_SoftwareCenterConfig'))) {
+            $deployed = [Activator]::CreateInstance($deployedType)
+            $deployed.Name = $made[0]; $deployed.Priority = [uint32]$made[1]
+            foreach ($class in $made[2..($made.Count - 1)]) { [void]$deployed.Areas.Add($class) }
+            $siteAnswer.Settings.Add($deployed)
+        }
+        $winner = { param($field) [string]$siteAnswer.Winner($settingsType.GetField($field, $flags).GetValue($null)) }
+        Test-Same 'Client Settings: two settings configure Client Policy, priority 2 beats 5' 'Pilot' (& $winner 'ClientPolicy')
+        Test-Same 'Client Settings: only one configures Computer Restart' 'Lab workstations' (& $winner 'Restart')
+        Test-Same 'Client Settings: nobody configures Hardware Inventory' 'Default Client Settings' (& $winner 'Hardware')
+
         # Warranty's rules (WarrantyReader, 1.4.0): which vendor a manufacturer name means, which serials are real enough
         # to look up, each vendor's page, and the columns for a device. Nothing here calls a vendor.
         $warranty = $device.GetType('Layer8.Device.WarrantyReader', $true)
@@ -2519,7 +2630,7 @@ function Get-Layer8Settings {
         [Math]::Max($Min, [Math]::Min($Max, $number))
     }
     $settings = [ordered]@{}
-    foreach ($name in 'LowDiskGB', 'LongUptimeDays', 'NotReportingDays', 'BlueScreenDays', 'NotScanningDays', 'ADNotSeenDays', 'DevicesAtOnce', 'ConfirmAbove', 'ReachableSeconds') {
+    foreach ($name in 'LowDiskGB', 'LongUptimeDays', 'NotReportingDays', 'BlueScreenDays', 'NotScanningDays', 'ADNotSeenDays', 'DevicesAtOnce', 'ConfirmAbove', 'ReachableSeconds', 'BatteryWornPercent', 'OldProfileDays') {
         $settings[$name] = & $readInt $name $const["Default$name"] $const["Min$name"] $const["Max$name"]
         $settings["Default$name"] = $const["Default$name"]
     }
@@ -2552,6 +2663,8 @@ function Test-Settings {
         NotReportingDays = 'Not reporting after (days)'
         BlueScreenDays   = 'Blue screens in the last (days)'
         NotScanningDays  = 'Not scanning after (days)'
+        BatteryWornPercent = 'Battery worn under (% of design)'
+        OldProfileDays   = 'Free up space: profiles unused for (days)'
         ADNotSeenDays    = 'AD Cleanup: not seen in (days)'
     }
     # Several tested rows end "set back to ..."; a value left changed would skew the next dashboard run.
@@ -2590,7 +2703,19 @@ function Get-HealthIssues {
     $script:healthIssues
 }
 # The issues this script knows how to read. One the dashboard has and this doesn't gets "?" instead of a count.
-$readableIssues = 'RestartPending', 'LowDisk', 'BitLockerOff', 'Defender', 'BlueScreen', 'MissingUpdates', 'NotScanning', 'WindowsBehind', 'Client', 'NotReporting', 'LongUptime', 'CouldNotCheck'
+$readableIssues = 'RestartPending', 'LowDisk', 'DiskHealth', 'BitLockerOff', 'Defender', 'BlueScreen', 'MissingUpdates', 'NotScanning', 'WindowsBehind', 'Client', 'NotReporting', 'LongUptime', 'BatteryWorn', 'CouldNotCheck'
+# DiskHealth.BadStates: MSFT_PhysicalDisk.OperationalStatus values that mean trouble, as the Disk health column words them.
+$diskStates = @{ 3 = 'degraded'; 5 = 'predictive failure'; 6 = 'error'; 7 = 'non-recoverable error'; 13 = 'lost communication'; 16 = 'a part it depends on is in error' }
+
+# DiskHealth.SmartName: "SCSI\Disk&Ven_Samsung&Prod_SSD_860\4&..." is "Samsung SSD 860".
+function Get-SmartName([string]$Instance) {
+    if (-not $Instance.Trim()) { return 'A disk' }
+    $parts = $Instance.Split('\')
+    if ($parts.Count -lt 2) { return $Instance.Trim() }
+    $words = @($parts[1].Split('&') | Where-Object { $_ -match '^(Ven|Prod)_' } | ForEach-Object { $_.Substring($_.IndexOf('_') + 1).Replace('_', ' ').Trim() } | Where-Object { $_ })
+    if ($words.Count -eq 0) { return $Instance.Trim() }
+    $words -join ' '
+}
 
 # RemoteTools.IsComputerName: placeholder records ("x64 Unknown Computer (x64 Unknown Computer)") aren't machines.
 $computerName = '^[A-Za-z0-9][A-Za-z0-9.\-_]{0,254}$'
@@ -2770,7 +2895,7 @@ function Read-Device([string]$Name, $Settings) {
     $unread = New-Object System.Collections.Generic.List[string]
     $row = [ordered]@{
         Device = $Name; State = 'Checked'; Status = ''; Online = (Get-OnlineStatus $Name)
-        'Signed in' = ''; Up = ''; 'C: free' = ''; 'Blue screen' = ''; Windows = ''; Client = ''
+        'Signed in' = ''; Up = ''; 'C: free' = ''; 'Disk health' = ''; Battery = ''; 'Blue screen' = ''; Windows = ''; Client = ''
         Restart = ''; BitLocker = ''; Defender = ''; Updates = ''; 'Update scan' = ''; 'Policy request' = ''; Issues = ''
         IssueSet = $issues; Unread = $unread; NotReporting = $false
         # The values behind the text, for the Tools section: uptime, bytes, BitLocker's and Defender's own fields.
@@ -2833,6 +2958,48 @@ function Read-Device([string]$Name, $Settings) {
             $text = Format-Bytes $free '0.#'
             if ($size -gt 0) { $text += ' of ' + (Format-Bytes $size '0') }
             $text
+        }
+
+        # DiskHealth.Read: Storage's own verdict on each physical disk, then SMART's prediction where the disk reports it.
+        $row['Disk health'] = Invoke-Check 'Disk health' $issues $unread {
+            $disks = @(Get-CimInstance -CimSession $session -Namespace 'root\Microsoft\Windows\Storage' -ClassName MSFT_PhysicalDisk -Property FriendlyName, Model, HealthStatus, OperationalStatus)
+            $problems = New-Object System.Collections.Generic.List[string]
+            foreach ($disk in $disks) {
+                $words = New-Object System.Collections.Generic.List[string]
+                if ($disk.HealthStatus -eq 1) { $words.Add('warning') } elseif ($disk.HealthStatus -eq 2) { $words.Add('unhealthy') }
+                foreach ($state in @($disk.OperationalStatus)) { $word = $diskStates[[int]$state]; if ($word -and -not $words.Contains($word)) { $words.Add($word) } }
+                if ($words.Count -eq 0) { continue }
+                $name = "$($disk.FriendlyName)".Trim()
+                if (-not $name) { $name = "$($disk.Model)".Trim() }
+                if (-not $name) { $name = 'A disk' }
+                $problems.Add("${name}: " + ($words -join ', '))
+            }
+            try {
+                foreach ($smart in Get-CimInstance -CimSession $session -Namespace 'root\wmi' -ClassName MSStorageDriver_FailurePredictStatus -Property InstanceName, PredictFailure) {
+                    if ($smart.PredictFailure) { $problems.Add((Get-SmartName "$($smart.InstanceName)") + ': SMART predicts failure') }
+                }
+            }
+            catch { }
+            $row.Raw.Disks = $disks.Count
+            if ($problems.Count) { [void]$issues.Add('DiskHealth'); return $problems -join '; ' }
+            if ($disks.Count -eq 0) { return 'No disks listed' }
+            if ($disks.Count -eq 1) { 'OK' } else { "OK ($($disks.Count) disks)" }
+        }
+
+        # BatteryHealth.Read and HealthCheck.BatteryCell: no battery is no issue; worn under Layer8 Settings' share.
+        $row.Battery = Invoke-Check 'Battery' $issues $unread {
+            $count = @(Get-CimInstance -CimSession $session -ClassName Win32_Battery -Property DeviceID).Count
+            if ($count -eq 0) { return 'None' }
+            $designed = 0.0; $full = 0.0
+            try {
+                foreach ($each in Get-CimInstance -CimSession $session -Namespace 'root\wmi' -ClassName BatteryStaticData -Property DesignedCapacity) { $designed += [double]$each.DesignedCapacity }
+                foreach ($each in Get-CimInstance -CimSession $session -Namespace 'root\wmi' -ClassName BatteryFullChargedCapacity -Property FullChargedCapacity) { $full += [double]$each.FullChargedCapacity }
+            }
+            catch { $designed = 0.0; $full = 0.0 }
+            if ($designed -le 0 -or $full -le 0) { return 'Capacity unknown' }
+            $percent = [Math]::Floor($full * 100 / $designed)
+            if ($percent -lt $Settings.BatteryWornPercent) { [void]$issues.Add('BatteryWorn') }
+            "$percent%"
         }
 
         $row['Blue screen'] = Invoke-Check 'Blue screen' $issues $unread {
@@ -3175,7 +3342,7 @@ function Test-Devices {
     if ($shown) {
         Write-Host ''
         Write-Host '  What the dashboard should show (Up and Policy request move on with the clock):' -ForegroundColor Gray
-        $shown | Format-List Device, Online, 'Signed in', Up, 'C: free', 'Blue screen', Windows, Client, Restart, BitLocker, Defender, Updates, 'Update scan', 'Policy request', Issues |
+        $shown | Format-List Device, Online, 'Signed in', Up, 'C: free', 'Disk health', Battery, 'Blue screen', Windows, Client, Restart, BitLocker, Defender, Updates, 'Update scan', 'Policy request', Issues |
             Out-String -Width 160 | ForEach-Object { $_.TrimEnd() } | Write-Host
     }
 
@@ -3391,7 +3558,7 @@ $toolChecks = {
     param([string]$BuildDir, [string]$ConsoleBin, [string]$Server, [string]$CollectionId, [string[]]$Tools, [int]$TimeoutSeconds, [string]$ResolverSource, [string]$RunnerSource, [string]$OfflineName)
     $ErrorActionPreference = 'Stop'
     $watch = [Diagnostics.Stopwatch]::StartNew()
-    $answer = [pscustomobject]@{ Calls = @(); Registry = @(); Values = @(); SignInTabs = @(); SignInOffline = $null; SignInOverlap = $null; PatchOffline = $null; RestartOffline = $null; Error = $null; ReadySeconds = 0; Seconds = 0; Reachable = '' }
+    $answer = [pscustomobject]@{ Calls = @(); Registry = @(); Values = @(); SysInfoTabs = @(); SignInTabs = @(); SignInOffline = $null; SignInOverlap = $null; PatchOffline = $null; RestartOffline = $null; Error = $null; ReadySeconds = 0; Seconds = 0; Reachable = '' }
     function Get-Message($Exception) {
         while ($Exception.InnerException -and ($Exception -is [Management.Automation.MethodInvocationException] -or $Exception -is [Reflection.TargetInvocationException])) { $Exception = $Exception.InnerException }
         $Exception.Message
@@ -3638,6 +3805,70 @@ $toolChecks = {
                 catch { [pscustomobject]@{ Check = $read.Check; Method = $read.Method; Means = $read.Means; Device = $name; Layer8 = $null; Windows = $null; Error = (Get-Message $_.Exception) } }
             }
         })
+
+        # System Information's Startup, Events and Client Settings tabs (1.5), read as the window reads them, on each
+        # device Online Status reached: each reader's Read(host), with the Client Settings tab given this run's site
+        # connection and the device's ResourceID for its From column. First a known event goes into one device's
+        # Application log (eventcreate: a warning from source Layer8Test, ID 999; Windows can't delete one event, and
+        # it's harmless), so the Events tab has something to find. DEV02 when the run reaches it. eventcreate runs on
+        # the device itself, started over WMI: its /S switch needs Remote Registry, which is off on DEV02 (as on most
+        # PCs). A write that fails only leaves the test event out; the check says so.
+        $startupType = $device.GetType('Layer8.Device.StartupReader', $true)
+        $eventType = $device.GetType('Layer8.Device.EventReader', $true)
+        $settingsType = $device.GetType('Layer8.Device.ClientSettingsReader', $true)
+        $instanceFlags = [Reflection.BindingFlags]'Instance, Public, NonPublic'
+        $eventDevice = if ($reached -contains 'DEV02') { 'DEV02' } else { @($reached | Where-Object { $_ -ne ($Server -split '\.')[0] }) | Select-Object -First 1 }
+        $eventWritten = $null
+        if ($eventDevice) {
+            $eventText = "Layer8 regression: System Information's Events tab test event, $(Get-Date -Format s)"
+            try {
+                $eventCim = New-CimSession -ComputerName $eventDevice -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 30
+                try {
+                    $started = Invoke-CimMethod -CimSession $eventCim -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = "eventcreate.exe /ID 999 /L APPLICATION /T WARNING /SO Layer8Test /D `"$eventText`"" }
+                    if ($started.ReturnValue -eq 0) {
+                        # Wait for it to finish (a second or two), so the tab reads after the event is there.
+                        $until = (Get-Date).AddSeconds(20)
+                        while ((Get-Date) -lt $until -and @(Get-CimInstance -CimSession $eventCim -ClassName Win32_Process -Filter "ProcessId = $($started.ProcessId)").Count) { Start-Sleep -Milliseconds 500 }
+                        $eventWritten = $eventText
+                    }
+                }
+                finally { Remove-CimSession $eventCim }
+            }
+            catch { $eventWritten = $null }
+        }
+        function Read-Tab([string]$Name, [string]$Tab, $Reader, $Type) {
+            $tabWatch = [Diagnostics.Stopwatch]::StartNew()
+            try {
+                $table = $Type.GetMethod('Read', $instanceFlags).Invoke($Reader, [object[]]@($Name))
+                [pscustomobject]@{ Device = $Name; Tab = $Tab; Columns = @($table.Columns); Rows = @(foreach ($row in $table.Rows) { (@(foreach ($cell in $row) { if ($cell.Full) { $cell.Full -replace '\s+', ' ' } else { "$($cell.Text)" } }) -join "`t") }); Note = $table.Note; Error = $null; Seconds = $tabWatch.Elapsed.TotalSeconds; Finished = Get-Date; EventDevice = $eventDevice; EventText = $eventWritten }
+            }
+            catch { [pscustomobject]@{ Device = $Name; Tab = $Tab; Columns = @(); Rows = @(); Note = $null; Error = (Get-Message $_.Exception); Seconds = $tabWatch.Elapsed.TotalSeconds; Finished = Get-Date; EventDevice = $eventDevice; EventText = $eventWritten } }
+        }
+        $resourceIds = @{}
+        foreach ($record in $clientRecords) { $resourceIds[$record.Name] = $record.ResourceId }
+        # Its own connection to the SMS Provider: the tool run's is closed by now.
+        $site = New-Object Microsoft.ConfigurationManagement.ManagementProvider.WqlQueryEngine.WqlConnectionManager (New-Object Microsoft.ConfigurationManagement.ManagementProvider.SmsNamedValuesDictionary)
+        if (-not $site.Connect($Server)) { $site = $null }
+        $answer.SysInfoTabs = @(foreach ($name in $reached) {
+            $startup = [Activator]::CreateInstance($startupType)
+            Read-Tab $name 'Startup' $startup $startupType
+            $startupType.GetField('ShowWindowsOwn', $instanceFlags).SetValue($startup, $true)
+            Read-Tab $name 'Startup, Windows'' own shown' $startup $startupType
+            $events = [Activator]::CreateInstance($eventType)
+            Read-Tab $name 'Events' $events $eventType
+            $eventType.GetField('CriticalOnly', $instanceFlags).SetValue($events, $true)
+            $eventType.GetField('Hours', $instanceFlags).SetValue($events, 168)
+            Read-Tab $name 'Events, critical only, 7 days' $events $eventType
+            $id = 0
+            if ($resourceIds.ContainsKey($name)) { $id = [int]$resourceIds[$name] }
+            $siteObject = $null
+            if ($site) { $siteObject = $site.PSObject.BaseObject }
+            $settingsReader = $settingsType.GetConstructors($instanceFlags)[0].Invoke(@($siteObject, $id))
+            $settingsTab = Read-Tab $name 'Client Settings' $settingsReader $settingsType
+            $settingsTab | Add-Member -NotePropertyName ResourceId -NotePropertyValue $id
+            $settingsTab
+        })
+        if ($site -is [IDisposable]) { $site.Dispose() }
     }
     catch {
         $answer.Error = "script error at line {0}: {1}" -f $_.InvocationInfo.ScriptLineNumber, (Get-Message $_.Exception)
@@ -4540,6 +4771,10 @@ function Test-Tools {
         else { Add-Result FAIL $check "$($read.Method) reads $layer8Text where Windows has $windowsText. It's reading another registry view (the 32-bit one, from the 32-bit console), so $($read.Means)" }
     }
 
+    # System Information's Startup, Events and Client Settings tabs (1.5).
+    if ($answer.SysInfoTabs) { Test-SysInfoTabs $answer.SysInfoTabs }
+    else { Add-Result WARN "System Information's Startup, Events and Client Settings tabs" 'not run: the run reached no device' }
+
     # Time per device, and any call the dashboard would call slow. Recent Sign-ins over WMI is always slow: it waits out
     # an event log service that doesn't answer, then reads the whole Security log (a known limit, STATUS.md).
     foreach ($call in $calls | Where-Object { $_.Seconds -ge $slowSeconds }) {
@@ -4550,6 +4785,180 @@ function Test-Tools {
     foreach ($group in $devices | Where-Object { @($_.Group | Where-Object State -ne 'Skipped').Count }) {
         $slowest = $group.Group | Sort-Object Seconds -Descending | Select-Object -First 1
         Add-Result INFO "Time on $($group.Name)" ("{0:0.0} s for the {1} tools; the longest {2}, {3:0.0} s" -f ($group.Group | Measure-Object Seconds -Sum).Sum, $group.Count, $clientTools[$slowest.Tool], $slowest.Seconds)
+    }
+}
+
+# --- System Information tabs ---------------------------------------------------------------------------------------
+
+# Startup, Events and Client Settings (1.5) as the tool job read them, each against this script's own read of the
+# same device: Task Scheduler and Win32_StartupCommand, the event logs, and the client's policy and the site.
+
+# ClientSettingsReader.Span: "1 hour", "90 minutes", "7 days".
+function Format-SettingSpan([double]$Minutes) {
+    $plural = { param($n, $noun) if ($n -eq 1) { "$n $noun" } else { '{0:N0} {1}s' -f $n, $noun } }
+    if ($Minutes -lt 1) { return (& $plural ([int]($Minutes * 60)) 'second') }
+    if ($Minutes -ge 1440 -and $Minutes % 1440 -eq 0) { return (& $plural ($Minutes / 1440) 'day') }
+    if ($Minutes -ge 60 -and $Minutes % 60 -eq 0) { return (& $plural ($Minutes / 60) 'hour') }
+    & $plural ([int][Math]::Floor($Minutes)) 'minute'
+}
+
+# The area each custom setting's AgentConfigurations class configures, as ClientSettingsReader has it.
+$settingAreas = [ordered]@{
+    'Client Policy' = 'SMS_PolicyAgentConfig'; 'Computer Agent' = 'SMS_ConfigMgrClientAgentConfig'; 'Computer Restart' = 'SMS_ClientRestartAgentConfig'
+    'Software Updates' = 'SMS_SoftwareUpdatesAgentConfig'; 'Software Center' = 'SMS_SoftwareCenterConfig'; 'Hardware Inventory' = 'SMS_HardwareInventoryAgentConfig'
+    'Software Inventory' = 'SMS_SoftwareInventoryAgentConfig'; 'Remote Tools' = 'SMS_RemoteToolsAgentConfig'; 'Power Management' = 'SMS_PowerAgentConfig'
+    'Client Cache Settings' = 'SMS_WinPEPeerCacheConfig'; 'Endpoint Protection' = 'SMS_EndpointProtectionAgentConfig'
+    'Background Intelligent Transfer' = 'SMS_BITS2Config'; 'Compliance Settings' = 'SMS_DCMAgentConfig'; 'Software Metering' = 'SMS_SoftwareMeteringAgentConfig'
+}
+
+# Which client setting should win each area on a device: the custom device settings deployed to its collections, the
+# lowest priority number that configures the area, otherwise Default Client Settings. Read straight from the site.
+function Get-ExpectedSettingSources([int]$ResourceId) {
+    $siteRead = Get-Site
+    $namespace = $siteRead.Namespace
+    $cim = New-CimSession -ComputerName $siteRead.Server -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60
+    try {
+        $collections = @(Get-CimInstance -CimSession $cim -Namespace $namespace -Query "SELECT CollectionID FROM SMS_FullCollectionMembership WHERE ResourceID = $ResourceId" | ForEach-Object CollectionID)
+        $ids = @(Get-CimInstance -CimSession $cim -Namespace $namespace -ClassName SMS_ClientSettingsAssignment | Where-Object { $collections -contains $_.CollectionID } | ForEach-Object ClientSettingsID | Sort-Object -Unique)
+        $custom = @(foreach ($id in $ids) {
+            $setting = Get-CimInstance -CimSession $cim -Namespace $namespace -Query "SELECT * FROM SMS_ClientSettings WHERE SettingsID = $([uint32]$id)" | Get-CimInstance
+            if (-not $setting -or $setting.Type -ne 1 -or $setting.Enabled -eq $false) { continue }
+            [pscustomobject]@{ Name = $setting.Name; Priority = [uint32]$setting.Priority; Classes = @($setting.AgentConfigurations | ForEach-Object { $_.CimClass.CimClassName }) }
+        })
+        $sources = @{}
+        foreach ($area in $settingAreas.Keys) {
+            $winner = $custom | Where-Object { $_.Classes -contains $settingAreas[$area] } | Sort-Object Priority | Select-Object -First 1
+            $sources[$area] = if ($winner) { $winner.Name } else { 'Default Client Settings' }
+        }
+        [pscustomobject]@{ Sources = $sources; Custom = $custom.Count }
+    }
+    finally { Remove-CimSession $cim }
+}
+
+function Test-SysInfoTabs($Tabs) {
+    foreach ($tab in $Tabs) {
+        $check = "System Information's $($tab.Tab) tab on $($tab.Device)"
+        if ($tab.Error) { Add-Result FAIL $check "it threw: $($tab.Error)"; continue }
+        $rows = @($tab.Rows | ForEach-Object { , ($_ -split "`t") })
+        try {
+            $cim = New-CimSession -ComputerName $tab.Device -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60
+            try {
+                switch -Wildcard ($tab.Tab) {
+                    'Startup*' {
+                        Test-Equal "$check, its columns" 'Name|Kind|Folder or location|Runs|When|State|Run as|Last run|Last result|Next run' ($tab.Columns -join '|')
+                        $all = @(Get-CimInstance -CimSession $cim -Namespace root/Microsoft/Windows/TaskScheduler -ClassName MSFT_ScheduledTask)
+                        $windowsOwn = $tab.Tab -like '*shown'
+                        $expected = @($all | Where-Object { $windowsOwn -or $_.TaskPath -notlike '\Microsoft\*' } | ForEach-Object { $_.TaskPath + $_.TaskName } | Sort-Object)
+                        $tasks = @($rows | Where-Object { $_[1] -eq 'Scheduled task' })
+                        $shown = @($tasks | ForEach-Object { $_[2] + $_[0] } | Sort-Object)
+                        $missing = @($expected | Where-Object { $shown -notcontains $_ })
+                        $extra = @($shown | Where-Object { $expected -notcontains $_ })
+                        if ($missing.Count -le 2 -and $extra.Count -le 2 -and $shown.Count -gt 0 -and ($missing.Count + $extra.Count) -eq 0) { Add-Result PASS "$check, its scheduled tasks" "$($shown.Count) tasks, the same as Task Scheduler lists" }
+                        elseif (($missing.Count + $extra.Count) -le 2 -and $shown.Count -gt 0) { Add-Result WARN "$check, its scheduled tasks" "$($shown.Count) shown; Task Scheduler has $($expected.Count) (missing: $($missing -join ', '); extra: $($extra -join ', ')): a task that came or went between the reads?" }
+                        else { Add-Result FAIL "$check, its scheduled tasks" "$($shown.Count) shown where Task Scheduler has $($expected.Count). Missing: $(@($missing | Select-Object -First 5) -join ', '); extra: $(@($extra | Select-Object -First 5) -join ', ')" }
+                        if (-not $windowsOwn) {
+                            $hidden = $all.Count - $expected.Count
+                            if ($hidden -gt 0) { Test-Equal "$check, the hidden count" "$hidden of Windows' own tasks hidden" (@($tab.Note -split '; ' | Where-Object { $_ -like "*of Windows' own tasks hidden" }) -join '') }
+                            $restartTask = $all | Where-Object { $_.TaskPath -eq '\Layer8\' -and $_.TaskName -eq 'Restart' }
+                            if ($restartTask) { Test-Equal "$check, Layer8's scheduled restart shows" 'True' ([string]($shown -contains '\Layer8\Restart')) }
+                            else { Add-Result INFO "$check, Layer8's scheduled restart" 'none scheduled on the device, so nothing to find' }
+                            $startupCommands = @(Get-CimInstance -CimSession $cim -ClassName Win32_StartupCommand)
+                            Test-Equal "$check, its Run at sign-in rows" "$($startupCommands.Count)" "$(@($rows | Where-Object { $_[1] -eq 'Run at sign-in' }).Count)"
+                            # Last run as Task Scheduler gives it: Never only for a task that hasn't run.
+                            $wrong = @(foreach ($task in $all | Where-Object { $_.TaskPath -notlike '\Microsoft\*' }) {
+                                $info = Get-ScheduledTaskInfo -CimSession $cim -TaskPath $task.TaskPath -TaskName $task.TaskName -ErrorAction SilentlyContinue
+                                if (-not $info) { continue }
+                                $row = $tasks | Where-Object { ($_[2] + $_[0]) -eq ($task.TaskPath + $task.TaskName) } | Select-Object -First 1
+                                if (-not $row) { continue }
+                                $ran = $info.LastRunTime -and $info.LastRunTime.Year -gt 2000
+                                if ($ran -eq ($row[7] -eq 'Never' -or -not $row[7])) { "$($task.TaskName): Last run '$($row[7])' where Task Scheduler says $($info.LastRunTime)" }
+                                elseif ($ran -and $info.LastTaskResult -eq 0 -and $row[8] -ne '0: success') { "$($task.TaskName): Last result '$($row[8])' where Task Scheduler says 0" }
+                            })
+                            if ($wrong) { Add-Result FAIL "$check, last run and result" ($wrong -join '; ') } else { Add-Result PASS "$check, last run and result" 'each task''s as Task Scheduler gives it' }
+                        }
+                    }
+                    'Events*' {
+                        Test-Equal "$check, its columns" 'Time|Level|Log|Source|Event ID|Message' ($tab.Columns -join '|')
+                        $critical = $tab.Tab -like '*critical*'
+                        if ($critical) {
+                            $odd = @($rows | Where-Object { $_[1] -ne 'Critical' -and -not ((@('Microsoft-Windows-Kernel-Power|41', 'BugCheck|1001', 'Microsoft-Windows-WER-SystemErrorReporting|1001', 'EventLog|6008', 'disk|7', 'disk|11', 'disk|51', 'disk|153', 'Ntfs|55', 'Microsoft-Windows-Ntfs|55')) -contains "$($_[3])|$($_[4])") })
+                            if ($odd) { Add-Result FAIL "$check, only crash events" "$($odd.Count) other row(s), such as $($odd[0][3]) $($odd[0][4])" } else { Add-Result PASS "$check, only crash events" "$($rows.Count) row(s) in 7 days, each Critical or a known crash event" }
+                            continue
+                        }
+                        $since = $tab.Finished.AddHours(-24).AddMinutes(1)
+                        $count = 0
+                        if ($tab.Note -like '*over WMI*') {
+                            Add-Result INFO "$check, the route" $tab.Note
+                            # The same filter over WMI (errors and warnings; WMI has no Critical), each log cut at its newest 500 as the tab does.
+                            $route = ' over WMI'
+                            $from = [Management.ManagementDateTimeConverter]::ToDmtfDateTime($since)
+                            foreach ($log in 'System', 'Application') {
+                                $inLog = @(Get-CimInstance -CimSession $cim -Query "SELECT RecordNumber, TimeGenerated FROM Win32_NTLogEvent WHERE Logfile = '$log' AND (EventType = 1 OR EventType = 2) AND TimeGenerated >= '$from'" | Where-Object { $_.TimeGenerated -le $tab.Finished }).Count
+                                $count += [Math]::Min($inLog, 500)
+                            }
+                        }
+                        else {
+                            # The same filter through the event log service, up to when the tab finished reading.
+                            $route = ''
+                            $xpath = '*[System[(Level=1 or Level=2 or Level=3) and TimeCreated[timediff(@SystemTime) <= 86400000]]]'
+                            foreach ($log in 'System', 'Application') {
+                                try { $count += @(Get-WinEvent -ComputerName $tab.Device -LogName $log -FilterXPath $xpath -ErrorAction Stop | Where-Object { $_.TimeCreated -le $tab.Finished -and $_.TimeCreated -ge $since }).Count }
+                                catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { throw } }
+                            }
+                        }
+                        $shownCount = $rows.Count
+                        if ($shownCount -eq [Math]::Min($count, 2000)) { Add-Result PASS "$check, its errors and warnings" "$shownCount in the last 24 hours, as the event logs have them$route" }
+                        elseif ([Math]::Abs($shownCount - $count) -le 2) { Add-Result WARN "$check, its errors and warnings" "$shownCount shown, the logs have ${count}${route}: events at the edge of the 24 hours?" }
+                        else { Add-Result FAIL "$check, its errors and warnings" "$shownCount shown, the logs have $count$route in the same 24 hours" }
+                        if ($tab.Device -eq $tab.EventDevice) {
+                            if (-not $tab.EventText) { Add-Result WARN "$check, the test event" "eventcreate couldn't write it on $($tab.Device)" }
+                            else {
+                                $found = @($rows | Where-Object { $_[2] -eq 'Application' -and $_[3] -eq 'Layer8Test' -and $_[4] -eq '999' -and $_[1] -eq 'Warning' -and $_[5] -like "*$($tab.EventText)*" })
+                                if ($found) { Add-Result PASS "$check, the test event" "Layer8Test 999, a warning in Application, with its message" } else { Add-Result FAIL "$check, the test event" "the warning this run wrote (Layer8Test, ID 999) isn't on the tab" }
+                            }
+                        }
+                    }
+                    'Client Settings' {
+                        Test-Equal "$check, its columns" 'Area|Setting|Value|From' ($tab.Columns -join '|')
+                        # A site server has part of root\ccm from its management point, but no client (no SMS_Client).
+                        $hasClient = $true
+                        try { $null = Get-CimInstance -CimSession $cim -Namespace root/ccm -ClassName SMS_Client -ErrorAction Stop }
+                        catch { if ($_.Exception.Message -match 'Invalid (class|namespace)') { $hasClient = $false } else { throw } }
+                        if (-not $hasClient) {
+                            Test-Equal "$check, a device without the client" "this device doesn't have the ConfigMgr client, 0 rows" "$($tab.Note), $(@($tab.Rows | Where-Object { $_ }).Count) rows"
+                            break
+                        }
+                        $value = { param($area, $setting) @($rows | Where-Object { $_[0] -eq $area -and $_[1] -eq $setting } | ForEach-Object { $_[2] }) -join '' }
+                        $policy = 'root/ccm/Policy/Machine/ActualConfig'
+                        $triggers = (Get-CimInstance -CimSession $cim -Namespace $policy -Query "SELECT Triggers FROM CCM_Scheduler_ScheduledMessage WHERE ScheduledMessageID = '{00000000-0000-0000-0000-000000000021}'").Triggers -join ';'
+                        if ($triggers -match 'SimpleInterval;Minutes=(\d+)') { Test-Equal "$check, Client Policy polling interval" ('Every ' + (Format-SettingSpan ([int]$Matches[1]))) (& $value 'Client Policy' 'Polling interval') }
+                        else { Add-Result INFO "$check, Client Policy polling interval" "the client's schedule is '$triggers'" }
+                        $reboot = Get-CimInstance -CimSession $cim -Namespace $policy -ClassName CCM_RebootSettings | Select-Object -First 1
+                        if ($reboot) { Test-Equal "$check, restart countdown" (Format-SettingSpan ($reboot.RebootCountdown / 60)) (& $value 'Computer Restart' 'Restart countdown') }
+                        $cache = Get-CimInstance -CimSession $cim -Namespace root/ccm/SoftMgmtAgent -ClassName CacheConfig | Select-Object -First 1
+                        if ($cache) { Test-Equal "$check, cache size" ('{0:N0} MB' -f [double]$cache.Size) (& $value 'Client Cache Settings' 'Cache size') }
+                        # With Configure client cache size off, the size is the client's own, not any client setting's.
+                        $clientsOwn = 'The client (not set by client settings)'
+                        $peer = Get-CimInstance -CimSession $cim -Namespace $policy -ClassName CCM_SuperPeerClientConfig | Select-Object -First 1
+                        $cacheFrom = @($rows | Where-Object { $_[0] -eq 'Client Cache Settings' -and $_[1] -eq 'Cache size' } | ForEach-Object { $_[3] }) -join ''
+                        if ($peer -and -not $peer.ConfigureCacheSize) { Test-Equal "$check, cache size's From with Configure client cache size off" $clientsOwn $cacheFrom }
+                        $rows = @($rows | Where-Object { $_[3] -ne $clientsOwn })
+                        $updates = Get-CimInstance -CimSession $cim -Namespace $policy -ClassName CCM_SoftwareUpdatesClientConfig | Select-Object -First 1
+                        if ($updates) { Test-Equal "$check, software updates enabled" $(if ($updates.Enabled) { 'Yes' } else { 'No' }) (& $value 'Software Updates' 'Enabled') }
+                        if ($tab.ResourceId -le 0) { Test-Equal "$check, From without a site record" '-' (@($rows | ForEach-Object { $_[3] } | Sort-Object -Unique) -join ',') }
+                        else {
+                            $expectedSources = Get-ExpectedSettingSources $tab.ResourceId
+                            $wrong = @(@(foreach ($row in $rows) { if ($expectedSources.Sources[$row[0]] -ne $row[3]) { "$($row[0]) from '$($row[3])', the site says '$($expectedSources.Sources[$row[0]])'" } }) | Sort-Object -Unique)
+                            if ($wrong) { Add-Result FAIL "$check, From" ($wrong -join '; ') }
+                            else { Add-Result PASS "$check, From" ("each area from the setting that wins it ({0} custom device setting(s) deployed to its collections)" -f $expectedSources.Custom) }
+                        }
+                    }
+                }
+            }
+            finally { Remove-CimSession $cim }
+        }
+        catch { Add-Result WARN $check "this script couldn't read the device to compare: $($_.Exception.Message)" }
+        if ($tab.Seconds -ge $slowSeconds) { Add-Result INFO "Slow: $check" ('{0:0.0} s' -f $tab.Seconds) }
     }
 }
 
@@ -4905,6 +5314,572 @@ function Test-ADFixReads($Answer, $Mine, $Site, [string]$DomainPath) {
     if (@($Answer.States).Count) { Add-Result INFO 'Fixes: time to read each one again' ("{0:0} ms each, {1} computer objects" -f (1000 * $Answer.StateSeconds / @($Answer.States).Count), @($Answer.States).Count) }
 }
 
+# --- Deployments ----------------------------------------------------------------------------------------------------------
+
+# Deployment Status and Why Isn't It Installed? (1.5, feature/deployments-next). The SMS Provider classes and columns they
+# read, checked on the site first (the Dec 7 lesson: a five-minute check catches a wrong name before the console does);
+# then, in a 32-bit job as the console runs: Why Isn't It Installed?'s rules on made-up devices, Deployment Status's rows
+# for every deployment of the kinds it reads against the console's own counts, and Why Isn't It Installed? on the lab's
+# application deployments, from each device and from the site for an offline one. Last, that neither window's code calls
+# anything that writes.
+
+# Each class, the columns Layer8 can't do without, and the ones it uses when the site has them.
+$deploymentClasses = [ordered]@{
+    SMS_DeploymentSummary                   = @{ Need = 'FeatureType', 'AssignmentID', 'DeploymentID', 'SoftwareName', 'CollectionName', 'CollectionID', 'ModelName', 'DeploymentIntent', 'SummarizationTime', 'NumberTargeted', 'NumberSuccess', 'NumberInProgress', 'NumberErrors', 'NumberOther', 'NumberUnknown'; Use = 'DesiredConfigType' }
+    SMS_AppDeploymentAssetDetails           = @{ Need = 'AssignmentID', 'MachineID', 'MachineName', 'UserName', 'AppStatusType', 'EnforcementState', 'DTName'; Use = 'LastStatusTime', 'StatusTime' }
+    SMS_AppDeploymentErrorAssetDetails      = @{ Need = 'AssignmentID', 'MachineID', 'MachineName', 'UserName', 'ErrorCode'; Use = @() }
+    SMS_CIDeploymentUnknownAssetDetails     = @{ Need = 'AssignmentID', 'MachineID', 'MachineName', 'UserName'; Use = @() }
+    SMS_SUMDeploymentAssetDetails           = @{ Need = 'AssignmentID', 'ResourceID', 'DeviceName', 'StatusType', 'StatusErrorCode', 'StatusDescription', 'StatusTime'; Use = @() }
+    SMS_DCMDeploymentCompliantAssetDetails  = @{ Need = 'AssignmentID', 'AssetID', 'AssetName'; Use = 'CIName', 'BLName' }
+    SMS_DCMDeploymentNonCompliantAssetDetails = @{ Need = 'AssignmentID', 'AssetID', 'AssetName'; Use = 'CIName', 'BLName' }
+    SMS_DCMDeploymentErrorAssetDetails      = @{ Need = 'AssignmentID', 'AssetID', 'AssetName', 'ErrorCode'; Use = 'CIName', 'BLName', 'ErrorDescription' }
+    SMS_ClassicDeploymentAssetDetails       = @{ Need = 'DeploymentID', 'DeviceName', 'StatusType'; Use = 'DeviceID', 'ResourceID', 'LastStatusTime', 'StatusTime', 'LastExitCode', 'ExitCode', 'LastStatusErrorCode', 'LastStatusMessageIDName', 'StatusDescription', 'LastStatusMessageDesc' }
+    SMS_Collection                          = @{ Need = 'CollectionID', 'CollectionType'; Use = @() }
+    SMS_CombinedDeviceResources             = @{ Need = 'ResourceID', 'IsClient', 'ClientActiveStatus', 'ClientCheckPass', 'LastPolicyRequest'; Use = @() }
+}
+
+# Runs in a 32-bit PowerShell job, as the console runs. Returns its checks as objects, like the Library job.
+$deploymentChecks = {
+    param([string]$BuildDir, [string]$ConsoleBin, [string]$Server, [string]$OfflineName, [string]$ResolverSource)
+    $ErrorActionPreference = 'Stop'
+    $out = New-Object System.Collections.Generic.List[object]
+    function Add-Check([string]$Result, [string]$Check, [string]$Detail = '') { $out.Add([pscustomobject]@{ Result = $Result; Check = $Check; Detail = $Detail }) }
+    function Get-Message($Exception) {
+        while ($Exception.InnerException -and ($Exception -is [Management.Automation.MethodInvocationException] -or $Exception -is [Reflection.TargetInvocationException])) { $Exception = $Exception.InnerException }
+        $Exception.Message
+    }
+    function Test-Same([string]$Check, $Expected, $Actual) {
+        if ("$Expected" -ceq "$Actual") { Add-Check PASS $Check $(if ($null -eq $Actual) { '(none)' } else { "$Actual" }) }
+        else { Add-Check FAIL $Check "expected '$Expected', got '$Actual'" }
+    }
+    function Test-Like([string]$Check, [string]$Actual, [string]$Pattern) {
+        if ($Actual -like $Pattern) { Add-Check PASS $Check $Actual } else { Add-Check FAIL $Check "expected like '$Pattern', got '$Actual'" }
+    }
+    try {
+        if ([IntPtr]::Size -ne 4) { throw 'this has to run in 32-bit PowerShell' }
+        Add-Type -TypeDefinition $ResolverSource
+        [Layer8RegressionResolver]::Register([string[]]@($BuildDir, $ConsoleBin))
+        $flags = [Reflection.BindingFlags]'Static, Public, NonPublic'
+        $layer8 = [Reflection.Assembly]::LoadFrom((Join-Path $BuildDir 'Layer8.dll'))
+        $device = [Reflection.Assembly]::LoadFrom((Join-Path $BuildDir 'Layer8.Device.dll'))
+        function Get-Method($Type, [string]$Name) {
+            $method = $Type.GetMethod($Name, $flags)
+            if (-not $method) { throw "$($Type.FullName).$Name isn't there (renamed?)" }
+            $method
+        }
+        # The reads' types are internal, so their fields are read by reflection, as the Library job reads PatchReader's.
+        function F($Object, [string]$Name) { $Object = $Object.PSObject.BaseObject; , $Object.GetType().GetField($Name).GetValue($Object) }
+        function New-Object8([string]$TypeName, [hashtable]$Fields) {
+            $type = $device.GetType("Layer8.Device.$TypeName", $true)
+            $object = [Activator]::CreateInstance($type, $true)
+            foreach ($name in $Fields.Keys) { $value = $Fields[$name]; if ($null -ne $value) { $value = $value.PSObject.BaseObject }; $type.GetField($name).SetValue($object, $value) }
+            $object
+        }
+        $diagnosis = $device.GetType('Layer8.Device.AppDiagnosis', $true)
+        $judge = Get-Method $diagnosis 'Judge'
+        $judgeSite = Get-Method $diagnosis 'JudgeSite'
+        $offlineAnswer = Get-Method $diagnosis 'Offline'
+        $columns = Get-Method $diagnosis 'Columns'
+        $verdictType = $device.GetType('Layer8.Device.AppVerdict', $true)
+
+        # Why Isn't It Installed?'s rules, on made-up devices: every verdict in the approved order, the rest under Why.
+        $now = [datetime]'2026-12-10 12:00'
+        $appFacts = $device.GetType('Layer8.Device.AppFacts', $true)
+        function New-AppFacts([hashtable]$Spec) {
+            $facts = [Activator]::CreateInstance($appFacts, $true)
+            $appFacts.GetField('Now').SetValue($facts, $now)
+            $appFacts.GetField('DeviceNow').SetValue($facts, [Nullable[datetime]]$now)
+            foreach ($name in $Spec.Keys) {
+                if ($name -eq 'Windows') {
+                    $list = $appFacts.GetField('Windows').GetValue($facts)
+                    foreach ($pair in $Spec.Windows) { [void]$list.Add((New-Object8 'ServiceWindow' @{ Start = [datetime]$pair[0]; End = [datetime]$pair[1] })) }
+                    continue
+                }
+                $value = $Spec[$name]
+                if ($name -eq 'ErrorCode') { $value = [uint32]$value }
+                if ($name -eq 'Deadline') { $value = [Nullable[datetime]]$value }
+                $appFacts.GetField($name).SetValue($facts, $value)
+            }
+            $facts
+        }
+        function Get-Answer($Facts) { $judge.Invoke($null, [object[]]@($Facts)) }
+        $found = @{ Found = $true; InstallState = 'NotInstalled'; ApplicabilityState = 'Applicable' }
+        function With([hashtable]$Extra) { $spec = $found.Clone(); foreach ($k in $Extra.Keys) { $spec[$k] = $Extra[$k] }; $spec }
+        $cases = @(
+            @('no client', @{ NoClient = $true }, 'NoClient', 'No client', '*No ConfigMgr client*'),
+            @('CcmExec stopped', @{ ClientService = 'Stopped'; ClientServiceStart = 'Auto' }, 'NoClient', 'No client', '*is stopped, so it can''t install*Restart SMS Agent Host Service*'),
+            @('provisioning mode', @{ Provisioning = $true }, 'NoClient', 'Provisioning mode', '*Turn Off Provisioning Mode*'),
+            @('no policy yet', @{}, 'NoPolicy', 'No policy yet', '*Machine Policy Retrieval Cycle*'),
+            @('requirements not met', (With @{ ApplicabilityState = 'NotApplicable' }), 'RequirementsNotMet', 'Requirements not met', '*not applicable*AppIntentEval.log*'),
+            @('a dependency downloading', (With @{ EvaluationState = 23 }), 'Dependency', 'Waiting on a dependency', '*downloading dependencies*'),
+            @('downloading content', (With @{ EvaluationState = 22; PercentComplete = 40 }), 'Content', 'Content', '*downloading content, 40%*'),
+            @('a failed download', (With @{ EvaluationState = 24; ErrorCode = [Convert]::ToUInt32('87D00607', 16) }), 'Content', 'Content', '*download failed: 0x87D00607*'),
+            @('a maintenance window', (With @{ EvaluationState = 8; Required = $true; Deadline = $now.AddHours(-1); Windows = @(, @($now.AddHours(3), $now.AddHours(5))) }), 'Waiting', 'Waiting for a maintenance window', ('*next window ' + $now.AddHours(3).ToString('g') + '*')),
+            @('a deadline ahead', (With @{ EvaluationState = 0; Required = $true; Deadline = $now.AddDays(1) }), 'Waiting', 'Not due yet', ('*deadline is ' + $now.AddDays(1).ToString('g') + ' (device time)*')),
+            @('a 1603', (With @{ EvaluationState = 4; ErrorCode = 1603 }), 'InstallFailed', 'Install failed', '*1603 (0x643)*AppEnforce.log*'),
+            @('not detected after install', (With @{ EvaluationState = 4; ErrorCode = [Convert]::ToUInt32('87D00324', 16) }), 'InstallFailed', 'Install failed', '*detection method didn''t find*detection rule*'),
+            @('an error the state doesn''t explain', (With @{ EvaluationState = 3; ErrorCode = 1603 }), 'InstallFailed', 'Install failed', '*1603*'),
+            @('installing', (With @{ EvaluationState = 12 }), 'InProgress', 'In progress', '*installing*'),
+            @('a restart after install', (@{ Found = $true; InstallState = 'Installed'; ApplicabilityState = 'Applicable'; EvaluationState = 13 }), 'InProgress', 'Restart pending', '*waiting for a restart*Restart Computer*'),
+            @('a deadline passed, nothing started', (With @{ EvaluationState = 0; Required = $true; Deadline = $now.AddDays(-1) }), 'NotStarted', 'Overdue, not started', '*Application Deployment Evaluation Cycle*'),
+            @('a deadline passed, outside every window', (With @{ EvaluationState = 0; Required = $true; Deadline = $now.AddDays(-1); Windows = @(, @($now.AddHours(2), $now.AddHours(4))) }), 'Waiting', 'Waiting for a maintenance window', '*outside a maintenance window*'),
+            @('available, nobody clicked', (With @{ EvaluationState = 3 }), 'AvailableOnly', 'Available only', '*Install Application installs it now*'),
+            @('installed', @{ Found = $true; InstallState = 'Installed'; EvaluationState = 1 }, 'Installed', 'Installed', 'Installed: nothing to fix')
+        )
+        foreach ($case in $cases) {
+            try {
+                $answer = Get-Answer (New-AppFacts $case[1])
+                Test-Same "Why isn't it installed: $($case[0]) is $($case[3])" "$($case[2]) / $($case[3])" "$(F $answer Verdict) / $(F $answer VerdictName)"
+                Test-Like "Why isn't it installed: $($case[0]), why" (F $answer 'Why') $case[4]
+            }
+            catch { Add-Check FAIL "Why isn't it installed: $($case[0])" "it threw: $(Get-Message $_.Exception)" }
+        }
+        # Order: a restart pending and requirements not met at once is Requirements not met, with the restart under Why.
+        $both = Get-Answer (New-AppFacts (With @{ ApplicabilityState = 'NotApplicable'; EvaluationState = 9 }))
+        Test-Same 'Why isn''t it installed: the higher verdict wins' 'RequirementsNotMet' "$(F $both 'Verdict')"
+        Test-Like 'Why isn''t it installed: the other verdict is listed under Why' (F $both 'Why') '*; also: Restart pending'
+        $odd = Get-Answer (New-AppFacts (With @{ EvaluationState = 40 }))
+        Test-Same 'Why isn''t it installed: an undocumented state shows its number, not a guess' 'state 40' (F $odd 'ClientState')
+        $installedColumns = $columns.Invoke($null, [object[]]@((Get-Answer (New-AppFacts @{ Found = $true; InstallState = 'Installed'; EvaluationState = 1 }))))
+        Test-Same 'Why isn''t it installed: the columns' 'Verdict | Why | Install state | Client state | Deadline (device time) | Source' (($installedColumns.Cells | ForEach-Object Column) -join ' | ')
+
+        # The site's answer: per row, the worst first, and for an offline device Can't reach with the site's word in Why.
+        $siteFacts = $device.GetType('Layer8.Device.SiteAppFacts', $true)
+        function New-SiteFacts([object[]]$Rows, [hashtable]$Record = @{ Found = $true; IsClient = $true; ActiveStatus = 1 }) {
+            $facts = [Activator]::CreateInstance($siteFacts, $true)
+            foreach ($name in $Record.Keys) {
+                $value = $Record[$name]
+                if ($name -in 'ActiveStatus', 'CheckPass') { $value = [Nullable[int]]$value }
+                $siteFacts.GetField($name).SetValue($facts, $value)
+            }
+            $list = $siteFacts.GetField('Rows').GetValue($facts)
+            foreach ($row in $Rows) { [void]$list.Add((New-Object8 'SiteAppRow' @{ Status = [int]$row[0]; Enforcement = [int]$row[1]; Error = [uint32]$row[2]; User = $row[3] })) }
+            $facts
+        }
+        $siteCases = @(
+            @('the site: failed with 1603', @(, @(5, 5000, 1603, $null)), 'InstallFailed', '*Deployment failed: 1603 (0x643)*Retry Failed Devices*'),
+            @('the site: failed to locate content', @(, @(5, 5003, 0, $null)), 'Content', 'Failed to locate content'),
+            @('the site: waiting for a window', @(, @(2, 2004, 0, $null)), 'Waiting', 'Waiting for maintenance window'),
+            @('the site: requirements not met', @(, @(3, 3000, 0, $null)), 'RequirementsNotMet', '*Requirements not met*'),
+            @('the site: two users, one failed', @(@(1, 1000, 0, 'LAB\one'), @(5, 5000, 1603, 'LAB\two')), 'InstallFailed', '*(LAB\two)*'),
+            @('the site: an unknown enforcement code', @(, @(2, 2999, 0, $null)), 'InProgress', 'State 2999'),
+            @('the site: no rows', @(), 'NoPolicy', '*no status from it*'),
+            @('the site: installed', @(, @(1, 1000, 0, $null)), 'Installed', 'Installed')
+        )
+        foreach ($case in $siteCases) {
+            try {
+                $answer = $judgeSite.Invoke($null, [object[]]@((New-SiteFacts $case[1])))
+                Test-Same "Why isn't it installed: $($case[0])" $case[2] "$(F $answer 'Verdict')"
+                Test-Like "Why isn't it installed: $($case[0]), why" (F $answer 'Why') $case[3]
+            }
+            catch { Add-Check FAIL "Why isn't it installed: $($case[0])" "it threw: $(Get-Message $_.Exception)" }
+        }
+        $noClient = $judgeSite.Invoke($null, [object[]]@((New-SiteFacts @() @{ Found = $true; IsClient = $true; CheckPass = 2 })))
+        Test-Same 'Why isn''t it installed: the site: a failed client check' 'Client check failed' (F $noClient 'VerdictName')
+        $asOf = [datetime]'2026-12-09 08:30'
+        $offlineFacts = New-SiteFacts @(, @(5, 5000, 1603, $null))
+        $siteFacts.GetField('LastPolicyRequest').SetValue($offlineFacts, [Nullable[datetime]]$asOf)
+        $offline = $offlineAnswer.Invoke($null, [object[]]@($judgeSite.Invoke($null, [object[]]@($offlineFacts))))
+        Test-Same 'Why isn''t it installed: offline is Can''t reach' 'CantReach' "$(F $offline 'Verdict')"
+        Test-Like 'Why isn''t it installed: offline, the site''s last word in Why' (F $offline 'Why') ("The site's last word (as of " + $asOf.ToString('g') + '): Install failed, *1603*')
+
+        # The live reads, through the console's own connection to the SMS Provider.
+        [void][Reflection.Assembly]::LoadFrom((Join-Path $ConsoleBin 'Microsoft.ConfigurationManagement.ManagementProvider.dll'))
+        [void][Reflection.Assembly]::LoadFrom((Join-Path $ConsoleBin 'AdminUI.WqlQueryEngine.dll'))
+        $connection = New-Object Microsoft.ConfigurationManagement.ManagementProvider.WqlQueryEngine.WqlConnectionManager (New-Object Microsoft.ConfigurationManagement.ManagementProvider.SmsNamedValuesDictionary)
+        try {
+            if (-not $connection.Connect($Server)) { throw "couldn't connect to the SMS Provider on $Server" }
+            $statusType = $device.GetType('Layer8.Device.DeploymentStatus', $true)
+            $infoType = $device.GetType('Layer8.Device.DeploymentInfo', $true)
+            $from = Get-Method $infoType 'From'
+            $read = Get-Method $statusType 'Read'
+            $userCollection = $infoType.GetMethod('UserCollection', [Reflection.BindingFlags]'Instance, Public, NonPublic')
+            $settings = $layer8.GetType('Layer8.Layer8Settings', $true)
+            $quickMs = 0
+            if ([bool]$settings.GetProperty('CheckReachable').GetValue($null)) { $quickMs = [int]$settings.GetProperty('ReachableSeconds').GetValue($null) * 1000 }
+            $diagnosisRead = Get-Method $diagnosis 'Read'
+
+            $summaries = $connection.QueryProcessor.ExecuteQuery('SELECT * FROM SMS_DeploymentSummary WHERE FeatureType IN (1, 2, 5, 6, 7)')
+            $each = $summaries.GetEnumerator()
+            $deployments = New-Object System.Collections.Generic.List[object]
+            while ($each.MoveNext()) { $deployments.Add($from.Invoke($null, [object[]]@($each.Current))) }
+            if ($deployments.Count -eq 0) { Add-Check WARN 'Deployment Status' 'the site has no application, update, baseline, package or task sequence deployments' }
+            $kinds = @{ 1 = 'app'; 2 = 'package'; 5 = 'updates'; 6 = 'baseline'; 7 = 'task sequence' }
+            $tested = 0
+            $appRows = New-Object System.Collections.Generic.List[object]
+            foreach ($info in $deployments | Sort-Object { [int](F $_ 'FeatureType') }, { F $_ 'Software' } | Select-Object -First 25) {
+                # Sort-Object hands back PowerShell's wrapper; reflection wants the object itself.
+                $info = $info.PSObject.BaseObject
+                $label = "Deployment Status: $($kinds[[int](F $info 'FeatureType')]) '$(F $info 'Software')' to $(F $info 'Collection')"
+                try {
+                    $watch = [Diagnostics.Stopwatch]::StartNew()
+                    $rows = @($read.Invoke($null, [object[]]@($connection.PSObject.BaseObject, $info, $null, [Threading.CancellationToken]::None)))
+                    $tested++
+                    $count = @{}
+                    foreach ($name in 'Success', 'InProgress', 'Error', 'RequirementsNotMet', 'NonCompliant', 'Unknown') { $count[$name] = @($rows | Where-Object { "$(F $_ 'State')" -eq $name }).Count }
+                    $user = $userCollection.Invoke($info, [object[]]@($connection.PSObject.BaseObject))
+                    $mine = 'success {0}, in progress {1}, error {2}, other and unknown {3}' -f $count.Success, $count.InProgress, $count.Error, ($count.RequirementsNotMet + $count.NonCompliant + $count.Unknown)
+                    # For an Available app the site counts the targeted devices but leaves Other and Unknown at 0 (List App 01:
+                    # Targeted 2, everything else 0, Dec 10), so the rest of Targeted stands in for them.
+                    $counted = [int](F $info 'Success') + [int](F $info 'InProgress') + [int](F $info 'Errors')
+                    $rest = [Math]::Max([int](F $info 'Other') + [int](F $info 'Unknown'), [int](F $info 'Targeted') - $counted)
+                    $theirs = 'success {0}, in progress {1}, error {2}, other and unknown {3}' -f (F $info 'Success'), (F $info 'InProgress'), (F $info 'Errors'), $rest
+                    $detail = "$($rows.Count) rows in $([Math]::Round($watch.Elapsed.TotalSeconds, 1)) s; Layer8 $mine; the console $theirs"
+                    # A device deployment's every row names its device (1.4.0.71's baseline rows put it under User).
+                    $nameless = @($rows | Where-Object { -not (F $_ 'Device') }).Count
+                    if (-not $user) {
+                        if ($nameless) { Add-Check FAIL "$label names each device" "$nameless of $($rows.Count) rows have no device name" }
+                        elseif ($rows.Count) { Add-Check PASS "$label names each device" "$($rows.Count) rows" }
+                    }
+                    if ($user) { Add-Check INFO $label "a user deployment, one row per user and device: $detail" }
+                    elseif ($mine -eq $theirs) { Add-Check PASS "$label matches the console's counts" $detail }
+                    else { Add-Check FAIL "$label matches the console's counts" $detail }
+                    if ([int](F $info 'FeatureType') -eq 1 -and -not (F $info 'Uninstall') -and -not $user) { foreach ($row in $rows) { $appRows.Add([pscustomobject]@{ Info = $info; Row = $row }) } }
+                }
+                catch { Add-Check FAIL $label "it threw: $(Get-Message $_.Exception)" }
+            }
+            if ($deployments.Count -gt 25) { Add-Check INFO 'Deployment Status' "checked 25 of $($deployments.Count) deployments" }
+
+            # The Deployments tabs of a software update group and of a software update list assignments, not summary rows:
+            # the menu there finds the deployment's summary row by AssignmentID (DeploymentStatus.SummaryOf).
+            $summaryOf = Get-Method $statusType 'SummaryOf'
+            foreach ($class in 'SMS_UpdateGroupAssignment', 'SMS_UpdatesAssignment') {
+                $assignments = $connection.QueryProcessor.ExecuteQuery("SELECT * FROM $class")
+                $each = $assignments.GetEnumerator()
+                $seen = 0
+                while ($each.MoveNext() -and $seen -lt 5) {
+                    $seen++
+                    $assignment = $each.Current
+                    $id = $assignment['AssignmentID'].IntegerValue
+                    $check = "Deployment Status from a Deployments tab: $class $id ('$($assignment['AssignmentName'].StringValue)')"
+                    try {
+                        $summary = $summaryOf.Invoke($null, [object[]]@($assignment))
+                        if ($null -eq $summary) { Add-Check WARN $check 'the site has no summary row for it (not summarized yet?): the menu says so' }
+                        elseif ($summary['AssignmentID'].IntegerValue -eq $id -and $summary['FeatureType'].IntegerValue -eq 5) { Add-Check PASS $check "summary row '$($summary['SoftwareName'].StringValue)' to $($summary['CollectionName'].StringValue)" }
+                        else { Add-Check FAIL $check "got AssignmentID $($summary['AssignmentID'].IntegerValue), FeatureType $($summary['FeatureType'].IntegerValue)" }
+                    }
+                    catch { Add-Check FAIL $check "it threw: $(Get-Message $_.Exception)" }
+                }
+                if ($seen -eq 0) { Add-Check SKIP "Deployment Status from a Deployments tab: $class" 'the site has none' }
+            }
+            # A summary row (Monitoring > Deployments, the baseline and task sequence tabs) is its own summary.
+            if ($deployments.Count -gt 0) {
+                $each = $connection.QueryProcessor.ExecuteQuery('SELECT * FROM SMS_DeploymentSummary WHERE FeatureType IN (6, 7)').GetEnumerator()
+                if ($each.MoveNext()) {
+                    $row = $each.Current
+                    $back = $summaryOf.Invoke($null, [object[]]@($row))
+                    if ($null -ne $back -and $back['DeploymentID'].StringValue -eq $row['DeploymentID'].StringValue) { Add-Check PASS 'Deployment Status from a Deployments tab: a summary row is used as it is' "$($row['SoftwareName'].StringValue)" }
+                    else { Add-Check FAIL 'Deployment Status from a Deployments tab: a summary row is used as it is' 'it came back as another row or none' }
+                }
+            }
+
+            # Why Isn't It Installed? on every device of the lab's application deployments, as the window runs it.
+            $targetType = $device.GetType('Layer8.Device.AppTarget', $true)
+            foreach ($pair in $appRows | Where-Object { (F $_.Row 'Id') -gt 0 -and (F $_.Row 'Device') }) {
+                $info = $pair.Info; $row = $pair.Row
+                $target = New-Object8 'AppTarget' @{ AssignmentId = [int](F $info 'AssignmentId'); AppId = (F $info 'ModelName'); Name = (F $info 'Software'); Required = [bool](F $info 'Required'); UserTargeted = $false }
+                $state = "$(F $row 'State')"
+                $check = "Why isn't it installed: '$(F $info 'Software')' on $(F $row 'Device') (site: $state$(if (F $row 'Error') { ', error ' + (F $row 'Error') }))"
+                try {
+                    $answer = $diagnosisRead.Invoke($null, [object[]]@((F $row 'Device'), $connection.PSObject.BaseObject, [int](F $row 'Id'), $target, [int]$quickMs))
+                    $text = "$(F $answer 'VerdictName'): $(F $answer 'Why') [$(F $answer 'Source')]"
+                    $verdict = "$(F $answer 'Verdict')"
+                    if ($verdict -eq 'CantReach' -or $verdict -eq 'NoClient') { Add-Check INFO $check $text }
+                    elseif ($state -eq 'Success' -and $verdict -ne 'Installed' -and $verdict -ne 'InProgress') { Add-Check WARN $check "the site says Success: $text" }
+                    elseif ($state -eq 'Error' -and $verdict -notin 'InstallFailed', 'Content', 'Dependency', 'InProgress', 'Installed') { Add-Check WARN $check "the site says Error: $text" }
+                    else { Add-Check PASS $check $text }
+                }
+                catch { Add-Check FAIL $check "it threw: $(Get-Message $_.Exception)" }
+            }
+            # The offline path: a name not in DNS lent a device's ResourceID, so the quick check fails and the site answers.
+            $lender = $appRows | Where-Object { (F $_.Row 'Id') -gt 0 } | Sort-Object { [int](F $_.Row 'State') } | Select-Object -First 1
+            if ($lender) {
+                $info = $lender.Info
+                $target = New-Object8 'AppTarget' @{ AssignmentId = [int](F $info 'AssignmentId'); AppId = (F $info 'ModelName'); Name = (F $info 'Software'); Required = [bool](F $info 'Required'); UserTargeted = $false }
+                $check = "Why isn't it installed: offline ($OfflineName, with $(F $lender.Row 'Device')'s site record)"
+                try {
+                    # The quick check runs even when Layer8 Settings has it off, as Recent Sign-ins' offline check does here.
+                    $answer = $diagnosisRead.Invoke($null, [object[]]@($OfflineName, $connection.PSObject.BaseObject, [int](F $lender.Row 'Id'), $target, [int]([Math]::Max($quickMs, 2000))))
+                    $why = F $answer 'Why'
+                    if ("$(F $answer 'Verdict')" -eq 'CantReach' -and $why -like "The site's last word*" -and (F $answer 'Source') -eq 'Site') { Add-Check PASS $check "$(F $answer 'Offline'). $why" }
+                    else { Add-Check FAIL $check "expected Can't reach with the site's last word, got $(F $answer 'VerdictName'): $why [$(F $answer 'Source')]" }
+                }
+                catch { Add-Check FAIL $check "it threw: $(Get-Message $_.Exception)" }
+            }
+            else { Add-Check SKIP 'Why isn''t it installed: live' 'no device-targeted application deployment with device status on the site' }
+        }
+        finally {
+            if ($connection -is [IDisposable]) { $connection.Dispose() }
+        }
+    }
+    catch {
+        Add-Check FAIL 'The deployment checks stopped' "script error: $(Get-Message $_.Exception)"
+    }
+    $out
+}
+
+function Test-Deployments {
+    # The classes and columns, read from the site's own class definitions.
+    $site = Get-Site
+    foreach ($class in $deploymentClasses.Keys) {
+        try {
+            $definition = Get-CimClass -ComputerName $site.Server -Namespace $site.Namespace -ClassName $class -ErrorAction Stop
+            $have = @($definition.CimClassProperties | ForEach-Object Name)
+            $missing = @($deploymentClasses[$class].Need | Where-Object { $have -notcontains $_ })
+            $using = @($deploymentClasses[$class].Use | Where-Object { $have -contains $_ })
+            $detail = "$($have.Count) columns; also uses: $(if ($using) { $using -join ', ' } else { 'none of its optional ones' })"
+            if ($missing) { Add-Result FAIL "Site class $class has the columns Layer8 reads" "missing: $($missing -join ', '). It has: $($have -join ', ')" }
+            else { Add-Result PASS "Site class $class has the columns Layer8 reads" $detail }
+            if ($class -eq 'SMS_ClassicDeploymentAssetDetails' -or ($class -eq 'SMS_AppDeploymentAssetDetails' -and -not $using)) { Add-Result INFO "Site class $class, every column" ($have -join ', ') }
+        }
+        catch { Add-Result FAIL "Site class $class has the columns Layer8 reads" $_.Exception.Message }
+    }
+
+    # Neither window's code calls anything that writes. Deployment Status's only way to change anything is Retry Failed
+    # Devices (DeploymentRetry.Retry, which asks first).
+    foreach ($file in 'Layer8.Device\DeploymentStatus.cs', 'Layer8.Device\AppDiagnosis.cs') {
+        $path = Join-Path $repo $file
+        if (-not (Test-Path -LiteralPath $path)) { Add-Result FAIL "$file only reads" 'the file isn''t there'; continue }
+        $code = @(Get-Content -LiteralPath $path | Where-Object { $_ -notmatch '^\s*//' })
+        $writes = @($code | Select-String -Pattern 'InvokeMethod|ExecuteMethod|\.Put\(|\.Delete\(|\bInstall\(|InstallById|Enforce\(|TriggerSchedule|RetryApplication|RetryUpdates|EvaluateBaseline|SetClientProvisioningMode' | ForEach-Object { $_.Line.Trim() })
+        $retries = @($code | Select-String -SimpleMatch 'DeploymentRetry.Retry(').Count
+        if ($writes) { Add-Result FAIL "$file only reads" ($writes -join ' | ') }
+        elseif ($file -like '*DeploymentStatus.cs' -and $retries -ne 1) { Add-Result FAIL "$file only reads" "expected one call to DeploymentRetry.Retry (the Retry Failed button), found $retries" }
+        else { Add-Result PASS "$file only reads" $(if ($retries) { 'its one change is Retry Failed Devices, which asks first' } else { 'no method that writes' }) }
+    }
+
+    if (-not $consoleBin) { Add-Result SKIP 'Deployments: rules and live reads' 'no ConfigMgr console on this computer (SMS_ADMIN_UI_PATH)'; return }
+    foreach ($dll in 'Layer8.dll', 'Layer8.Device.dll') { if (-not (Test-Path -LiteralPath (Join-Path $buildDir $dll))) { Add-Result FAIL 'Deployments' "$dll isn't in Build\Release: run tools\Build-Layer8Msi.ps1"; return } }
+    $job = Start-Job -RunAs32 -ScriptBlock $deploymentChecks -ArgumentList $buildDir, $consoleBin, $site.Server, $signInOfflineName, $resolverSource
+    foreach ($check in @(Receive-Job -Job $job -Wait -AutoRemoveJob)) { Add-Result $check.Result $check.Check $check.Detail }
+}
+
+# --- DashboardNext ----------------------------------------------------------------------------------------------------
+
+# Free up space and the Disk health and Battery worn tiles (1.5, thread D). In 32-bit PowerShell, as the console runs
+# them: the never-list on made-up profiles, the sign-out time, the disk and battery rules on made-up values, and each
+# online device's plan as Layer8 reads it (ProfileCleanup.Plan, read only: Free up space's own first step). Nothing
+# here deletes anything.
+$dashboardNextChecks = {
+    param([string]$BuildDir, [string]$ConsoleBin, [string]$ResolverSource, [string[]]$Hosts, [int]$Days)
+    $ErrorActionPreference = 'Stop'
+    $out = New-Object System.Collections.Generic.List[object]
+    function Add-Check([string]$Result, [string]$Check, [string]$Detail = '') { $out.Add([pscustomobject]@{ Kind = 'Check'; Result = $Result; Check = $Check; Detail = $Detail }) }
+    function Get-Message($Exception) {
+        while ($Exception.InnerException -and ($Exception -is [Management.Automation.MethodInvocationException] -or $Exception -is [Reflection.TargetInvocationException])) { $Exception = $Exception.InnerException }
+        $Exception.Message
+    }
+    function Test-Same([string]$Check, $Expected, $Actual) {
+        if ("$Expected" -ceq "$Actual") { Add-Check PASS $Check $(if ("$Actual" -eq '') { '(none)' } else { "$Actual" }) }
+        else { Add-Check FAIL $Check "expected '$Expected', got '$Actual'" }
+    }
+
+    try {
+        if ([IntPtr]::Size -ne 4) { throw 'this has to run in 32-bit PowerShell' }
+        Add-Type -TypeDefinition $ResolverSource
+        [Layer8RegressionResolver]::Register([string[]]@($BuildDir, $ConsoleBin))
+        $flags = [Reflection.BindingFlags]'Static, Public, NonPublic'
+        $device = [Reflection.Assembly]::LoadFrom((Join-Path $BuildDir 'Layer8.Device.dll'))
+        function Get-Method($Type, [string]$Name) {
+            $method = $Type.GetMethod($Name, $flags)
+            if (-not $method) { throw "$($Type.FullName).$Name isn't there (renamed?)" }
+            $method
+        }
+
+        # The never-list (ProfileCleanup.WhyKept), first reason wins. Empty means Free up space may delete it.
+        $cleanup = $device.GetType('Layer8.Device.ProfileCleanup', $true)
+        $profileType = $device.GetType('Layer8.Device.DeviceProfile', $true)
+        $whyKept = Get-Method $cleanup 'WhyKept'
+        $now = [datetime]::SpecifyKind([datetime]'2026-12-10 12:00:00', 'Utc')
+        $domain = 'S-1-5-21-1004336348-1177238915-682003330'
+        function New-Profile([string]$Sid, [bool]$Loaded = $false, [bool]$Special = $false, $DaysAgo = 200) {
+            $p = [Activator]::CreateInstance($profileType)
+            $p.Sid = $Sid; $p.User = 'LAB\someone'; $p.Folder = 'C:\Users\someone'; $p.Loaded = $Loaded; $p.Special = $Special
+            if ($null -ne $DaysAgo) { $p.LastSignOut = $now.AddDays(-$DaysAgo); $p.SignOutFrom = 'sign-out' }
+            $p
+        }
+        # ::new(), not New-Object: New-Object wraps the set in a PSObject, which MethodInfo.Invoke can't pass on.
+        $nobody = [System.Collections.Generic.HashSet[string]]::new()
+        $signedIn = [System.Collections.Generic.HashSet[string]]::new()
+        [void]$signedIn.Add("$domain-1107")
+        foreach ($case in @(
+                @('a domain user gone 200 days', (New-Profile "$domain-1105"), $nobody, $false, ''),
+                @('an Entra ID user gone 200 days', (New-Profile 'S-1-12-1-1234567-2345678-3456789-4567890'), $nobody, $false, ''),
+                @('gone exactly 90 days', (New-Profile "$domain-1105" -DaysAgo 90), $nobody, $false, ''),
+                @('used 10 days ago', (New-Profile "$domain-1105" -DaysAgo 10), $nobody, $false, 'used 10 days ago'),
+                @('used today', (New-Profile "$domain-1105" -DaysAgo 0.2), $nobody, $false, 'used today'),
+                @('loaded', (New-Profile "$domain-1105" -Loaded $true), $nobody, $false, 'loaded (signed in, or a service is using it)'),
+                @('signed in now, though not loaded', (New-Profile "$domain-1107"), $signedIn, $false, 'signed in now'),
+                @('special', (New-Profile "$domain-1105" -Special $true), $nobody, $false, "Windows' own profile"),
+                @('SYSTEM without the special flag', (New-Profile 'S-1-5-18'), $nobody, $false, "Windows' own profile"),
+                @('a service account', (New-Profile 'S-1-5-80-3139157870-2983391045-3678747466-658725712-1809340420'), $nobody, $false, "Windows' own profile"),
+                @('the built-in Administrator', (New-Profile "$domain-500"), $nobody, $false, 'the built-in Administrator'),
+                @('no sign-out time', (New-Profile "$domain-1105" -DaysAgo $null), $nobody, $false, 'last sign-out unknown'),
+                @('on a server', (New-Profile "$domain-1105"), $nobody, $true, 'a server'),
+                @('where it couldn''t tell if it''s a server', (New-Profile "$domain-1105"), $nobody, $null, 'couldn''t tell if it''s a server'),
+                @('a SID that isn''t one', (New-Profile "S-1-5-21-1'; x"), $nobody, $false, "Windows' own profile"))) {
+            Test-Same "Free up space: $($case[0])" $case[4] ([string]$whyKept.Invoke($null, [object[]]@($case[1].PSObject.BaseObject, 90, $now, $case[2].PSObject.BaseObject, $case[3])))
+        }
+
+        # The sign-out time: LocalProfileUnloadTimeHigh and Low make one FILETIME, in UTC.
+        $fromFileTime = Get-Method $cleanup 'FromFileTime'
+        $fileTime = $now.ToFileTimeUtc()
+        Test-Same 'Free up space: the sign-out time from its two DWORDs' $now.ToString('u') ($fromFileTime.Invoke($null, [object[]]@([uint32]($fileTime -shr 32), [uint32]($fileTime -band 0xFFFFFFFFL)))).ToString('u')
+        Test-Same 'Free up space: a sign-out time of 0 is none' '' ([string]$fromFileTime.Invoke($null, [object[]]@([uint32]0, [uint32]0)))
+
+        # Disk health's rules on made-up disks.
+        $disk = $device.GetType('Layer8.Device.DiskHealth', $true)
+        $problem = Get-Method $disk 'Problem'
+        foreach ($case in @(
+                @('Healthy and OK', 0, @(2), ''), @('Warning', 1, @(2), 'warning'), @('Unhealthy, degraded, predictive failure', 2, @(3, 5), 'unhealthy, degraded, predictive failure'),
+                @('no health, predictive failure', $null, @(5), 'predictive failure'), @('Unknown is no problem', 5, @(2), ''), @('Storage''s own code (0xD00D) adds nothing', 0, @(53261), ''))) {
+            Test-Same "Disk health: $($case[0])" $case[3] ([string]$problem.Invoke($null, [object[]]@($case[1], [int[]]$case[2])))
+        }
+        $smartName = Get-Method $disk 'SmartName'
+        Test-Same 'Disk health: a SMART instance name as a model' 'Samsung SSD 860' ([string]$smartName.Invoke($null, [object[]]@('SCSI\Disk&Ven_Samsung&Prod_SSD_860\4&2c1a&0&000000_0')))
+        Test-Same 'Disk health: no SMART instance name' 'A disk' ([string]$smartName.Invoke($null, [object[]]@('')))
+
+        # Battery worn's rule, and the column, on made-up batteries.
+        $batteryType = $device.GetType('Layer8.Device.BatteryHealth', $true)
+        $isWorn = Get-Method $batteryType 'IsWorn'
+        Test-Same 'Battery worn: 58% of design is worn at 60' 'True' ([string]$isWorn.Invoke($null, [object[]]@([double]50000, [double]29000, 60)))
+        Test-Same 'Battery worn: exactly 60% isn''t' 'False' ([string]$isWorn.Invoke($null, [object[]]@([double]50000, [double]30000, 60)))
+        Test-Same 'Battery worn: no design figure isn''t counted' 'False' ([string]$isWorn.Invoke($null, [object[]]@([double]0, [double]30000, 60)))
+        $batteryCell = Get-Method $device.GetType('Layer8.Device.HealthCheck', $true) 'BatteryCell'
+        $reportType = $device.GetType('Layer8.Device.HealthReport', $true)
+        foreach ($case in @(@(1, 50000, 25000, '50% True', 'a worn battery'), @(1, 50000, 45000, '90% False', 'a good one'), @(0, 0, 0, 'None False', 'no battery'), @(1, 0, 0, 'Capacity unknown False', 'one without figures'))) {
+            $battery = [Activator]::CreateInstance($batteryType)
+            $battery.Count = $case[0]; $battery.Designed = [double]$case[1]; $battery.Full = [double]$case[2]
+            $report = [Activator]::CreateInstance($reportType)
+            $cell = $batteryCell.Invoke($null, [object[]]@($battery.PSObject.BaseObject, 60, $report.PSObject.BaseObject))
+            Test-Same "Battery column: $($case[4])" $case[3] ('{0} {1}' -f $cell.Text, (@($report.Issues | ForEach-Object { "$_" }) -contains 'BatteryWorn'))
+        }
+
+        # Each online device's plan, as Free up space reads it before its question. Read only.
+        $plan = Get-Method $cleanup 'Plan'
+        foreach ($name in $Hosts) {
+            $read = $plan.Invoke($null, [object[]]@($name, $Days))
+            $profiles = @()
+            # Times as round-trip text, so the job's hand-over can't shift a UTC time by this computer's offset.
+            $when = { param($time) if ($null -ne $time) { ([datetime]$time).ToString('o') } else { '' } }
+            foreach ($each in $read.Delete) { $profiles += [pscustomobject]@{ Sid = $each.Sid; User = $each.User; Loaded = $each.Loaded; LastSignOut = (& $when $each.LastSignOut); From = $each.SignOutFrom; Kept = '' } }
+            foreach ($each in $read.Kept) { $profiles += [pscustomobject]@{ Sid = $each.Key.Sid; User = $each.Key.User; Loaded = $each.Key.Loaded; LastSignOut = (& $when $each.Key.LastSignOut); From = $each.Key.SignOutFrom; Kept = $each.Value } }
+            $out.Add([pscustomobject]@{ Kind = 'Plan'; Host = $name; Error = $read.Error; Profiles = $profiles })
+        }
+    }
+    catch {
+        Add-Check FAIL 'The Dashboard next checks stopped' "script error: $(Get-Message $_.Exception)"
+    }
+    $out
+}
+
+# Delete() is only reachable through a question: one call to it in all of Layer8, in ProfileCleanup.DeleteProfile,
+# which only FreeUpSpace (the dashboard, after a Yes/No and the typed count) and DeleteSelected (the Profiles tab, after
+# its Yes/No) call.
+function Test-ProfileDeleteGuard {
+    $source = Get-Content -LiteralPath (Join-Path $repo 'Layer8.Device\ProfileCleanup.cs') -Raw
+    $deletes = [regex]::Matches($source, '\.Delete\(\)').Count
+    $deleteProfile = [regex]::Matches($source, '\bDeleteProfile\(').Count
+    # Two callers: FreeUpSpace (the dashboard) and DeleteSelected (the Profiles tab), then its own definition.
+    # A method's body: from its signature to the next member at the same indent.
+    $body = { param($signature) [regex]::Match($source, '(?s)' + $signature + '.*?(?=\n        (?:internal|private|public) )').Value }
+    $callers = @((& $body 'internal static DeviceColumns FreeUpSpace\('), (& $body 'internal static string DeleteSelected\(') | Where-Object { $_ -match '\bDeleteProfile\(cimv2' })
+    if ($deletes -eq 1 -and $deleteProfile -eq 3 -and $callers.Count -eq 2 -and (& $body 'private static string DeleteProfile\(') -match '\.Delete\(\)') {
+        Add-Result PASS 'Profile delete: one Delete(), reached only through FreeUpSpace and DeleteSelected' 'ProfileCleanup.cs'
+    }
+    else { Add-Result FAIL 'Profile delete: one Delete(), reached only through FreeUpSpace and DeleteSelected' "ProfileCleanup.cs has $deletes Delete() call(s) and $deleteProfile DeleteProfile( mention(s): read it" }
+    # The Profiles tab's Delete: DeleteSelected is called once, from PrepareDelete, after its Yes/No.
+    $prepare = [regex]::Match($source, '(?s)internal static Func<string> PrepareDelete\(.*?return \(\) => DeleteSelected\(')
+    $selectedCalls = [regex]::Matches($source, '\bDeleteSelected\(').Count
+    if ($prepare.Success -and $prepare.Value -match 'MessageBoxButtons\.YesNo' -and $selectedCalls -eq 2) { Add-Result PASS 'Profile delete: the Profiles tab asks before DeleteSelected' 'a Yes/No question first, No the default' }
+    else { Add-Result FAIL 'Profile delete: the Profiles tab asks before DeleteSelected' "PrepareDelete doesn't ask before DeleteSelected, or DeleteSelected is called $($selectedCalls - 1) times" }
+    $callers = @(Get-ChildItem -LiteralPath $repo -Recurse -Filter '*.cs' | Where-Object { $_.FullName -notmatch '\\(Build|obj|bin)\\' } |
+        Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match 'ProfileCleanup\.FreeUpSpace\(' })
+    foreach ($file in $callers) {
+        $text = Get-Content -LiteralPath $file.FullName -Raw
+        $at = $text.IndexOf('ProfileCleanup.FreeUpSpace(')
+        $before = $text.Substring(0, $at)
+        $method = $before.LastIndexOf('private void ')
+        $asked = $method -ge 0 -and $before.Substring($method) -match 'MessageBoxButtons\.YesNo' -and $before.Substring($method) -match 'InputPrompt\.Ask'
+        if ($asked) { Add-Result PASS "Profile delete: $($file.Name) asks before FreeUpSpace" 'a Yes/No question and the typed count first' }
+        else { Add-Result FAIL "Profile delete: $($file.Name) asks before FreeUpSpace" 'no Yes/No question and typed count before it in the same method' }
+    }
+    if (-not $callers) { Add-Result FAIL 'Profile delete: who calls FreeUpSpace' 'nothing does: the Low disk tile''s fix is gone?' }
+    $others = @(Get-ChildItem -LiteralPath $repo -Recurse -Filter '*.cs' | Where-Object { $_.Name -ne 'ProfileCleanup.cs' -and $_.FullName -notmatch '\\(Build|obj|bin)\\' } |
+        Where-Object { (Get-Content -LiteralPath $_.FullName -Raw) -match 'Win32_UserProfile[^\r\n]*Delete|DeleteProfile\(|DeleteSelected\(' })
+    if ($others) { Add-Result FAIL 'Profile delete: nowhere else' "also in $(@($others | ForEach-Object Name) -join ', ')" }
+    else { Add-Result PASS 'Profile delete: nowhere else' 'no other file deletes a Win32_UserProfile' }
+}
+
+# The lab's test users from "3 Make old profiles on DEV02": two gone 200 days, one recent.
+$labOldProfiles = 'L8Old1', 'L8Old2'
+$labNewProfile = 'L8New'
+
+function Test-DashboardNext {
+    Test-ProfileDeleteGuard
+    if (-not $consoleBin) { Add-Result SKIP 'Dashboard next' 'no ConfigMgr console on this computer (SMS_ADMIN_UI_PATH)'; return }
+    if (-not (Test-Path -LiteralPath (Join-Path $buildDir 'Layer8.Device.dll'))) { Add-Result FAIL 'Dashboard next' "Layer8.Device.dll isn't in Build\Release: run tools\Build-Layer8Msi.ps1"; return }
+    $settings = Get-Layer8Settings
+    # The devices that answered the Devices section; workstations and servers alike (a server's plan keeps everything).
+    $hosts = @()
+    if ($script:expected) { $hosts = @($script:expected.Rows | Where-Object State -eq 'Checked' | ForEach-Object Device | Select-Object -First 50) }
+    else { Add-Result SKIP 'Free up space: each device''s plan' 'the Devices section didn''t run' }
+    $job = Start-Job -RunAs32 -ScriptBlock $dashboardNextChecks -ArgumentList $buildDir, $consoleBin, $resolverSource, ([string[]]$hosts), $settings.OldProfileDays
+    $answers = @(Receive-Job -Job $job -Wait -AutoRemoveJob)
+    foreach ($check in @($answers | Where-Object Kind -eq 'Check')) { Add-Result $check.Result $check.Check $check.Detail }
+
+    $labSeen = $false
+    foreach ($plan in @($answers | Where-Object Kind -eq 'Plan')) {
+        $name = $plan.Host
+        if ($plan.Error) { Add-Result FAIL "Free up space on $name" "couldn't read its profiles: $($plan.Error)"; continue }
+        $profiles = @($plan.Profiles)
+        $deletes = @($profiles | Where-Object { -not $_.Kept })
+        # What Layer8 would delete must pass the rules read again here, independently of WhyKept.
+        $utc = { param($text) [datetime]::Parse($text, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::RoundtripKind).ToUniversalTime() }
+        $wrong = @($deletes | Where-Object { $_.Loaded -or $_.Sid -notmatch '^S-1-(5-21|12-1)-' -or $_.Sid -match '-500$' -or -not $_.LastSignOut -or ((Get-Date).ToUniversalTime() - (& $utc $_.LastSignOut)).TotalDays -lt $settings.OldProfileDays })
+        if ($wrong) { Add-Result FAIL "Free up space on $name" "would delete one it must keep: $(@($wrong | ForEach-Object User) -join ', ')" }
+        else {
+            $kept = @($profiles | Where-Object Kept | Group-Object { if ($_.Kept -like 'used *') { 'used recently' } else { $_.Kept } } | ForEach-Object { "$($_.Count) $($_.Name)" })
+            Add-Result PASS "Free up space on $name" ("would delete {0}; keeps {1}" -f $(if ($deletes) { @($deletes | ForEach-Object User) -join ', ' } else { 'none' }), $(if ($kept) { $kept -join ', ' } else { 'none' }))
+        }
+
+        # The sign-out time Layer8 read, against the ProfileList key read here in 64-bit.
+        try {
+            $session = New-CimSession -ComputerName $name -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60
+            try {
+                $differ = @()
+                foreach ($profile in @($profiles | Where-Object From -eq 'sign-out')) {
+                    $key = "SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$($profile.Sid)"
+                    $high = Get-RegistryValue $session 'GetDWORDValue' $key 'LocalProfileUnloadTimeHigh'
+                    $low = Get-RegistryValue $session 'GetDWORDValue' $key 'LocalProfileUnloadTimeLow'
+                    $want = [datetime]::MinValue
+                    if ($null -ne $high -and $null -ne $low) { $want = [datetime]::FromFileTimeUtc(([int64][uint32]$high -shl 32) -bor [int64][uint32]$low) }
+                    if ($null -eq $high -or $null -eq $low -or [math]::Abs(((& $utc $profile.LastSignOut) - $want).TotalSeconds) -gt 1) { $differ += "$($profile.User) (Layer8 $($profile.LastSignOut), ProfileList $($want.ToString('u')))" }
+                }
+                if ($differ) { Add-Result FAIL "Free up space on ${name}: last sign-out" ($differ -join '; ') }
+                else { Add-Result PASS "Free up space on ${name}: last sign-out" ("{0} from ProfileList, {1} from NTUSER.DAT, {2} unknown" -f @($profiles | Where-Object From -eq 'sign-out').Count, @($profiles | Where-Object From -eq 'NTUSER.DAT').Count, @($profiles | Where-Object { -not $_.From -and $_.Kept -ne "Windows' own profile" }).Count) }
+            }
+            finally { Remove-CimSession -CimSession $session -ErrorAction SilentlyContinue }
+        }
+        catch { Add-Result WARN "Free up space on ${name}: last sign-out" "couldn't read ProfileList here: $($_.Exception.Message)" }
+
+        # The lab's test profiles, where the setup launcher made them.
+        $leaf = { param($user) ($user -split '\\')[-1] }
+        $old = @($profiles | Where-Object { $labOldProfiles -contains (& $leaf $_.User) })
+        $new = @($profiles | Where-Object { (& $leaf $_.User) -eq $labNewProfile })
+        if (-not $old -and -not $new) { continue }
+        $labSeen = $true
+        $oldKept = @($old | Where-Object Kept)
+        if ($old.Count -eq 2 -and -not $oldKept) { Add-Result PASS "Free up space on ${name}: the lab's old profiles" 'L8Old1 and L8Old2 would be deleted' }
+        elseif ($old.Count -eq 0) { Add-Result INFO "Free up space on ${name}: the lab's old profiles" 'gone (deleted by the console step, or not made)' }
+        else { Add-Result FAIL "Free up space on ${name}: the lab's old profiles" ("expected L8Old1 and L8Old2 to be deleted: {0}" -f (@($old | ForEach-Object { "$($_.User) $(if ($_.Kept) { "kept, $($_.Kept)" } else { 'deleted' })" }) -join '; ')) }
+        if ($new.Count -eq 1 -and $new[0].Kept -like 'used *') { Add-Result PASS "Free up space on ${name}: the lab's recent profile" "L8New kept: $($new[0].Kept)" }
+        elseif ($new.Count -eq 0) { Add-Result FAIL "Free up space on ${name}: the lab's recent profile" 'L8New is gone: it must never be deleted' }
+        else { Add-Result FAIL "Free up space on ${name}: the lab's recent profile" "expected L8New kept as recently used, got '$($new[0].Kept)'" }
+    }
+    if ($hosts -and -not $labSeen) { Add-Result SKIP 'Free up space: the lab''s test profiles' 'none on any device: run "3 Make old profiles on DEV02" first' }
+}
+
 # --- InstallMany ----------------------------------------------------------------------------------------------------------
 
 # Install Application on many devices (AppInstallMany.cs). Runs in a 32-bit PowerShell job, as the console runs:
@@ -5132,13 +6107,14 @@ $tileFixes = @{
     'BitLocker off'   = @('Windows Security')
     'Defender'        = @('Windows Security')
     'Not reporting'   = @('Machine Policy Retrieval and Evaluation Cycle')
+    'Low disk'        = @('Free Up Space')
 }
 $restartCap = 50
 
 # The fixes run from dashboard tiles since -Since, from their log lines:
 #   Health Dashboard on <scope>: tile <tile>: <action> on <device, or N devices>[ (left out: ...)][: <why it didn't run>]
 function Test-TileFixes($Entries) {
-    $pattern = '^Health Dashboard on (?<scope>.+?): tile (?<tile>.+?): (?<action>.+?) on (?<target>.+?)(?: \(left out: (?<left>.+?)\))?(?:: (?<stopped>canceled at the question|the count wasn''t typed, not run|more than \d+, not run))?$'
+    $pattern = '^Health Dashboard on (?<scope>.+?): tile (?<tile>.+?): (?<action>.+?) on (?<target>.+?)(?: \(left out: (?<left>.+?)\))?(?:: (?<stopped>canceled at the question|the count wasn''t typed, not run|more than \d+, not run|nothing to delete|canceled while reading the profiles))?$'
     $fixes = @($Entries | Where-Object { $_.Text -match $pattern } | ForEach-Object {
         $null = $_.Text -match $pattern
         [pscustomobject]@{ Time = $_.Time; Tile = $Matches.tile; Action = $Matches.action; Target = $Matches.target; Left = $Matches.left; Stopped = $Matches.stopped; Text = $_.Text }
@@ -5162,6 +6138,11 @@ function Test-TileFixes($Entries) {
                 $row = $script:expected.Rows | Where-Object Device -eq $fix.Target | Select-Object -First 1
                 if ($row -and [string]$row.Windows -like 'Server*') { Add-Result FAIL $label "a restart from a tile ran on $($fix.Target), a server ($($row.Windows))"; continue }
             }
+        }
+        # Free Up Space leaves servers out (1.5): one named device must not be a server.
+        if ($fix.Action -eq 'Free Up Space' -and -not $fix.Stopped -and $script:expected -and $fix.Target -notmatch '^\d+ devices$') {
+            $row = $script:expected.Rows | Where-Object Device -eq $fix.Target | Select-Object -First 1
+            if ($row -and [string]$row.Windows -like 'Server*') { Add-Result FAIL $label "Free Up Space ran on $($fix.Target), a server ($($row.Windows))"; continue }
         }
         Add-Result PASS $label $detail
     }
@@ -5314,8 +6295,9 @@ function Test-Log {
     $current = $script:expected.Settings
     # Utility.Days's wording: "1 day", "14 days".
     $dayText = { param($n) if ([int]$n -eq 1) { '1 day' } else { "$n days" } }
-    $currentText = 'Health Dashboard settings saved: low disk under {0} GB; long uptime {1} or more; not reporting after {2}; blue screens in the last {3}; not scanning after {4}; Windows older than build {5}' -f
-        $current.LowDiskGB, (& $dayText $current.LongUptimeDays), (& $dayText $current.NotReportingDays), (& $dayText $current.BlueScreenDays), (& $dayText $current.NotScanningDays), $current.WindowsBuildText
+    $currentText = 'Health Dashboard settings saved: low disk under {0} GB; long uptime {1} or more; not reporting after {2}; blue screens in the last {3}; not scanning after {4}; Windows older than build {5}; battery worn under {6}%; old profiles after {7}' -f
+        $current.LowDiskGB, (& $dayText $current.LongUptimeDays), (& $dayText $current.NotReportingDays), (& $dayText $current.BlueScreenDays), (& $dayText $current.NotScanningDays), $current.WindowsBuildText,
+        $current.BatteryWornPercent, (& $dayText $current.OldProfileDays)
     $usedLine = Get-LogEntries | Where-Object { $_.Text -like 'Health Dashboard settings saved:*' -and $_.Time -le $entries[$startIndex].Time } | Select-Object -Last 1
     if ($usedLine -and $usedLine.Text -ne $currentText) {
         Add-Result WARN 'Settings the run used' ("other than the current ones, saved {0:T}: {1}. Run the dashboard again at the current settings" -f $usedLine.Time, $usedLine.Text.Substring('Health Dashboard settings saved: '.Length))
@@ -5517,7 +6499,7 @@ try {
     # The Tools section's 32-bit job, started now so its slowest device overlaps the sections before it. A problem
     # starting it is reported in that section.
     if ($Skip -notcontains 'Tools' -and $Skip -notcontains 'Devices') { try { Start-ToolJob } catch { } }
-    foreach ($name in 'Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'InstallMany', 'Log', 'Changes') {
+    foreach ($name in 'Build', 'Menus', 'Security', 'Installed', 'Customize', 'Library', 'Settings', 'Devices', 'Tools', 'ADCleanup', 'Deployments', 'DashboardNext', 'InstallMany', 'Log', 'Changes') {
         $section = $name
         Write-Host ''
         Write-Host $name -ForegroundColor Cyan
