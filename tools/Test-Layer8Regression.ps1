@@ -5941,11 +5941,12 @@ $installManyChecks = {
         Add-Rule 'Typed count: 37 for 37' 'True' ([string]$countMatches.Invoke($null, @(' 37 ', [int]37)))
         Add-Rule 'Typed count: 36 for 37 is refused' 'False' ([string]$countMatches.Invoke($null, @('36', [int]37)))
         $guard = Get-Method $many 'GuardReason'
-        $systems = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
+        # ::new(), not New-Object: New-Object wraps a collection in a PSObject, which MethodInfo.Invoke can't pass on.
+        $systems = [System.Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
         [void]$systems.Add('CM01')
-        Add-Rule 'Wiping task sequence: the console''s own computer is left out' 'Skipped: this is the computer the console runs on' ([string]$guard.Invoke($null, @($env:COMPUTERNAME, $systems)))
-        Add-Rule 'Wiping task sequence: a site system is left out (by its full name too)' 'Skipped: a site system (CM01)' ([string]$guard.Invoke($null, @('cm01.lab.internal', $systems)))
-        Add-Rule 'Wiping task sequence: another device may run it' '' ([string]$guard.Invoke($null, @('DEV02-NOT-A-SITE-SYSTEM', $systems)))
+        Add-Rule 'Wiping task sequence: the console''s own computer is left out' 'Skipped: this is the computer the console runs on' ([string]$guard.Invoke($null, [object[]]@($env:COMPUTERNAME, $systems.PSObject.BaseObject)))
+        Add-Rule 'Wiping task sequence: a site system is left out (by its full name too)' 'Skipped: a site system (CM01)' ([string]$guard.Invoke($null, [object[]]@('cm01.lab.internal', $systems.PSObject.BaseObject)))
+        Add-Rule 'Wiping task sequence: another device may run it' '' ([string]$guard.Invoke($null, [object[]]@('DEV02-NOT-A-SITE-SYSTEM', $systems.PSObject.BaseObject)))
 
         # The site, through the console's own connection.
         [void][Reflection.Assembly]::LoadFrom((Join-Path $ConsoleBin 'Microsoft.ConfigurationManagement.ManagementProvider.dll'))
@@ -5955,11 +5956,11 @@ $installManyChecks = {
             if (-not $connection.Connect($Server)) { throw "couldn't connect to the SMS Provider on $Server" }
             $base = $connection.PSObject.BaseObject
             $deployments = @((Get-Method $many 'ReadDeployments').Invoke($null, [object[]]@($base)))
-            $collections = New-Object 'System.Collections.Generic.List[string]'
+            $collections = [System.Collections.Generic.List[string]]::new()
             foreach ($d in $deployments) { $collections.Add($d.CollectionId) }
-            $ids = New-Object 'System.Collections.Generic.List[int]'
+            $ids = [System.Collections.Generic.List[int]]::new()
             if ($DeviceId) { $ids.Add($DeviceId) }
-            $reach = (Get-Method $many 'CountReach').Invoke($null, [object[]]@($base, $ids, $collections))
+            $reach = (Get-Method $many 'CountReach').Invoke($null, [object[]]@($base, $ids.PSObject.BaseObject, $collections.PSObject.BaseObject))
             foreach ($key in $reach.Keys) { $answer.Reach[$key] = $reach[$key] }
             $readSequence = Get-Method $many 'ReadSequence'
             $answer.Deployments = @(foreach ($d in $deployments) {
@@ -6011,7 +6012,9 @@ function Test-InstallMany {
     # Security: ExecuteProgram, which starts a task sequence on a device, is only called from the run, and the run
     # only after the questions; a wiping one's question is the typed name (read from the code, nothing run).
     $source = Get-Content -LiteralPath (Join-Path $repo 'Layer8.Device\AppInstallMany.cs') -Raw
-    $others = @(Get-ChildItem -LiteralPath $repo -Recurse -Include *.cs | Where-Object { $_.Name -ne 'AppInstallMany.cs' } |
+    # -Filter, not -Include: Windows PowerShell's -Include does nothing with -LiteralPath, so it read every file. Build
+    # output (bin, obj, Build) holds compiled copies of the same code.
+    $others = @(Get-ChildItem -LiteralPath $repo -Recurse -Filter *.cs | Where-Object { $_.Name -ne 'AppInstallMany.cs' -and $_.FullName -notmatch '\\(bin|obj|Build)\\' } |
         Select-String -Pattern 'ExecuteProgram|RunTaskSequenceOnDevice' -SimpleMatch:$false | ForEach-Object { "$($_.Filename):$($_.LineNumber)" })
     if ($others) { Add-Result FAIL 'Install many: ExecuteProgram only in AppInstallMany.cs' ($others -join ', ') } else { Add-Result PASS 'Install many: ExecuteProgram only in AppInstallMany.cs' 'no other file calls it' }
     $invokes = [regex]::Matches($source, 'InvokeMethod\("ExecuteProgram"').Count
