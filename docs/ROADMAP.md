@@ -12,7 +12,9 @@ Where Layer8 might go next. These are ideas, not promises: Layer8 is built in sp
 
 ## Next up
 
-**1.4.0**, being built and tested now:
+Nothing is picked for the next release yet: the ideas below are the candidates.
+
+Everything that was here before shipped in [1.5.0](https://github.com/JBoogieman/layer8/releases/tag/v1.5.0) (1.4.0 was never published, so its changes are in 1.5.0 too):
 
 - **Dell's .exe driver packs:** downloaded and unpacked, each checked against Dell's signed catalog and Dell's signature first.
 - **Why? from the dashboard:** the Missing updates and Not scanning tiles open Why Isn't It Patched? on their devices.
