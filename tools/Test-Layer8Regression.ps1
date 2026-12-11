@@ -5686,8 +5686,9 @@ $dashboardNextChecks = {
             if ($null -ne $DaysAgo) { $p.LastSignOut = $now.AddDays(-$DaysAgo); $p.SignOutFrom = 'sign-out' }
             $p
         }
-        $nobody = New-Object 'System.Collections.Generic.HashSet[string]'
-        $signedIn = New-Object 'System.Collections.Generic.HashSet[string]'
+        # ::new(), not New-Object: New-Object wraps the set in a PSObject, which MethodInfo.Invoke can't pass on.
+        $nobody = [System.Collections.Generic.HashSet[string]]::new()
+        $signedIn = [System.Collections.Generic.HashSet[string]]::new()
         [void]$signedIn.Add("$domain-1107")
         foreach ($case in @(
                 @('a domain user gone 200 days', (New-Profile "$domain-1105"), $nobody, $false, ''),
@@ -5705,7 +5706,7 @@ $dashboardNextChecks = {
                 @('on a server', (New-Profile "$domain-1105"), $nobody, $true, 'a server'),
                 @('where it couldn''t tell if it''s a server', (New-Profile "$domain-1105"), $nobody, $null, 'couldn''t tell if it''s a server'),
                 @('a SID that isn''t one', (New-Profile "S-1-5-21-1'; x"), $nobody, $false, "Windows' own profile"))) {
-            Test-Same "Free up space: $($case[0])" $case[4] ([string]$whyKept.Invoke($null, [object[]]@($case[1], 90, $now, $case[2], $case[3])))
+            Test-Same "Free up space: $($case[0])" $case[4] ([string]$whyKept.Invoke($null, [object[]]@($case[1].PSObject.BaseObject, 90, $now, $case[2].PSObject.BaseObject, $case[3])))
         }
 
         # The sign-out time: LocalProfileUnloadTimeHigh and Low make one FILETIME, in UTC.
@@ -5738,7 +5739,7 @@ $dashboardNextChecks = {
             $battery = [Activator]::CreateInstance($batteryType)
             $battery.Count = $case[0]; $battery.Designed = [double]$case[1]; $battery.Full = [double]$case[2]
             $report = [Activator]::CreateInstance($reportType)
-            $cell = $batteryCell.Invoke($null, [object[]]@($battery, 60, $report))
+            $cell = $batteryCell.Invoke($null, [object[]]@($battery.PSObject.BaseObject, 60, $report.PSObject.BaseObject))
             Test-Same "Battery column: $($case[4])" $case[3] ('{0} {1}' -f $cell.Text, (@($report.Issues | ForEach-Object { "$_" }) -contains 'BatteryWorn'))
         }
 
