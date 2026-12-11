@@ -44,7 +44,7 @@ namespace Layer8.Device
 
         // How long a task sequence's row watches for the client to pick it up, and how often it looks.
         private const int WatchSeconds = 30;
-        private const int WatchEverySeconds = 3;
+        private const int WatchEverySeconds = 2;
 
         /// <summary>One application or task sequence deployment, as the picker lists it.</summary>
         internal sealed class Deployment
@@ -422,23 +422,6 @@ namespace Layer8.Device
             return null;
         }
 
-        // CCM_Program.EvaluationState, the client SDK's software states (as CCM_SoftwareUpdate's).
-        private static readonly string[] ProgramStates =
-        {
-            "no state", "available", "submitted", "detecting", "pre-download", "downloading", "waiting to install", "installing",
-            "pending soft restart", "pending hard restart", "waiting for a restart", "verifying", "install complete", "error",
-            "waiting for a maintenance window", "waiting for a user to sign in", "waiting for users to sign out",
-            "waiting for the job's user to sign in", "waiting for a user to reconnect", "pending sign-out", "pending update",
-            "waiting to retry", "waiting for presentation mode to end", "waiting for orchestration",
-        };
-
-        internal static string ProgramStateText(long state)
-        {
-            return state >= 0 && state < ProgramStates.Length ? ProgramStates[state] : "state " + state;
-        }
-
-        private const long ProgramErrorState = 13;
-
         /// <summary>The device's own record of an Available program or task sequence (root\ccm\ClientSDK CCM_Program), or null.</summary>
         internal static ManagementObject FindProgram(string host, string packageId)
         {
@@ -452,6 +435,8 @@ namespace Layer8.Device
             public string ProgramId = "*";
             /// <summary>CCM_Program.EvaluationState, or -1 when it came from the machine policy.</summary>
             public long State = -1;
+            /// <summary>CCM_Program.LastRunTime before the run, to tell a new run from an old one.</summary>
+            public string LastRun;
             /// <summary>True when CCM_Program didn't answer and the machine policy said it's deployed.</summary>
             public bool FromPolicy;
         }
@@ -474,6 +459,7 @@ namespace Layer8.Device
                     {
                         ProgramId = program["ProgramID"] as string ?? "*",
                         State = program["EvaluationState"] == null ? -1 : Convert.ToInt64(program["EvaluationState"]),
+                        LastRun = program["LastRunTime"] as string,
                     };
                 }
             }
@@ -559,6 +545,10 @@ namespace Layer8.Device
             }
             log.InfoFormat("ExecuteProgram of task sequence {0} ({1}) requested on {2}; state before {3}{4}", packageId, found.ProgramId, host, found.State, found.FromPolicy ? " (found in the machine policy: CCM_Program didn't answer)" : "");
 
+            // CCM_Program's EvaluationState numbers aren't CCM_SoftwareUpdate's: 1.4.0.74 read one as "waiting for a
+            // maintenance window" three seconds in, while DEV02 had already started the task sequence. So the row goes by
+            // TsManager.exe running, or by a new LastRunTime with its LastRunStatus and LastExitCode.
+            long lastState = found.State;
             for (int waited = 0; waited < WatchSeconds; waited += WatchEverySeconds)
             {
                 Thread.Sleep(WatchEverySeconds * 1000);
@@ -569,14 +559,13 @@ namespace Layer8.Device
                     using (ManagementObject program = FindProgram(host, packageId))
                     {
                         if (program == null) continue;
-                        long state = program["EvaluationState"] == null ? -1 : Convert.ToInt64(program["EvaluationState"]);
-                        if (state == found.State) continue;
-                        if (state == ProgramErrorState)
-                        {
-                            long error = program["ErrorCode"] == null ? 0 : Convert.ToInt64(program["ErrorCode"]);
-                            return "Failed: " + (error != 0 ? ErrorCodes.FormatAndDescribe(unchecked((uint)error)) : "the client reports an error") + ". execmgr.log on the device says why";
-                        }
-                        return "Started: " + ProgramStateText(state);
+                        lastState = program["EvaluationState"] == null ? -1 : Convert.ToInt64(program["EvaluationState"]);
+                        string lastRun = program["LastRunTime"] as string;
+                        if (string.IsNullOrEmpty(lastRun) || string.Equals(lastRun, found.LastRun, StringComparison.Ordinal)) continue;
+                        string status = program["LastRunStatus"] as string;
+                        object exitCode = program["LastExitCode"];
+                        log.InfoFormat("Task sequence {0} on {1}: LastRunStatus {2}, LastExitCode {3}, EvaluationState {4}", packageId, host, status, exitCode, lastState);
+                        return "Ran: " + (string.IsNullOrEmpty(status) ? "finished" : status) + (exitCode != null ? ", exit code " + exitCode : "") + ". smsts.log on the device has its steps";
                     }
                 }
                 catch (ManagementException ex) when (ex.ErrorCode == ManagementStatus.Failed)
@@ -584,7 +573,8 @@ namespace Layer8.Device
                     found.FromPolicy = true;   // the user signed out meanwhile: TsManager.exe is all that's left to watch
                 }
             }
-            return "Asked to start; no change in " + WatchSeconds + " seconds: check Monitoring > Deployments, or execmgr.log on the device";
+            log.InfoFormat("Task sequence {0} on {1}: no run seen in {2} seconds; EvaluationState {3} (was {4})", packageId, host, WatchSeconds, lastState, found.State);
+            return "Asked to start; it hadn't run within " + WatchSeconds + " seconds: execmgr.log on the device says what it's waiting for";
         }
 
         // --- The picker -------------------------------------------------------------------------------------------
