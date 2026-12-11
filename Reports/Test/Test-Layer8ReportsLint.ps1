@@ -1,0 +1,202 @@
+<#
+.SYNOPSIS
+    The portability linter: checks every Layer8 query and report against the rules in Reports\STYLE.md.
+
+.DESCRIPTION
+    Plug and play means a report works at any ConfigMgr site with no edits. This script fails anything that
+    would break that: site codes, server or database names, writes, views that skip role-based access,
+    SQL newer than SQL Server 2017, a report that lets 'disabled' through, a report out of step with its query.
+    Each rule has an ID (STYLE.md explains it). Every query and report gets PASS or FAIL per rule, written to
+    the screen and to Reports\Test\Results\Lint-<time>.md.
+
+    -SelfTest also runs the files in Reports\Test\LintCases: each is broken on purpose and says on its first
+    line which rule must catch it ("-- expect: L03"). The self test fails if a case passes or fails on the
+    wrong rule.
+
+    Read-only. Runs in Windows PowerShell 5.1 or PowerShell 7, on DEV01 or anywhere with the repo.
+
+.PARAMETER SelfTest
+    Also prove each rule catches its broken example.
+
+.EXAMPLE
+    .\Reports\Test\Test-Layer8ReportsLint.ps1 -SelfTest
+#>
+[CmdletBinding()]
+param([switch]$SelfTest)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2.0
+$reports = Split-Path $PSScriptRoot -Parent
+. (Join-Path $reports 'Layer8Reports.Common.ps1')
+
+$results = New-Object System.Collections.Generic.List[object]
+function Add-Result([string]$Result, [string]$Item, [string]$Rule, [string]$Detail) {
+    $results.Add([pscustomobject]@{ Result = $Result; Item = $Item; Rule = $Rule; Detail = $Detail })
+    $color = @{ PASS = 'Green'; FAIL = 'Red'; WARN = 'Yellow'; INFO = 'Gray' }[$Result]
+    Write-Host ("{0,-4} {1,-4} {2}  {3}" -f $Result, $Rule, $Item, $Detail) -ForegroundColor $color
+}
+
+# Allowed exceptions to L05 (a v_ view or a non-rbac function): "<file relative to Queries>|<name>|<why>".
+$allowPath = Join-Path $PSScriptRoot 'lint-allow.txt'
+$allow = @{}
+if (Test-Path -LiteralPath $allowPath) {
+    foreach ($line in Get-Content -LiteralPath $allowPath) {
+        if ($line -match '^\s*#' -or -not $line.Trim()) { continue }
+        $parts = $line.Split('|')
+        if ($parts.Count -ge 3 -and $parts[2].Trim()) { $allow["$($parts[0].Trim())|$($parts[1].Trim().ToLowerInvariant())"] = $parts[2].Trim() }
+    }
+}
+
+function Remove-SqlNoise([string]$Sql, [switch]$KeepStrings) {
+    # Comments out; string literals emptied (unless -KeepStrings), so names in text can't trip a rule.
+    $s = [regex]::Replace($Sql, '/\*[\s\S]*?\*/', ' ')
+    $s = [regex]::Replace($s, '--[^\r\n]*', ' ')
+    if (-not $KeepStrings) { $s = [regex]::Replace($s, "N?'(?:[^']|'')*'", "''") }
+    $s
+}
+
+# Rules on SQL text. Each: ID, what it means, and a test returning the offending text (or nothing).
+$sqlRules = @(
+    @{ Id = 'L01'; Name = 'no USE'; Test = { param($c, $k) if ($c -match '(?i)\bUSE\s+\[?\w') { $Matches[0] } } }
+    @{ Id = 'L02'; Name = 'no three or four-part names'; Test = { param($c, $k) if ($c -match '(\[?[A-Za-z_][\w$]*\]?\s*\.\s*){2,}\[?[A-Za-z_][\w$]*\]?') { $Matches[0] } } }
+    @{ Id = 'L03'; Name = 'no site codes or database names'; Test = { param($c, $k)
+            if ($k -match '(?i)\bCM_[A-Z0-9]{3}\b') { return $Matches[0] }
+            if ($k -match '(?i)\bConfigMgr_[A-Z0-9]{3}\b') { return $Matches[0] }
+            foreach ($m in [regex]::Matches($k, "(?i)'([A-Z0-9]{3}[0-9A-F]{5})'")) { if ($m.Groups[1].Value -notmatch '(?i)^SMS0000[0-9A-F]$') { return $m.Value } } } }
+    @{ Id = 'L04'; Name = 'read-only: SELECT only'; Test = { param($c, $k) if ($c -match '(?i)\b(INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|TRUNCATE|DROP|ALTER|CREATE|GRANT|DENY|REVOKE|INTO|OPENROWSET|OPENQUERY|OPENDATASOURCE|BULK|xp_\w+|sp_\w+)\b|#\w') { $Matches[0] } } }
+    @{ Id = 'L05'; Name = 'role-based access: fn_rbac_* only'; Test = { param($c, $k, $f)
+            foreach ($m in [regex]::Matches($c, '(?i)\b(v_\w+|fn_(?!rbac_)\w+)\b')) { if (-not $allow.ContainsKey("$f|$($m.Value.ToLowerInvariant())")) { return $m.Value } } } }
+    @{ Id = 'L06'; Name = 'no SELECT *'; Test = { param($c, $k) if ($c -match '(?i)SELECT\s+(DISTINCT\s+|TOP\s*\(?\d+\)?\s+)?\*|\w\.\*') { $Matches[0] } } }
+    @{ Id = 'L07'; Name = 'SQL Server 2017 features only'; Test = { param($c, $k) if ($c -match '(?i)\b(?:APPROX_COUNT_DISTINCT|APPROX_PERCENTILE_\w+|GREATEST|LEAST|DATETRUNC|DATE_BUCKET|GENERATE_SERIES|JSON_OBJECT|JSON_ARRAY|JSON_OBJECTAGG|JSON_ARRAYAGG|EDIT_DISTANCE\w*|REGEXP_\w+|PRODUCT|BASE64_\w+)\s*\(|\bCURRENT_DATE\b|\bIS\s+(NOT\s+)?DISTINCT\s+FROM\b|\bWINDOW\s+\w+\s+AS\b|STRING_SPLIT\s*\([^()]*,[^()]*,') { $Matches[0] } } }
+    @{ Id = 'L08'; Name = "no 'disabled' outside the header"; Test = { param($c, $k) if ($k -match "(?i)'disabled'") { $Matches[0] } } }
+    @{ Id = 'L09'; Name = 'Add/Remove Programs: one view only'; Test = { param($c, $k) if ($c -match '(?i)ADD_REMOVE_PROGRAMS' -and $c -match '(?i)Add_Remove_Programs\b(?!_)' -and $c -match '(?i)GS_ADD_REMOVE_PROGRAMS') { 'combined view joined to a _GS_ view' } } }
+    @{ Id = 'L10'; Name = 'no NOLOCK hints'; Test = { param($c, $k) if ($c -match '(?i)\bNOLOCK\b|READUNCOMMITTED') { $Matches[0] } } }
+)
+
+function Test-QueryFile([string]$Path, [string]$Rel) {
+    $raw = [System.IO.File]::ReadAllText($Path) -replace '^\s*(--[^\r\n]*\r?\n)+', ''
+    $failed = @()
+    # L11: the header comment documents the query (STYLE.md).
+    $head = [regex]::Match($raw, '^\s*/\*[\s\S]*?\*/')
+    $missing = @('Purpose:', 'Parameters:', 'Times:', 'Tier:') | Where-Object { -not $head.Success -or $head.Value -notmatch [regex]::Escape($_) }
+    if ($missing) { $failed += [pscustomobject]@{ Rule = 'L11'; Detail = 'header missing ' + ($missing -join ', ') } }
+    $body = $raw -replace '^\s*/\*[\s\S]*?\*/', ''
+    $code = Remove-SqlNoise $body
+    $keep = Remove-SqlNoise $body -KeepStrings
+    foreach ($r in $sqlRules) {
+        $hit = & $r.Test $code $keep $Rel
+        if ($hit) { $failed += [pscustomobject]@{ Rule = $r.Id; Detail = "$($r.Name): $hit" } }
+    }
+    ,$failed
+}
+
+$queryRoot = Join-Path $reports 'Queries'
+Write-Host "== Queries" -ForegroundColor Cyan
+foreach ($f in Get-ChildItem -LiteralPath $queryRoot -Recurse -Filter '*.sql' | Sort-Object FullName) {
+    $rel = $f.FullName.Substring($queryRoot.Length + 1) -replace '/', '\'
+    $failed = Test-QueryFile $f.FullName $rel
+    if ($failed.Count) { foreach ($x in $failed) { Add-Result FAIL $rel $x.Rule $x.Detail } }
+    else { Add-Result PASS $rel 'L*' 'all query rules' }
+}
+
+function Test-RdlFile([string]$Path) {
+    $text = [System.IO.File]::ReadAllText($Path)
+    try { [xml]$x = $text } catch { return ,@("R01 not valid XML: $($_.Exception.Message)") }
+    $ns = New-Object System.Xml.XmlNamespaceManager($x.NameTable)
+    $ns.AddNamespace('r', $x.DocumentElement.NamespaceURI)
+    $bad = @()
+    $params = @($x.SelectNodes('//r:ReportParameters/r:ReportParameter', $ns))
+    if ($params.Count -lt 2 -or $params[0].GetAttribute('Name') -ne 'UserTokenSIDs' -or $params[1].GetAttribute('Name') -ne 'UserSIDs') { $bad += 'R02 UserTokenSIDs and UserSIDs must be the first two parameters' }
+    foreach ($p in $params | Where-Object { $_.GetAttribute('Name') -in 'UserTokenSIDs', 'UserSIDs' }) {
+        if ($p.SelectSingleNode('r:Prompt', $ns)) { $bad += "R02 $($p.GetAttribute('Name')) must be internal (no Prompt), so a URL can't set it" }
+    }
+    $tok = $x.SelectSingleNode("//r:ReportParameter[@Name='UserTokenSIDs']/r:DefaultValue/r:Values/r:Value", $ns)
+    if (-not $tok -or $tok.InnerText -ne '=SrsResources.UserIdentity.GetUserSIDs(User!UserID)') { $bad += 'R02 UserTokenSIDs default must be SrsResources.UserIdentity.GetUserSIDs(User!UserID)' }
+    if (-not ($x.SelectNodes('//r:CodeModules/r:CodeModule', $ns) | Where-Object { $_.InnerText -eq 'SrsResources, culture=neutral' })) { $bad += 'R03 CodeModule SrsResources, culture=neutral missing' }
+    foreach ($q in $x.SelectNodes('//r:DataSet/r:Query', $ns)) {
+        $setName = $q.ParentNode.GetAttribute('Name')
+        $t = $q.SelectSingleNode('r:Timeout', $ns)
+        if (-not $t -or [int]$t.InnerText -lt 60) { $bad += "R04 dataset $setName needs a Timeout of at least 60 s" }
+        if ($setName -ne 'AdminID' -and $q.SelectSingleNode('r:CommandText', $ns).InnerText -notmatch '@UserSIDs') { $bad += "R09 dataset $setName doesn't use @UserSIDs" }
+        $sqlFailed = @()
+        $c = Remove-SqlNoise $q.SelectSingleNode('r:CommandText', $ns).InnerText
+        $k = Remove-SqlNoise $q.SelectSingleNode('r:CommandText', $ns).InnerText -KeepStrings
+        foreach ($r in $sqlRules) { if ($r.Id -ne 'L05') { $hit = & $r.Test $c $k ''; if ($hit) { $sqlFailed += "$($r.Id) in dataset $($setName): $hit" } } }
+        $bad += $sqlFailed
+    }
+    foreach ($d in $x.SelectNodes('//r:DataSources/r:DataSource', $ns)) {
+        $ref = $d.SelectSingleNode('r:DataSourceReference', $ns)
+        if (-not $ref -or $ref.InnerText -notmatch [regex]::Escape($Layer8DataSourceGuid)) { $bad += "R05 data source $($d.GetAttribute('Name')) must reference $Layer8DataSourceGuid" }
+    }
+    if ($text -match "(?i)'disabled'|>disabled<") { $bad += "R08 the word 'disabled' as a value is in the report" }
+    $footer = $x.SelectSingleNode("//r:PageFooter//r:Textbox[@Name='Footer']", $ns)
+    if (-not $footer -or $footer.InnerText -notmatch 'Layer8 ') { $bad += 'R06 footer with the Layer8 version missing' }
+    ,$bad
+}
+
+Write-Host "== Reports" -ForegroundColor Cyan
+foreach ($f in Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filter '*.rdl' | Sort-Object Name) {
+    $name = $f.Name
+    $bad = Test-RdlFile $f.FullName
+    if ($bad) { foreach ($b in $bad) { Add-Result FAIL $name $b.Substring(0, 3) $b.Substring(4) } }
+    else { Add-Result PASS $name 'R*' 'RBAC parameters, SrsResources, timeouts, data source, footer, SQL rules' }
+}
+
+Write-Host "== Reports match their queries" -ForegroundColor Cyan
+$build = Join-Path $reports 'Build-Layer8Reports.ps1'
+$out = & $build -Check 6>&1 2>&1 | Out-String
+if ($LASTEXITCODE -eq 0) { Add-Result PASS 'Rdl\*.rdl' 'R07' 'every report equals what its definition and queries build' }
+else { Add-Result FAIL 'Rdl\*.rdl' 'R07' ("stale: " + (($out -split "`r?`n") | Where-Object { $_ -match 'STALE' }) -join '; ') }
+
+if ($SelfTest) {
+    Write-Host "== Self test (broken on purpose)" -ForegroundColor Cyan
+    foreach ($f in Get-ChildItem -LiteralPath (Join-Path $PSScriptRoot 'LintCases') -Filter '*.sql' | Sort-Object Name) {
+        $first = (Get-Content -LiteralPath $f.FullName -TotalCount 1)
+        if ($first -notmatch 'expect:\s*(L\d\d)') { Add-Result FAIL "LintCases\$($f.Name)" 'SELF' 'first line must say "-- expect: Lnn"'; continue }
+        $expect = $Matches[1]
+        $failed = Test-QueryFile $f.FullName "LintCases\$($f.Name)"
+        $rules = @($failed | ForEach-Object { $_.Rule } | Sort-Object -Unique)
+        if ($rules -contains $expect) { Add-Result PASS "LintCases\$($f.Name)" $expect ("caught" + $(if ($rules.Count -gt 1) { " (also $((@($rules) | Where-Object { $_ -ne $expect }) -join ', '))" } else { '' })) }
+        else { Add-Result FAIL "LintCases\$($f.Name)" $expect ("not caught; got: " + $(if ($rules) { $rules -join ', ' } else { 'nothing' })) }
+    }
+}
+
+if ($SelfTest) {
+    # Each report rule against a copy of the first built report, broken one way at a time.
+    $sample = Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filter '*.rdl' | Select-Object -First 1
+    if ($sample) {
+        $good = [System.IO.File]::ReadAllText($sample.FullName)
+        $cases = @(
+            @{ Rule = 'R02'; What = 'UserSIDs given a prompt (settable from a URL)'; From = '<ReportParameter Name="UserSIDs"><DataType>String</DataType>'; To = '<ReportParameter Name="UserSIDs"><DataType>String</DataType><Prompt>x</Prompt>' }
+            @{ Rule = 'R02'; What = 'UserTokenSIDs default changed'; From = '=SrsResources.UserIdentity.GetUserSIDs(User!UserID)'; To = '=User!UserID' }
+            @{ Rule = 'R03'; What = 'SrsResources module removed'; From = '<CodeModule>SrsResources, culture=neutral</CodeModule>'; To = '' }
+            @{ Rule = 'R04'; What = 'timeout 30 s'; From = '<Timeout>300</Timeout>'; To = '<Timeout>30</Timeout>' }
+            @{ Rule = 'R05'; What = 'data source pointed elsewhere'; From = '<DataSourceReference>{5C6358F2-4BB6-4a1b-A16E-8D96795D8602}</DataSourceReference>'; To = '<DataSourceReference>/Other/Source</DataSourceReference>' }
+            @{ Rule = 'R08'; What = "'disabled' in a query"; From = 'fn_rbac_R_System(@UserSIDs)'; To = "fn_rbac_R_System('disabled')" }
+            @{ Rule = 'R06'; What = 'footer removed'; From = 'Name="Footer"'; To = 'Name="NotFooter"' }
+        )
+        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('l8lint-' + [guid]::NewGuid().ToString('N') + '.rdl')
+        try {
+            foreach ($c in $cases) {
+                if (-not $good.Contains($c.From)) { Add-Result FAIL "rdl: $($c.What)" $c.Rule 'sample report lacks the text to break'; continue }
+                [System.IO.File]::WriteAllText($tmp, $good.Replace($c.From, $c.To))
+                $rules = @(Test-RdlFile $tmp | ForEach-Object { $_.Substring(0, 3) } | Sort-Object -Unique)
+                if ($rules -contains $c.Rule) { Add-Result PASS "rdl: $($c.What)" $c.Rule 'caught' }
+                else { Add-Result FAIL "rdl: $($c.What)" $c.Rule ("not caught; got: " + $(if ($rules) { $rules -join ', ' } else { 'nothing' })) }
+            }
+        } finally { Remove-Item -LiteralPath $tmp -ErrorAction SilentlyContinue }
+    }
+}
+
+$fails = @($results | Where-Object Result -eq 'FAIL').Count
+$passes = @($results | Where-Object Result -eq 'PASS').Count
+$resultsDir = Join-Path $PSScriptRoot 'Results'
+if (-not (Test-Path -LiteralPath $resultsDir)) { $null = New-Item -ItemType Directory -Path $resultsDir }
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$md = @("# Layer8 reports lint, $stamp", '', "$passes PASS, $fails FAIL", '', '| Result | Rule | Item | Detail |', '|---|---|---|---|')
+$md += $results | ForEach-Object { "| $($_.Result) | $($_.Rule) | $($_.Item) | $($_.Detail -replace '\|', '/') |" }
+$report = Join-Path $resultsDir "Lint-$stamp.md"
+Set-Content -LiteralPath $report -Value $md -Encoding UTF8
+Write-Host ''
+Write-Host "$passes PASS, $fails FAIL. Report: $report" -ForegroundColor $(if ($fails) { 'Red' } else { 'Green' })
+exit $fails
