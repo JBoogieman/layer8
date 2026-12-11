@@ -2,5 +2,9 @@
 ed9dee86-eadd-4ac8-82a1-7234a4646e62  Assets and Compliance > Devices
 3fd01cd1-9e01-461e-92cd-94866b8d1f39  a device collection's members
 a92615d6-9df3-49ba-a8c9-6ecb0e8b956b  Device Collections
-d1621955-48ad-4bba-9c85-95f74c0c6538  Monitoring > Deployments
+d1621955-48ad-4bba-9c85-95f74c0c6538  Monitoring > Deployments (applications and packages)
+172d85e7-bb7a-4479-a6a2-768f175b75cb  a task sequence's Deployments tab
+16d43bdd-43fa-491d-9d5f-ffca03b1aaba  a configuration baseline's Deployments tab
+aa1cf6ab-d613-466d-a6f5-63c55370ee0a  a software update group's Deployments tab (SMS_UpdateGroupAssignment rows)
+eaf4069d-1bf5-4a5e-ba8c-64c79a825d4b  a software update's Deployments tab (SMS_UpdatesAssignment rows)
 14214306-59f0-46cf-b453-a649f2a249e1  Monitoring > Distribution Status > Content Status

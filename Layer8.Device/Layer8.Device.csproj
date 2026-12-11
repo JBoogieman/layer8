@@ -142,6 +142,8 @@
     <Compile Include="InputPrompt.cs" />
     <Compile Include="ApplicationInstall.cs" />
     <Compile Include="DeploymentRetry.cs" />
+    <Compile Include="DeploymentStatus.cs" />
+    <Compile Include="AppDiagnosis.cs" />
     <Compile Include="ErrorCodes.cs" />
     <Compile Include="ErrorLookup.cs" />
     <Compile Include="ResultClientHealthControl.cs">

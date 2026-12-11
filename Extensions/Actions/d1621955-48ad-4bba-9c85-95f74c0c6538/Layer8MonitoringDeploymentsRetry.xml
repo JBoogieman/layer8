@@ -11,9 +11,47 @@
     </ResourceAssembly>
     <ImageResourceName>tools</ImageResourceName>
   </ImagesDescription>
-  <MatchPattern>^(1|5|6)$</MatchPattern>
+  <MatchPattern>^(1|2)$</MatchPattern>
   <MatchValueToTest>##SUB:FeatureType##</MatchValueToTest>
   <ActionGroups>
+    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Deployment Status" MnemonicDisplayName="Deployment Status" Description="Every device of this deployment and where it stands (success, in progress, error with its meaning, requirements not met, unknown), as of the site's last summarization, with counts you can click, filter, copy and export" NodeInConsole="d1621955-48ad-4bba-9c85-95f74c0c6538" RibbonDisplayType="TextAndSmallImage">
+      <ShowOn>
+        <string>DefaultHomeTab</string>
+        <string>ContextMenu</string>
+      </ShowOn>
+      <ImagesDescription>
+        <ResourceAssembly>
+          <Assembly>Layer8.dll</Assembly>
+          <Type>Layer8.Properties.Resources.resources</Type>
+        </ResourceAssembly>
+        <ImageResourceName>tools</ImageResourceName>
+      </ImagesDescription>
+      <ActionAssembly>
+        <Assembly>Layer8.Device.dll</Assembly>
+        <Type>Layer8.Device.DeploymentStatus</Type>
+        <Method>Show</Method>
+      </ActionAssembly>
+    </ActionDescription>
+    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Why Isn't It Installed?" MnemonicDisplayName="Why Isn't It Installed?" Description="One verdict per device on why this application isn't installed, with the reason and what to do next (policy, requirements, content, maintenance windows, deadline, install error, restart), from each device (the site's record when it's offline or the deployment is to users), in columns you can sort and export" NodeInConsole="d1621955-48ad-4bba-9c85-95f74c0c6538" RibbonDisplayType="TextAndSmallImage">
+      <ShowOn>
+        <string>DefaultHomeTab</string>
+        <string>ContextMenu</string>
+      </ShowOn>
+      <ImagesDescription>
+        <ResourceAssembly>
+          <Assembly>Layer8.dll</Assembly>
+          <Type>Layer8.Properties.Resources.resources</Type>
+        </ResourceAssembly>
+        <ImageResourceName>tools</ImageResourceName>
+      </ImagesDescription>
+      <ActionAssembly>
+        <Assembly>Layer8.Device.dll</Assembly>
+        <Type>Layer8.Device.AppDiagnosis</Type>
+        <Method>WhyNotInstalled</Method>
+      </ActionAssembly>
+      <MatchPattern>^1$</MatchPattern>
+      <MatchValueToTest>##SUB:FeatureType##</MatchValueToTest>
+    </ActionDescription>
     <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Retry Failed Devices" MnemonicDisplayName="Retry Failed Devices" Description="Re-run the deployment on every device in error: application evaluation, an update scan and evaluation, or baseline evaluation" NodeInConsole="d1621955-48ad-4bba-9c85-95f74c0c6538" RibbonDisplayType="TextAndSmallImage">
       <ShowOn>
         <string>DefaultHomeTab</string>
@@ -31,6 +69,8 @@
         <Type>Layer8.Device.DeploymentRetry</Type>
         <Method>RetryFailedDevices</Method>
       </ActionAssembly>
+      <MatchPattern>^1$</MatchPattern>
+      <MatchValueToTest>##SUB:FeatureType##</MatchValueToTest>
     </ActionDescription>
     <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Copy Failed Devices" MnemonicDisplayName="Copy Failed Devices" Description="Copy the devices in error for this deployment, with their error codes" NodeInConsole="d1621955-48ad-4bba-9c85-95f74c0c6538" RibbonDisplayType="TextAndSmallImage">
       <ShowOn>
@@ -49,25 +89,7 @@
         <Type>Layer8.Device.DeploymentRetry</Type>
         <Method>CopyFailedDevices</Method>
       </ActionAssembly>
-    </ActionDescription>
-    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Re-evaluate Non-compliant Devices" MnemonicDisplayName="Re-evaluate Non-compliant Devices" Description="Re-evaluate the baseline now on every device that reports non-compliant" NodeInConsole="d1621955-48ad-4bba-9c85-95f74c0c6538" RibbonDisplayType="TextAndSmallImage">
-      <ShowOn>
-        <string>DefaultHomeTab</string>
-        <string>ContextMenu</string>
-      </ShowOn>
-      <ImagesDescription>
-        <ResourceAssembly>
-          <Assembly>Layer8.dll</Assembly>
-          <Type>Layer8.Properties.Resources.resources</Type>
-        </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
-      </ImagesDescription>
-      <ActionAssembly>
-        <Assembly>Layer8.Device.dll</Assembly>
-        <Type>Layer8.Device.DeploymentRetry</Type>
-        <Method>ReevaluateNonCompliant</Method>
-      </ActionAssembly>
-      <MatchPattern>^6$</MatchPattern>
+      <MatchPattern>^1$</MatchPattern>
       <MatchValueToTest>##SUB:FeatureType##</MatchValueToTest>
     </ActionDescription>
     <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Error Lookup..." MnemonicDisplayName="Error Lookup" Description="What an error code means: ConfigMgr, Windows Update, Windows and installer codes" NodeInConsole="d1621955-48ad-4bba-9c85-95f74c0c6538" RibbonDisplayType="TextAndSmallImage">

@@ -24,6 +24,8 @@ Where Layer8 might go next. These are ideas, not promises: Layer8 is built in sp
 - **Restart later:** Restart Computer at a time you pick, the same moment on every device whatever its time zone; Cancel Restart removes it.
 - **Processes and Registry in System Information:** see what's running and end a hung app (asks first), and browse the registry read-only.
 - **Startup, Events and Client Settings in System Information:** what starts on its own (with Layer8's scheduled restart), the event logs' errors and warnings (Critical only for crashes), and what the ConfigMgr client got and which client setting won.
+- **Deployment Status:** every device of a deployment and where it stands (success, in progress, error with what it means, requirements not met, unknown), with counts to click, Copy and Export, for apps, updates, baselines, packages and task sequences.
+- **Why Isn't It Installed?** The twin of Why Isn't It Patched? for an application deployment: one verdict per device (no policy yet, requirements, content, a window or deadline, the install error, a restart) and what to do next. Read-only.
 - **Free up disk space from the dashboard:** the Low disk tile deletes user profiles nobody has signed out of in 90 days (Windows' own delete, every profile named first) and clears the client cache.
 - **Disk health and Battery worn tiles:** physical disks that say they're failing, and batteries holding less than 60% of their design charge.
 - **Fixes:** a stopped client service named in Check Pending Restart and List Missing Updates; offline devices' deployment times in Why Isn't It Patched?; Check Pending Restart's restart deadline on the device's clock; the Driver Manager wizards' first page can no longer be skipped.
