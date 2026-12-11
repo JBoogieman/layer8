@@ -1,0 +1,110 @@
+<#
+.SYNOPSIS
+    Times every Layer8 report query against a site database (or the scale test database). Numbers only.
+
+.DESCRIPTION
+    Runs each .sql under Reports\Queries (except the shared AdminID one, which needs a report server) with
+    SET STATISTICS IO and TIME on, reads every row without keeping it, and writes one line per query:
+    rows, elapsed ms, CPU ms and logical reads. No device names or other data are written anywhere, so the
+    result can leave the building: this is the run for a real site.
+
+    Read-only: the queries are SELECTs (the linter makes sure), and this script sends nothing else.
+    Uses .NET's SQL client with your Windows sign-in; no SSMS or modules needed.
+
+.PARAMETER SqlServer
+    The site database server (instance too if named, e.g. sql01\cm).
+
+.PARAMETER Database
+    The site database (CM_<site>) or Layer8Scale.
+
+.PARAMETER UserSIDs
+    Default 'disabled' (no role-based filter, the plain query cost). Give an admin ID list to time the RBAC
+    path the way a report runs it.
+
+.PARAMETER CollID
+    Collection to run the queries for. Default SMS00001 (All Systems).
+
+.PARAMETER Repeat
+    Runs per query; the line shows the fastest and the slowest. Default 3 (the first run warms the cache).
+
+.EXAMPLE
+    .\Reports\Test\Invoke-Layer8Queries.ps1 -SqlServer cm01 -Database CM_LAB
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$SqlServer,
+    [Parameter(Mandatory)][string]$Database,
+    [string]$UserSIDs = 'disabled',
+    [string]$CollID = 'SMS00001',
+    [ValidateRange(1, 20)][int]$Repeat = 3
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2.0
+$reports = Split-Path $PSScriptRoot -Parent
+. (Join-Path $reports 'Layer8Reports.Common.ps1')
+
+$builder = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
+$builder['Data Source'] = $SqlServer
+$builder['Initial Catalog'] = $Database
+$builder['Integrated Security'] = $true
+$builder['Application Name'] = 'Layer8 query timing'
+$builder['ApplicationIntent'] = 'ReadOnly'
+$conn = New-Object System.Data.SqlClient.SqlConnection $builder.ConnectionString
+$script:messages = New-Object System.Collections.Generic.List[string]
+$conn.add_InfoMessage({ param($s, $e) $script:messages.Add($e.Message) })
+$conn.Open()
+
+function Invoke-Timed([string]$Sql) {
+    $script:messages.Clear()
+    $cmd = $conn.CreateCommand()
+    $cmd.CommandTimeout = 600
+    $cmd.CommandText = "SET STATISTICS IO ON; SET STATISTICS TIME ON;`r`n$Sql`r`n;SET STATISTICS IO OFF; SET STATISTICS TIME OFF;"
+    $null = $cmd.Parameters.Add('@UserSIDs', [System.Data.SqlDbType]::NVarChar, -1)
+    $cmd.Parameters['@UserSIDs'].Value = $UserSIDs
+    $null = $cmd.Parameters.Add('@CollID', [System.Data.SqlDbType]::NVarChar, 8)
+    $cmd.Parameters['@CollID'].Value = $CollID
+    $watch = [System.Diagnostics.Stopwatch]::StartNew()
+    $reader = $cmd.ExecuteReader()
+    $rows = 0
+    try { do { while ($reader.Read()) { $rows++ } } while ($reader.NextResult()) } finally { $reader.Close() }
+    $watch.Stop()
+    $text = $script:messages -join "`n"
+    $reads = 0; foreach ($m in [regex]::Matches($text, 'logical reads (\d+)')) { $reads += [int64]$m.Groups[1].Value }
+    $cpu = 0; foreach ($m in [regex]::Matches($text, 'SQL Server Execution Times:\s*CPU time = (\d+) ms')) { $cpu += [int64]$m.Groups[1].Value }
+    [pscustomobject]@{ Rows = $rows; ElapsedMs = [int]$watch.Elapsed.TotalMilliseconds; CpuMs = $cpu; LogicalReads = $reads }
+}
+
+$queryRoot = Join-Path $reports 'Queries'
+$lines = New-Object System.Collections.Generic.List[object]
+try {
+    $info = $conn.CreateCommand()
+    $info.CommandText = "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(50)), (SELECT compatibility_level FROM sys.databases WHERE name = DB_NAME())"
+    $r = $info.ExecuteReader(); $null = $r.Read(); $sqlVersion = $r.GetString(0); $compat = $r.GetValue(1); $r.Close()
+    Write-Host "SQL Server $sqlVersion, $Database at compatibility level $compat, collection $CollID, UserSIDs '$UserSIDs', $Repeat run(s) each." -ForegroundColor Cyan
+    foreach ($f in Get-ChildItem -LiteralPath $queryRoot -Recurse -Filter '*.sql' | Sort-Object FullName) {
+        $rel = $f.FullName.Substring($queryRoot.Length + 1) -replace '/', '\'
+        if ($rel -eq '_Shared\AdminID.sql') { continue }
+        $sql = Read-Layer8Query $f.FullName
+        $runs = @()
+        try { for ($i = 0; $i -lt $Repeat; $i++) { $runs += Invoke-Timed $sql } }
+        catch { $lines.Add([pscustomobject]@{ Query = $rel; Rows = ''; FastestMs = ''; SlowestMs = ''; CpuMs = ''; LogicalReads = ''; Note = 'ERROR: ' + $_.Exception.GetBaseException().Message }); Write-Host "ERROR $rel" -ForegroundColor Red; continue }
+        $fast = $runs | Sort-Object ElapsedMs | Select-Object -First 1
+        $slow = $runs | Sort-Object ElapsedMs | Select-Object -Last 1
+        $note = if ($fast.ElapsedMs -gt 10000) { 'over the 10 s budget' } else { '' }
+        $lines.Add([pscustomobject]@{ Query = $rel; Rows = $fast.Rows; FastestMs = $fast.ElapsedMs; SlowestMs = $slow.ElapsedMs; CpuMs = $fast.CpuMs; LogicalReads = $fast.LogicalReads; Note = $note })
+        Write-Host ("{0,-45} rows {1,8}  fastest {2,7} ms  slowest {3,7} ms  reads {4,10}  {5}" -f $rel, $fast.Rows, $fast.ElapsedMs, $slow.ElapsedMs, $fast.LogicalReads, $note) -ForegroundColor $(if ($note) { 'Yellow' } else { 'Gray' })
+    }
+} finally { $conn.Close() }
+
+$resultsDir = Join-Path $PSScriptRoot 'Results'
+if (-not (Test-Path -LiteralPath $resultsDir)) { $null = New-Item -ItemType Directory -Path $resultsDir }
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$md = @("# Layer8 query timings, $stamp", '', "SQL Server $sqlVersion, database compatibility level $compat, collection $CollID, UserSIDs '$UserSIDs', $Repeat run(s) each. Numbers only; no data.", '',
+        '| Query | Rows | Fastest ms | Slowest ms | CPU ms | Logical reads | Note |', '|---|---:|---:|---:|---:|---:|---|')
+$md += $lines | ForEach-Object { "| $($_.Query) | $($_.Rows) | $($_.FastestMs) | $($_.SlowestMs) | $($_.CpuMs) | $($_.LogicalReads) | $($_.Note) |" }
+$out = Join-Path $resultsDir "Timings-$Database-$stamp.md"
+Set-Content -LiteralPath $out -Value $md -Encoding UTF8
+$errors = @($lines | Where-Object { "$($_.Note)" -like 'ERROR*' }).Count
+Write-Host "Written: $out" -ForegroundColor $(if ($errors) { 'Red' } else { 'Green' })
+exit $errors
