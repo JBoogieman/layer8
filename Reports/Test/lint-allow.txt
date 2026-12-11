@@ -1,0 +1,3 @@
+# Exceptions to lint rule L05 (a v_ view or a non-rbac function in a report query).
+# One per line: <file under Queries>|<view or function name>|<why there's no fn_rbac_ version>
+# A line without a reason is ignored.

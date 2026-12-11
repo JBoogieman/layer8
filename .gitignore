@@ -8,3 +8,6 @@ packages
 # Visual Studio project-upgrade reports
 UpgradeLog*.htm
 _UpgradeReport_Files/
+
+# Layer8 reports: lint, timing and render results stay local
+Reports/Test/Results/
