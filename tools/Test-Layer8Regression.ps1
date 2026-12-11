@@ -6047,15 +6047,12 @@ function Test-InstallMany {
             foreach ($app in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -ClassName CCM_Application -ErrorAction Stop) {
                 if ($app.IsMachineTarget) { $myApps[$app.Id] = $app.InstallState }
             }
-            # CCM_Program answers only while someone is signed in; the machine policy says what's deployed either way.
-            try {
-                foreach ($program in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -ClassName CCM_Program -ErrorAction Stop) { $myPrograms[$program.PackageID] = $program.ProgramID }
-                $programSource = 'CCM_Program'
-            }
-            catch {
-                foreach ($program in Get-CimInstance -CimSession $session -Namespace 'root\ccm\Policy\Machine\ActualConfig' -ClassName CCM_TaskSequence -ErrorAction Stop) { $myPrograms[$program.PKG_PackageID] = $program.PRG_ProgramID }
-                $programSource = 'the machine policy (CCM_Program didn''t answer: nobody signed in?)'
-            }
+            # CCM_Program fails, or lists nothing, while nobody is signed in; the machine policy says what's deployed either
+            # way, so a task sequence is on the device when either has it.
+            $programSource = 'CCM_Program and the machine policy'
+            try { foreach ($program in Get-CimInstance -CimSession $session -Namespace 'root\ccm\ClientSDK' -ClassName CCM_Program -ErrorAction Stop) { $myPrograms[$program.PackageID] = $program.ProgramID } }
+            catch { $programSource = 'the machine policy (CCM_Program didn''t answer: nobody signed in?)' }
+            foreach ($program in Get-CimInstance -CimSession $session -Namespace 'root\ccm\Policy\Machine\ActualConfig' -ClassName CCM_TaskSequence -ErrorAction Stop) { $myPrograms[$program.PKG_PackageID] = $program.PRG_ProgramID }
         }
         catch { Add-Result WARN "Install many: this script's read of $InstallDevice" $_.Exception.Message }
         finally { if ($session) { Remove-CimSession -CimSession $session } }
@@ -6105,7 +6102,7 @@ function Test-InstallMany {
         $check = "Install many: task sequence $($program.Name) on $InstallDevice"
         if ($program.Error) { Add-Result FAIL $check $program.Error; continue }
         $there = $myPrograms.ContainsKey($program.PackageId)
-        $where = $(if ($program.FromPolicy) { 'in the machine policy (CCM_Program didn''t answer)' } else { "in CCM_Program, state $($program.State)" })
+        $where = $(if ($program.FromPolicy) { 'in the machine policy (CCM_Program didn''t answer or list it)' } else { "in CCM_Program, state $($program.State)" })
         if ($program.Found -and $there) { Add-Result PASS $check ("found {0}, program {1}; this script read {2}" -f $where, $program.ProgramId, $programSource) }
         elseif (-not $program.Found -and -not $there) { Add-Result WARN $check 'deployed to its collection but not on the device yet: run Machine Policy on it before the console step' }
         else { Add-Result FAIL $check "Layer8 found $($program.Found); the device lists it $there" }

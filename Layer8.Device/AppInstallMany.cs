@@ -437,7 +437,7 @@ namespace Layer8.Device
             public long State = -1;
             /// <summary>CCM_Program.LastRunTime before the run, to tell a new run from an old one.</summary>
             public string LastRun;
-            /// <summary>True when CCM_Program didn't answer and the machine policy said it's deployed.</summary>
+            /// <summary>True when CCM_Program didn't answer or didn't list it, and the machine policy said it's deployed.</summary>
             public bool FromPolicy;
         }
 
@@ -454,8 +454,9 @@ namespace Layer8.Device
             {
                 using (ManagementObject program = FindProgram(host, packageId))
                 {
-                    if (program == null) return null;
-                    return new DeviceTaskSequence
+                    // Empty isn't "not deployed": signed out, DEV02's CCM_Program listed nothing ("Found 0 available
+                    // scripts") while its policy had the task sequence (December 11). The policy below decides.
+                    if (program != null) return new DeviceTaskSequence
                     {
                         ProgramId = program["ProgramID"] as string ?? "*",
                         State = program["EvaluationState"] == null ? -1 : Convert.ToInt64(program["EvaluationState"]),
