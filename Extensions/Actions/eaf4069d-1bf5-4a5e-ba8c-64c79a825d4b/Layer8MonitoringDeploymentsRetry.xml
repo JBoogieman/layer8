@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8" ?>
-<ActionDescription NamespaceGuid="90084AC6-A880-4775-A9B7-F1249185CA3D" Class="Group" SelectionMode="Single" DisplayName="Layer8" MnemonicDisplayName="Layer8" Description="Layer8 tools for this deployment" NodeInConsole="e6a632fa-a43f-432f-b081-8fb0b7065f37" RibbonDisplayType="TextAndSmallImage" InsertBefore="8962c12f-c096-4e07-8125-7c681c270a98">
+<ActionDescription NamespaceGuid="BE8AF5FC-373D-4D33-AD74-8B0149CD2F0F" Class="Group" SelectionMode="Single" DisplayName="Layer8" MnemonicDisplayName="Layer8" Description="Layer8 tools for this software update deployment" NodeInConsole="eaf4069d-1bf5-4a5e-ba8c-64c79a825d4b" RibbonDisplayType="TextAndSmallImage">
   <ShowOn>
     <string>DefaultHomeTab</string>
     <string>ContextMenu</string>
@@ -11,10 +11,8 @@
     </ResourceAssembly>
     <ImageResourceName>tools</ImageResourceName>
   </ImagesDescription>
-  <MatchPattern>^6$</MatchPattern>
-  <MatchValueToTest>##SUB:FeatureType##</MatchValueToTest>
   <ActionGroups>
-    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Deployment Status" MnemonicDisplayName="Deployment Status" Description="Every device of this deployment and where it stands (success, in progress, error with its meaning, requirements not met, unknown), as of the site's last summarization, with counts you can click, filter, copy and export" NodeInConsole="e6a632fa-a43f-432f-b081-8fb0b7065f37" RibbonDisplayType="TextAndSmallImage">
+    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Deployment Status" MnemonicDisplayName="Deployment Status" Description="Every device of this deployment and where it stands (success, in progress, error with its meaning, requirements not met, unknown), as of the site's last summarization, with counts you can click, filter, copy and export" NodeInConsole="eaf4069d-1bf5-4a5e-ba8c-64c79a825d4b" RibbonDisplayType="TextAndSmallImage">
       <ShowOn>
         <string>DefaultHomeTab</string>
         <string>ContextMenu</string>
@@ -32,7 +30,7 @@
         <Method>Show</Method>
       </ActionAssembly>
     </ActionDescription>
-    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Retry Failed Devices" MnemonicDisplayName="Retry Failed Devices" Description="Re-run the deployment on every device in error: application evaluation, an update scan and evaluation, or baseline evaluation" NodeInConsole="e6a632fa-a43f-432f-b081-8fb0b7065f37" RibbonDisplayType="TextAndSmallImage">
+    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Retry Failed Devices" MnemonicDisplayName="Retry Failed Devices" Description="Re-run the deployment on every device in error: application evaluation, an update scan and evaluation, or baseline evaluation" NodeInConsole="eaf4069d-1bf5-4a5e-ba8c-64c79a825d4b" RibbonDisplayType="TextAndSmallImage">
       <ShowOn>
         <string>DefaultHomeTab</string>
         <string>ContextMenu</string>
@@ -50,7 +48,7 @@
         <Method>RetryFailedDevices</Method>
       </ActionAssembly>
     </ActionDescription>
-    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Copy Failed Devices" MnemonicDisplayName="Copy Failed Devices" Description="Copy the devices in error for this deployment, with their error codes" NodeInConsole="e6a632fa-a43f-432f-b081-8fb0b7065f37" RibbonDisplayType="TextAndSmallImage">
+    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Copy Failed Devices" MnemonicDisplayName="Copy Failed Devices" Description="Copy the devices in error for this deployment, with their error codes" NodeInConsole="eaf4069d-1bf5-4a5e-ba8c-64c79a825d4b" RibbonDisplayType="TextAndSmallImage">
       <ShowOn>
         <string>DefaultHomeTab</string>
         <string>ContextMenu</string>
@@ -68,25 +66,7 @@
         <Method>CopyFailedDevices</Method>
       </ActionAssembly>
     </ActionDescription>
-    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Re-evaluate Non-compliant Devices" MnemonicDisplayName="Re-evaluate Non-compliant Devices" Description="Re-evaluate the baseline now on every device that reports non-compliant" NodeInConsole="e6a632fa-a43f-432f-b081-8fb0b7065f37" RibbonDisplayType="TextAndSmallImage">
-      <ShowOn>
-        <string>DefaultHomeTab</string>
-        <string>ContextMenu</string>
-      </ShowOn>
-      <ImagesDescription>
-        <ResourceAssembly>
-          <Assembly>Layer8.dll</Assembly>
-          <Type>Layer8.Properties.Resources.resources</Type>
-        </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
-      </ImagesDescription>
-      <ActionAssembly>
-        <Assembly>Layer8.Device.dll</Assembly>
-        <Type>Layer8.Device.DeploymentRetry</Type>
-        <Method>ReevaluateNonCompliant</Method>
-      </ActionAssembly>
-    </ActionDescription>
-    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Error Lookup..." MnemonicDisplayName="Error Lookup" Description="What an error code means: ConfigMgr, Windows Update, Windows and installer codes" NodeInConsole="e6a632fa-a43f-432f-b081-8fb0b7065f37" RibbonDisplayType="TextAndSmallImage">
+    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Error Lookup..." MnemonicDisplayName="Error Lookup" Description="What an error code means: ConfigMgr, Windows Update, Windows and installer codes" NodeInConsole="eaf4069d-1bf5-4a5e-ba8c-64c79a825d4b" RibbonDisplayType="TextAndSmallImage">
       <ShowOn>
         <string>DefaultHomeTab</string>
         <string>ContextMenu</string>
@@ -104,7 +84,7 @@
         <Method>OpenErrorLookup</Method>
       </ActionAssembly>
     </ActionDescription>
-    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Layer8 Settings..." MnemonicDisplayName="Layer8 Settings" Description="Devices contacted at once, the quick offline check and the log level" NodeInConsole="e6a632fa-a43f-432f-b081-8fb0b7065f37" RibbonDisplayType="TextAndSmallImage">
+    <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Layer8 Settings..." MnemonicDisplayName="Layer8 Settings" Description="Devices contacted at once, the quick offline check and the log level" NodeInConsole="eaf4069d-1bf5-4a5e-ba8c-64c79a825d4b" RibbonDisplayType="TextAndSmallImage">
       <ShowOn>
         <string>DefaultHomeTab</string>
         <string>ContextMenu</string>

@@ -140,23 +140,53 @@ namespace Layer8.Device
         // Rows read between progress reports, so a 20,000-device deployment counts up instead of looking stuck.
         internal const int Page = 1000;
 
-        /// <summary>Console entry point: Monitoring > Deployments, a deployment's Layer8 menu.</summary>
+        /// <summary>
+        /// Console entry point: the Layer8 menu on a deployment in Monitoring > Deployments (applications and packages)
+        /// and on the Deployments tab of a software update group, a software update, a baseline or a task sequence.
+        /// </summary>
         public static void Show(object sender, ScopeNode scopeNode, ActionDescription action, IResultObject selectedResultObjects, PropertyDataUpdated dataUpdatedDelegate, Status status)
         {
             SafeAction.Run(action?.DisplayName ?? Title, () =>
             {
-                DeploymentInfo deployment = DeploymentInfo.From(selectedResultObjects);
+                IResultObject summary = SummaryOf(selectedResultObjects);
+                if (summary == null)
+                {
+                    MessageBox.Show(NoSummary, Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                DeploymentInfo deployment = DeploymentInfo.From(summary);
                 string problem = Unsupported(deployment);
                 if (problem != null)
                 {
                     MessageBox.Show(problem, Title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-                using (DeploymentStatusDialog dialog = new DeploymentStatusDialog(action, selectedResultObjects, deployment))
+                using (DeploymentStatusDialog dialog = new DeploymentStatusDialog(action, summary, deployment))
                 {
                     dialog.ShowDialog();
                 }
             });
+        }
+
+        internal const string NoSummary = "The site has no deployment status for this deployment yet. Run Summarization on it in Monitoring > Deployments, or wait for the next one, and try again.";
+
+        /// <summary>
+        /// The deployment's SMS_DeploymentSummary row, or null when the site has none yet. Monitoring > Deployments and
+        /// the Deployments tabs of baselines and task sequences list those rows already. The Deployments tabs of a
+        /// software update group and of a software update list assignments instead (SMS_UpdateGroupAssignment,
+        /// SMS_UpdatesAssignment, DEV01's console 5.2609), whose summary row carries the same AssignmentID.
+        /// </summary>
+        internal static IResultObject SummaryOf(IResultObject selected)
+        {
+            if (selected == null) return null;
+            if (Int(selected, "FeatureType").HasValue) return selected;
+            int? assignmentId = Int(selected, "AssignmentID");
+            if (!assignmentId.HasValue || assignmentId.Value <= 0) return null;
+            // Not disposed: the caller reads the row after this returns (DeploymentRetry.DevicesById does the same).
+            IResultObject results = selected.ConnectionManager.QueryProcessor.ExecuteQuery(string.Format(CultureInfo.InvariantCulture,
+                "SELECT * FROM SMS_DeploymentSummary WHERE AssignmentID = {0} AND FeatureType = {1}", assignmentId.Value, DeploymentInfo.SoftwareUpdate));
+            foreach (IResultObject summary in results) return summary;
+            return null;
         }
 
         internal static string Unsupported(DeploymentInfo deployment)

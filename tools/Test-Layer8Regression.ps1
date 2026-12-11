@@ -15,8 +15,8 @@
                  certificate; every XML file in the cab parses.
       Menus      The device and collection menus in the cab, entry for entry against the layout this script expects
                  ($expectedMenus): each console node's copy, each entry naming its own node, and the groups both
-                 menus have offering the same items in the same order. The deployment menu on each of the three
-                 Monitoring > Deployments nodes ($expectedDeploymentMenus), with that node's kinds and items.
+                 menus have offering the same items in the same order. The deployment menu on each node it's on
+                 ($expectedDeploymentMenus), with that node's kinds and items.
       Security  The security analyzers' findings from this build (Build\Analysis\Release\*.sarif, set up in
                  Directory.Build.*): each project's SARIF is from its current DLL and lists the security rules, every
                  open finding is a FAIL, and every suppression is listed with its justification. Then tools\*.ps1
@@ -842,14 +842,18 @@ Layer8 Settings...
 # On one of the two menus only, by design. Every other item in a group both menus have is on both, in the same order.
 $oneMenuOnly = 'Install Application...', 'Retry All Failed Deployments'
 
-# Monitoring > Deployments is several console nodes, one per kind of deployment (AdminConsole\XmlStorage\ConsoleRoot\
-# MonitoringNode.xml), and a menu shows only on the node it's deployed to. Layer8's deployment menu goes on three,
-# each with the items that fit its kinds: the group's FeatureType pattern, then its items. The three nodes are one view,
-# and a group whose NamespaceGuid another node's copy already uses doesn't show (1.4.0.69), so each has its own.
+# Layer8's deployment menu: on Monitoring > Deployments for applications and packages, and on the Deployments tab of
+# task sequences, baselines, software update groups and software updates. Monitoring > Deployments shows updates, task
+# sequences and baselines from other queries of the same view (93218e21, e6a632fa in MonitoringNode.xml), and the
+# console doesn't load an extension's menu on those (1.4.0.68 to .70). Each node: the group's FeatureType pattern
+# ('' for none: an update tab's rows are assignments, without FeatureType), then its items. Each copy's group has its
+# own NamespaceGuid.
 $expectedDeploymentMenus = [ordered]@{
     'd1621955-48ad-4bba-9c85-95f74c0c6538' = '^(1|2)$', "Deployment Status|Why Isn't It Installed?|Retry Failed Devices|Copy Failed Devices|Error Lookup...|Layer8 Settings..."
-    '93218e21-485a-4e2b-9f23-77c76145e214' = '^(5|7)$', 'Deployment Status|Retry Failed Devices|Copy Failed Devices|Error Lookup...|Layer8 Settings...'
-    'e6a632fa-a43f-432f-b081-8fb0b7065f37' = '^6$', 'Deployment Status|Retry Failed Devices|Copy Failed Devices|Re-evaluate Non-compliant Devices|Error Lookup...|Layer8 Settings...'
+    '172d85e7-bb7a-4479-a6a2-768f175b75cb' = '', 'Deployment Status|Error Lookup...|Layer8 Settings...'
+    '16d43bdd-43fa-491d-9d5f-ffca03b1aaba' = '', 'Deployment Status|Retry Failed Devices|Copy Failed Devices|Re-evaluate Non-compliant Devices|Error Lookup...|Layer8 Settings...'
+    'aa1cf6ab-d613-466d-a6f5-63c55370ee0a' = '', 'Deployment Status|Retry Failed Devices|Copy Failed Devices|Error Lookup...|Layer8 Settings...'
+    'eaf4069d-1bf5-4a5e-ba8c-64c79a825d4b' = '', 'Deployment Status|Retry Failed Devices|Copy Failed Devices|Error Lookup...|Layer8 Settings...'
 }
 
 # A menu file's entries as $expectedMenus writes them.
@@ -916,18 +920,18 @@ function Test-Menus {
         if (-not $copy) { Add-Result FAIL "Deployment menu on $node" 'not in the cab'; continue }
         $xml = New-Object Xml.XmlDocument
         $xml.Load((Join-Path $cab.Folder $copy.Name))
-        $actualPattern = $xml.DocumentElement.SelectSingleNode('MatchPattern').InnerText
+        $actualPattern = "$($xml.DocumentElement.SelectSingleNode('MatchPattern').InnerText)"
         $actual = (@(Get-MenuOutline $xml) -join '|')
         $wrongNode = @($xml.SelectNodes('//ActionDescription[@NodeInConsole]') | Where-Object { $_.GetAttribute('NodeInConsole') -ne $node })
         $problems = @()
-        if ($actualPattern -cne $pattern) { $problems += "matches $actualPattern, expected $pattern" }
+        if ($actualPattern -cne $pattern) { $problems += "matches '$actualPattern', expected '$pattern'" }
         if ($actual -cne $items) { $problems += "items $actual, expected $items" }
         if ($wrongNode) { $problems += "$($wrongNode.Count) entries name another node" }
         $namespace = $xml.DocumentElement.GetAttribute('NamespaceGuid')
         if ($deploymentNamespaces.ContainsKey($namespace)) { $problems += "its NamespaceGuid $namespace is also the group's on $($deploymentNamespaces[$namespace])" }
         else { $deploymentNamespaces[$namespace] = $node }
         if ($problems) { Add-Result FAIL "Deployment menu on $node" ($problems -join '; ') }
-        else { Add-Result PASS "Deployment menu on $node" "FeatureType $pattern, $(($items -split '\|').Count) items, every entry on its node, its own NamespaceGuid" }
+        else { Add-Result PASS "Deployment menu on $node" "FeatureType $(if ($pattern) { $pattern } else { 'any' }), $(($items -split '\|').Count) items, every entry on its node, its own NamespaceGuid" }
     }
 
     # A group on both menus offers the same items in the same order, apart from $oneMenuOnly.
@@ -5456,6 +5460,39 @@ $deploymentChecks = {
                 catch { Add-Check FAIL $label "it threw: $(Get-Message $_.Exception)" }
             }
             if ($deployments.Count -gt 25) { Add-Check INFO 'Deployment Status' "checked 25 of $($deployments.Count) deployments" }
+
+            # The Deployments tabs of a software update group and of a software update list assignments, not summary rows:
+            # the menu there finds the deployment's summary row by AssignmentID (DeploymentStatus.SummaryOf).
+            $summaryOf = Get-Method $statusType 'SummaryOf'
+            foreach ($class in 'SMS_UpdateGroupAssignment', 'SMS_UpdatesAssignment') {
+                $assignments = $connection.QueryProcessor.ExecuteQuery("SELECT * FROM $class")
+                $each = $assignments.GetEnumerator()
+                $seen = 0
+                while ($each.MoveNext() -and $seen -lt 5) {
+                    $seen++
+                    $assignment = $each.Current
+                    $id = $assignment['AssignmentID'].IntegerValue
+                    $check = "Deployment Status from a Deployments tab: $class $id ('$($assignment['AssignmentName'].StringValue)')"
+                    try {
+                        $summary = $summaryOf.Invoke($null, [object[]]@($assignment))
+                        if ($null -eq $summary) { Add-Check WARN $check 'the site has no summary row for it (not summarized yet?): the menu says so' }
+                        elseif ($summary['AssignmentID'].IntegerValue -eq $id -and $summary['FeatureType'].IntegerValue -eq 5) { Add-Check PASS $check "summary row '$($summary['SoftwareName'].StringValue)' to $($summary['CollectionName'].StringValue)" }
+                        else { Add-Check FAIL $check "got AssignmentID $($summary['AssignmentID'].IntegerValue), FeatureType $($summary['FeatureType'].IntegerValue)" }
+                    }
+                    catch { Add-Check FAIL $check "it threw: $(Get-Message $_.Exception)" }
+                }
+                if ($seen -eq 0) { Add-Check SKIP "Deployment Status from a Deployments tab: $class" 'the site has none' }
+            }
+            # A summary row (Monitoring > Deployments, the baseline and task sequence tabs) is its own summary.
+            if ($deployments.Count -gt 0) {
+                $each = $connection.QueryProcessor.ExecuteQuery('SELECT * FROM SMS_DeploymentSummary WHERE FeatureType IN (6, 7)').GetEnumerator()
+                if ($each.MoveNext()) {
+                    $row = $each.Current
+                    $back = $summaryOf.Invoke($null, [object[]]@($row))
+                    if ($null -ne $back -and $back['DeploymentID'].StringValue -eq $row['DeploymentID'].StringValue) { Add-Check PASS 'Deployment Status from a Deployments tab: a summary row is used as it is' "$($row['SoftwareName'].StringValue)" }
+                    else { Add-Check FAIL 'Deployment Status from a Deployments tab: a summary row is used as it is' 'it came back as another row or none' }
+                }
+            }
 
             # Why Isn't It Installed? on every device of the lab's application deployments, as the window runs it.
             $targetType = $device.GetType('Layer8.Device.AppTarget', $true)

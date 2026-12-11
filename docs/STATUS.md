@@ -120,7 +120,7 @@ Inherited from ConfigMgr Quick Tools and smoke-tested (opened and cancelled, not
 ## Known rough edges
 
 - **Retry uses summarized status.** A device that failed minutes ago may be missing, and one that has recovered since may still be listed. Both dialogs say so; run Summarization first.
-- **Baseline rows in Monitoring > Deployments** don't offer Layer8's baseline actions yet: the console uses a different node for them than the one Layer8's menu is registered on.
+- **Software update, baseline and task sequence rows in Monitoring > Deployments** have no Layer8 menu: the console shows them from other queries of the same view and doesn't load an extension's menu there (tried in 1.4.0.68 to .70). Layer8's deployment menu for them is on their Deployments tabs instead: a software update group's or a software update's, a baseline's and a task sequence's.
 - **Device properties form is shared with Quick Tools.** With both installed, whichever was installed last supplies the tabs.
 - **Approved console extension quirks** (none documented by Microsoft; details in [INSTALL.md](INSTALL.md)): the console only loads approved extensions while `XmlStorage\Extensions\Actions` exists, a signed cab also needs signed DLLs, and the console logs a harmless `Error: …\Forms\..\bin\Layer8` line when a Layer8 window opens.
 - **Times from ConfigMgr** can come with a "+000" that isn't UTC. Install Application's deadlines are fixed, and since 1.4.0 so is Check Pending Restart's restart deadline (read on the device's clock); that one still has to be checked against Software Center's restart countdown in the lab.

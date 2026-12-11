@@ -132,7 +132,7 @@ BitLocker: each drive's protection, encryption, method and kinds of key protecto
 
 ## Deployments
 
-Monitoring > Deployments, right-click a deployment, **Layer8**: Retry Failed Devices re-runs the deployment on every device in error. Copy Failed Devices copies them with their error codes, ready to paste into Excel. Delete removes the deployment.
+Monitoring > Deployments, right-click an application or package deployment, **Layer8**. For a software update, baseline or task sequence deployment, use the Deployments tab of its software update group (or update), baseline or task sequence: the console doesn't offer an extension's menu on those rows in Monitoring. Retry Failed Devices re-runs the deployment on every device in error. Copy Failed Devices copies them with their error codes, ready to paste into Excel. Delete removes the deployment.
 
 **Deployment Status** lists every device of the deployment and where it stands: Success (Compliant for updates and baselines), In progress, Error with the code and what it means, Requirements not met, Non-compliant (baselines) and Unknown (no status yet), with the last status time and, for a user deployment, the user. Tiles count each state; click one to see just those devices. Filter, sort, Copy and Export (CSV) as everywhere else. On the Error tile, **Retry Failed** is Retry Failed Devices, with its question. It works for applications, software updates and update groups, baselines, packages and task sequences. The numbers are the site's summarized status, so the window says when the site last summarized the deployment.
 
