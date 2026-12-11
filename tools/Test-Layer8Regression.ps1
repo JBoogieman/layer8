@@ -15,7 +15,8 @@
                  certificate; every XML file in the cab parses.
       Menus      The device and collection menus in the cab, entry for entry against the layout this script expects
                  ($expectedMenus): each console node's copy, each entry naming its own node, and the groups both
-                 menus have offering the same items in the same order.
+                 menus have offering the same items in the same order. The deployment menu on each of the three
+                 Monitoring > Deployments nodes ($expectedDeploymentMenus), with that node's kinds and items.
       Security  The security analyzers' findings from this build (Build\Analysis\Release\*.sarif, set up in
                  Directory.Build.*): each project's SARIF is from its current DLL and lists the security rules, every
                  open finding is a FAIL, and every suppression is listed with its justification. Then tools\*.ps1
@@ -841,6 +842,15 @@ Layer8 Settings...
 # On one of the two menus only, by design. Every other item in a group both menus have is on both, in the same order.
 $oneMenuOnly = 'Install Application...', 'Retry All Failed Deployments'
 
+# Monitoring > Deployments is several console nodes, one per kind of deployment (AdminConsole\XmlStorage\ConsoleRoot\
+# MonitoringNode.xml), and a menu shows only on the node it's deployed to. Layer8's deployment menu goes on three,
+# each with the items that fit its kinds: the group's FeatureType pattern, then its items.
+$expectedDeploymentMenus = [ordered]@{
+    'd1621955-48ad-4bba-9c85-95f74c0c6538' = '^(1|2)$', "Deployment Status|Why Isn't It Installed?|Retry Failed Devices|Copy Failed Devices|Error Lookup...|Layer8 Settings..."
+    '93218e21-485a-4e2b-9f23-77c76145e214' = '^(5|7)$', 'Deployment Status|Retry Failed Devices|Copy Failed Devices|Error Lookup...|Layer8 Settings...'
+    'e6a632fa-a43f-432f-b081-8fb0b7065f37' = '^6$', 'Deployment Status|Retry Failed Devices|Copy Failed Devices|Re-evaluate Non-compliant Devices|Error Lookup...|Layer8 Settings...'
+}
+
 # A menu file's entries as $expectedMenus writes them.
 function Get-MenuOutline([Xml.XmlDocument]$Xml) {
     foreach ($action in @($Xml.DocumentElement.SelectNodes('ActionGroups//ActionDescription'))) {
@@ -894,6 +904,25 @@ function Test-Menus {
             if ($wrongNode) { Add-Result FAIL "$($copy.Name) console node" ("{0} entries name another node than {1}: {2}" -f $wrongNode.Count, $copy.Node, (($wrongNode | Select-Object -First 3) -join ', ')) }
             else { Add-Result PASS "$($copy.Name) console node" "every entry names $($copy.Node)" }
         }
+    }
+
+    # The deployment menu on each Monitoring > Deployments node, with that node's kinds and items.
+    $deploymentCopies = @($menuFiles | Where-Object { $_.Name -match '^Layer8MonitoringDeploymentsRetry(\.[0-9a-f]{8})?\.xml$' })
+    foreach ($node in $expectedDeploymentMenus.Keys) {
+        $pattern, $items = $expectedDeploymentMenus[$node]
+        $copy = @($deploymentCopies | Where-Object Node -eq $node)[0]
+        if (-not $copy) { Add-Result FAIL "Deployment menu on $node" 'not in the cab'; continue }
+        $xml = New-Object Xml.XmlDocument
+        $xml.Load((Join-Path $cab.Folder $copy.Name))
+        $actualPattern = $xml.DocumentElement.SelectSingleNode('MatchPattern').InnerText
+        $actual = (@(Get-MenuOutline $xml) -join '|')
+        $wrongNode = @($xml.SelectNodes('//ActionDescription[@NodeInConsole]') | Where-Object { $_.GetAttribute('NodeInConsole') -ne $node })
+        $problems = @()
+        if ($actualPattern -cne $pattern) { $problems += "matches $actualPattern, expected $pattern" }
+        if ($actual -cne $items) { $problems += "items $actual, expected $items" }
+        if ($wrongNode) { $problems += "$($wrongNode.Count) entries name another node" }
+        if ($problems) { Add-Result FAIL "Deployment menu on $node" ($problems -join '; ') }
+        else { Add-Result PASS "Deployment menu on $node" "FeatureType $pattern, $(($items -split '\|').Count) items, every entry on its node" }
     }
 
     # A group on both menus offers the same items in the same order, apart from $oneMenuOnly.
