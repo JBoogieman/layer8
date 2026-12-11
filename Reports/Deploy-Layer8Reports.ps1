@@ -52,7 +52,7 @@ $root = $PSScriptRoot
 $log = Join-Path ([System.IO.Path]::GetTempPath()) 'Layer8-Reports-Deploy.log'
 function Say([string]$Text, [string]$Color = 'Gray') {
     Write-Host $Text -ForegroundColor $Color
-    Add-Content -LiteralPath $log -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $Text)
+    Add-Content -WhatIf:$false -LiteralPath $log -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $Text)
 }
 function Confirm-Step([string]$Question) {
     if ($Yes) { return $true }
