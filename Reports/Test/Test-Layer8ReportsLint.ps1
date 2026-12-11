@@ -129,6 +129,23 @@ function Test-RdlFile([string]$Path) {
         if (-not $ref -or $ref.InnerText -notmatch [regex]::Escape($Layer8DataSourceGuid)) { $bad += "R05 data source $($d.GetAttribute('Name')) must reference $Layer8DataSourceGuid" }
     }
     if ($text -match "(?i)'disabled'|>disabled<") { $bad += "R08 the word 'disabled' as a value is in the report" }
+    # R10: every Fields!X.Value points at a field its dataset declares (the report server refuses it otherwise).
+    $declared = @{}
+    foreach ($set in $x.SelectNodes('//r:DataSets/r:DataSet', $ns)) {
+        $declared[$set.GetAttribute('Name')] = @($set.SelectNodes('r:Fields/r:Field', $ns) | ForEach-Object { $_.GetAttribute('Name') })
+    }
+    foreach ($v in $x.SelectNodes('//r:Value', $ns)) {
+        foreach ($m in [regex]::Matches($v.InnerText, 'Fields!(\w+)\.Value(?:\s*,\s*"([^"]+)")?')) {
+            $scope = $m.Groups[2].Value
+            if (-not $scope) {
+                $t = $v.SelectSingleNode('ancestor::r:Tablix[1]/r:DataSetName', $ns)
+                if ($t) { $scope = $t.InnerText }
+            }
+            if (-not $scope) { $bad += "R10 $($m.Value) has no dataset scope"; continue }
+            if (-not $declared.ContainsKey($scope)) { $bad += "R10 $($m.Value): no dataset $scope"; continue }
+            if ($declared[$scope] -notcontains $m.Groups[1].Value) { $bad += "R10 $($m.Value): $scope doesn't declare field $($m.Groups[1].Value)" }
+        }
+    }
     $footer = $x.SelectSingleNode("//r:PageFooter//r:Textbox[@Name='Footer']", $ns)
     if (-not $footer -or $footer.InnerText -notmatch 'Layer8 ') { $bad += 'R06 footer with the Layer8 version missing' }
     ,$bad
@@ -139,7 +156,7 @@ foreach ($f in Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filter '*.
     $name = $f.Name
     $bad = Test-RdlFile $f.FullName
     if ($bad) { foreach ($b in $bad) { Add-Result FAIL $name $b.Substring(0, 3) $b.Substring(4) } }
-    else { Add-Result PASS $name 'R*' 'RBAC parameters, SrsResources, timeouts, data source, footer, SQL rules' }
+    else { Add-Result PASS $name 'R*' 'RBAC parameters, SrsResources, timeouts, data source, footer, declared fields, SQL rules' }
 }
 
 Write-Host "== Reports match their queries" -ForegroundColor Cyan
@@ -174,6 +191,7 @@ if ($SelfTest) {
             @{ Rule = 'R05'; What = 'data source pointed elsewhere'; From = '<DataSourceReference>{5C6358F2-4BB6-4a1b-A16E-8D96795D8602}</DataSourceReference>'; To = '<DataSourceReference>/Other/Source</DataSourceReference>' }
             @{ Rule = 'R08'; What = "'disabled' in a query"; From = 'fn_rbac_R_System(@UserSIDs)'; To = "fn_rbac_R_System('disabled')" }
             @{ Rule = 'R06'; What = 'footer removed'; From = 'Name="Footer"'; To = 'Name="NotFooter"' }
+            @{ Rule = 'R10'; What = 'a used field not declared'; From = '<Field Name="ActivePercent"><DataField>ActivePercent</DataField></Field>'; To = '' }
         )
         $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('l8lint-' + [guid]::NewGuid().ToString('N') + '.rdl')
         try {

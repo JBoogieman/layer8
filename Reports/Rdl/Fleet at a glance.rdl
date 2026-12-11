@@ -34,7 +34,7 @@ LEFT JOIN dbo.fn_rbac_GS_WORKSTATION_STATUS(@UserSIDs) AS ws
 WHERE fcm.CollectionID = @CollID
   AND sys.Client0 = 1
   AND ISNULL(sys.Obsolete0, 0) = 0
-  AND ISNULL(sys.Decommissioned0, 0) = 0</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="ValidDevices"><DataField>ValidDevices</DataField></Field><Field Name="Active"><DataField>Active</DataField></Field><Field Name="Inactive"><DataField>Inactive</DataField></Field><Field Name="NoHealthData"><DataField>NoHealthData</DataField></Field><Field Name="ActivePercent"><DataField>ActivePercent</DataField></Field></Fields></DataSet>
+  AND ISNULL(sys.Decommissioned0, 0) = 0</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="ValidDevices"><DataField>ValidDevices</DataField></Field><Field Name="Active"><DataField>Active</DataField></Field><Field Name="Inactive"><DataField>Inactive</DataField></Field><Field Name="NoHealthData"><DataField>NoHealthData</DataField></Field><Field Name="ActivePercent"><DataField>ActivePercent</DataField></Field><Field Name="NewestHardwareInventory"><DataField>NewestHardwareInventory</DataField></Field></Fields></DataSet>
 <DataSet Name="OsBuilds"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@CollID"><Value>=Parameters!CollID.Value</Value></QueryParameter></QueryParameters><CommandText>SELECT
     ISNULL(os.Caption0, N&apos;(no inventory)&apos;) AS OperatingSystem,
     ISNULL(sys.Build01, N&apos;&apos;) AS Build,
