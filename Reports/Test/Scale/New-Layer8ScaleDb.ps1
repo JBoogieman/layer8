@@ -28,6 +28,11 @@
 .PARAMETER Database
     Default Layer8Scale.
 
+.PARAMETER CompatibilityLevel
+    The query optimizer level to time under. Default 140 (SQL Server 2017, the oldest ConfigMgr 2609 supports),
+    so the numbers are the slow end; a new database would otherwise get the server's newest level. Use your site
+    database's level to match it (the lab's CM_LAB is 150).
+
 .EXAMPLE
     .\Reports\Test\Scale\New-Layer8ScaleDb.ps1 -SqlServer cm01 -Devices 100000
 #>
@@ -35,7 +40,8 @@
 param(
     [Parameter(Mandatory)][string]$SqlServer,
     [ValidateRange(100, 500000)][int]$Devices = 25000,
-    [ValidatePattern('^[A-Za-z][A-Za-z0-9_]{0,63}$')][string]$Database = 'Layer8Scale'
+    [ValidatePattern('^[A-Za-z][A-Za-z0-9_]{0,63}$')][string]$Database = 'Layer8Scale',
+    [ValidateSet(130, 140, 150, 160, 170)][int]$CompatibilityLevel = 140
 )
 
 $ErrorActionPreference = 'Stop'
@@ -151,10 +157,11 @@ SELECT (SELECT COUNT(*) FROM dbo.R_System) AS Devices,
 '@
 )
 $last = $null
+$null = Invoke-Sql master "ALTER DATABASE [$Database] SET COMPATIBILITY_LEVEL = $CompatibilityLevel"
 foreach ($b in $batches) {
     $p = if ($b.Contains('@Devices')) { @{ '@Devices' = $Devices } } else { @{} }
     $last = Invoke-Sql $Database $b $p
 }
 $row = $last.Rows[0]
-Write-Host ("Done in {0:N0} s: {1:N0} devices, {2:N0} collections, {3:N0} membership rows in {4}." -f $watch.Elapsed.TotalSeconds, $row.Devices, $row.Collections, $row.MembershipRows, $Database) -ForegroundColor Green
+Write-Host ("Done in {0:N0} s: {1:N0} devices, {2:N0} collections, {3:N0} membership rows in {4} (compatibility level {5})." -f $watch.Elapsed.TotalSeconds, $row.Devices, $row.Collections, $row.MembershipRows, $Database, $CompatibilityLevel) -ForegroundColor Green
 Write-Host "Time the queries: .\Reports\Test\Invoke-Layer8Queries.ps1 -SqlServer $SqlServer -Database $Database"
