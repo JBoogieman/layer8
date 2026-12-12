@@ -70,10 +70,12 @@ OUTER APPLY (
     ORDER BY umr.CreationTime DESC
 ) AS pu
 OUTER APPLY (
-    SELECT TOP (1) ev.ProtectionStatus0
-    FROM dbo.fn_rbac_GS_ENCRYPTABLE_VOLUME(@UserSIDs) AS ev
-    WHERE ev.ResourceID = sys.ResourceID
-      AND ev.DriveLetter0 = LEFT(os.WindowsDirectory0, 2)
+    -- V7: BitLocker management first, then Encryptable Volume.
+    SELECT COALESCE(
+        (SELECT TOP (1) bd.ProtectionStatus0 FROM dbo.fn_rbac_GS_BITLOCKER_DETAILS(@UserSIDs) AS bd
+         WHERE bd.ResourceID = sys.ResourceID AND bd.DriveLetter0 = LEFT(os.WindowsDirectory0, 2)),
+        (SELECT TOP (1) ev.ProtectionStatus0 FROM dbo.fn_rbac_GS_ENCRYPTABLE_VOLUME(@UserSIDs) AS ev
+         WHERE ev.ResourceID = sys.ResourceID AND ev.DriveLetter0 = LEFT(os.WindowsDirectory0, 2))) AS ProtectionStatus0
 ) AS bl</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="Device"><DataField>Device</DataField></Field><Field Name="Domain"><DataField>Domain</DataField></Field><Field Name="Manufacturer"><DataField>Manufacturer</DataField></Field><Field Name="Model"><DataField>Model</DataField></Field><Field Name="SerialNumber"><DataField>SerialNumber</DataField></Field><Field Name="OperatingSystem"><DataField>OperatingSystem</DataField></Field><Field Name="Build"><DataField>Build</DataField></Field><Field Name="WindowsInstalled"><DataField>WindowsInstalled</DataField></Field><Field Name="LastBoot"><DataField>LastBoot</DataField></Field><Field Name="MemoryGB"><DataField>MemoryGB</DataField></Field><Field Name="PrimaryUser"><DataField>PrimaryUser</DataField></Field><Field Name="LastUser"><DataField>LastUser</DataField></Field><Field Name="TopConsoleUser"><DataField>TopConsoleUser</DataField></Field><Field Name="Client"><DataField>Client</DataField></Field><Field Name="ClientVersion"><DataField>ClientVersion</DataField></Field><Field Name="ClientState"><DataField>ClientState</DataField></Field><Field Name="LastActive"><DataField>LastActive</DataField></Field><Field Name="LastPolicyRequest"><DataField>LastPolicyRequest</DataField></Field><Field Name="LastSoftwareInventory"><DataField>LastSoftwareInventory</DataField></Field><Field Name="LastHeartbeat"><DataField>LastHeartbeat</DataField></Field><Field Name="Firmware"><DataField>Firmware</DataField></Field><Field Name="SecureBoot"><DataField>SecureBoot</DataField></Field><Field Name="TpmVersion"><DataField>TpmVersion</DataField></Field><Field Name="BitLockerWindowsDrive"><DataField>BitLockerWindowsDrive</DataField></Field><Field Name="Collections"><DataField>Collections</DataField></Field><Field Name="Programs"><DataField>Programs</DataField></Field><Field Name="LastHardwareInventory"><DataField>LastHardwareInventory</DataField></Field></Fields></DataSet>
 <DataSet Name="Disks"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@DeviceName"><Value>=Parameters!DeviceName.Value</Value></QueryParameter></QueryParameters><CommandText>WITH pick AS (
     SELECT TOP (1) sys.ResourceID

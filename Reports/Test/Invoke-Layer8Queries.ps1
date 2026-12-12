@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Times every Layer8 report query against a site database (or the scale test database). Numbers only.
 
@@ -27,6 +27,16 @@
 .PARAMETER Filter
     For queries with @Filter (Client health). Default All, the most rows.
 
+.PARAMETER Software
+    For Installed software (@Software): part of a program name. Default Microsoft (every client has some).
+    Its Devices query runs with @Filter Has when -Filter is All.
+
+.PARAMETER UserName
+    For Users and devices (@UserName). Default blank (every device).
+
+.PARAMETER AssignmentID
+    For Application deployments (@AssignmentID). Default: the application deployment with the most devices.
+
 .PARAMETER DeviceName
     For the one-device queries (@DeviceName). Default: a client the script picks itself; its name isn't written.
 
@@ -44,6 +54,9 @@ param(
     [string]$CollID = 'SMS00001',
     [string]$Filter = 'All',
     [string]$DeviceName,
+    [string]$Software = 'Microsoft',
+    [string]$UserName = '',
+    [string]$AssignmentID,
     [ValidateRange(1, 20)][int]$Repeat = 3
 )
 
@@ -73,6 +86,12 @@ function Invoke-Timed([string]$Sql) {
     $null = $cmd.Parameters.Add('@CollID', [System.Data.SqlDbType]::NVarChar, 8)
     $cmd.Parameters['@CollID'].Value = $CollID
     if ($Sql -match '@Filter\b') { $null = $cmd.Parameters.Add('@Filter', [System.Data.SqlDbType]::NVarChar, 20); $cmd.Parameters['@Filter'].Value = $Filter }
+    if ($Sql -match '@Software\b') {
+        $null = $cmd.Parameters.Add('@Software', [System.Data.SqlDbType]::NVarChar, 200); $cmd.Parameters['@Software'].Value = $Software
+        if ($Filter -eq 'All' -and $Sql -match "N'Has'") { $cmd.Parameters['@Filter'].Value = 'Has' }
+    }
+    if ($Sql -match '@UserName\b') { $null = $cmd.Parameters.Add('@UserName', [System.Data.SqlDbType]::NVarChar, 200); $cmd.Parameters['@UserName'].Value = $UserName }
+    if ($Sql -match '@AssignmentID\b') { $null = $cmd.Parameters.Add('@AssignmentID', [System.Data.SqlDbType]::NVarChar, 20); $cmd.Parameters['@AssignmentID'].Value = $script:AssignmentID }
     if ($Sql -match '@DeviceName\b') { $null = $cmd.Parameters.Add('@DeviceName', [System.Data.SqlDbType]::NVarChar, 256); $cmd.Parameters['@DeviceName'].Value = $script:DeviceName }
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $reader = $cmd.ExecuteReader()
@@ -96,6 +115,12 @@ try {
         $pick.CommandText = 'SELECT TOP (1) Name0 FROM dbo.fn_rbac_R_System(@UserSIDs) WHERE Client0 = 1 ORDER BY ResourceID'
         $null = $pick.Parameters.AddWithValue('@UserSIDs', $UserSIDs)
         $script:DeviceName = [string]$pick.ExecuteScalar()
+    }
+    if (-not $AssignmentID) {
+        $pick = $conn.CreateCommand()
+        $pick.CommandText = 'SELECT TOP (1) CAST(AssignmentID AS nvarchar(20)) FROM dbo.fn_rbac_DeploymentSummary(1033, @UserSIDs) WHERE FeatureType = 1 ORDER BY NumberTargeted DESC'
+        $null = $pick.Parameters.AddWithValue('@UserSIDs', $UserSIDs)
+        $script:AssignmentID = [string]$pick.ExecuteScalar()
     }
     Write-Host "SQL Server $sqlVersion, $Database at compatibility level $compat, collection $CollID, UserSIDs '$UserSIDs', $Repeat run(s) each." -ForegroundColor Cyan
     foreach ($f in Get-ChildItem -LiteralPath $queryRoot -Recurse -Filter '*.sql' | Sort-Object FullName) {

@@ -1,4 +1,4 @@
-# Shared helpers for the Layer8 reports scripts (Build, Deploy, Test). Dot-sourced; defines functions only.
+﻿# Shared helpers for the Layer8 reports scripts (Build, Deploy, Test). Dot-sourced; defines functions only.
 # Read-only: nothing here changes a site, a report server or a database.
 
 function Get-Layer8Version {
@@ -41,6 +41,7 @@ function Get-Layer8ReportingPoint {
             Server          = ($r.NetworkOSPath -replace '^\\\\', '')
             ReportServerUri = ([string]$props['ReportServerUri']).TrimEnd('/')
             RootFolder      = [string]$props['RootFolder']
+            PortalUri       = ([string]$props['ReportManagerUri']).TrimEnd('/')
         }
     }
 }

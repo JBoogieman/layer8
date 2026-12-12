@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Proves the addresses Layer8 > Reports opens work on the site's report server: built by Layer8's own code.
 
@@ -8,8 +8,9 @@
     so the test can't drift from the console:
       - the folder listing the console reads before opening a report (rs:Command=ListChildren) names every Layer8
         report as >name<, the way ReportLinks looks for it,
-      - Device one-pager for -DeviceName, and Executive summary, Client health and Fleet at a glance for
-        All Systems, each render (as XML here; the console opens the same address as a page),
+      - Device one-pager for -DeviceName, and every collection report on the menu for All Systems, each render
+        (as XML here; the console opens the same address as a page),
+      - All Layer8 reports... opens (the folder in the web portal),
       - a report that isn't in the folder isn't in the listing either (so the menu explains instead of opening).
     Runs in 32-bit Windows PowerShell (Layer8's DLLs are 32-bit like the console); started from 64-bit, it starts
     itself again in 32-bit.
@@ -91,6 +92,10 @@ foreach ($name in $reportUrl.GetField('Reports').GetValue($null)) {
         else { Add-Result FAIL "$name for $value" "rendered, but no device row: $url" }
     } else { Add-Result PASS "$name for $value" $url }
 }
+# All Layer8 reports...: the folder in the web portal (or the server's own listing when the site has no portal address).
+$browseUrl = $reportUrl.GetMethod('Browse').Invoke($null, [object[]]@($point.PortalUri, $point.ReportServerUri, $point.RootFolder))
+$b = Get-Text $browseUrl
+if ($b.Ok) { Add-Result PASS 'All Layer8 reports opens' $browseUrl } else { Add-Result FAIL 'All Layer8 reports opens' "$browseUrl`: $($b.Error)" }
 if ($listing.Ok -and $listing.Text.IndexOf('>Not a Layer8 report<', [StringComparison]::OrdinalIgnoreCase) -lt 0) { Add-Result PASS 'Listing leaves out a report that isn''t there' 'the menu would explain instead of opening' }
 
 $fails = @($results | Where-Object Result -eq 'FAIL').Count

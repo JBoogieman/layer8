@@ -6,13 +6,14 @@ SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = 
 Times:      NewestHardwareInventory = WORKSTATION_STATUS.LastHWScan (kind: see STYLE.md).
             NotSeen30Days compares CH_ClientSummary.LastActiveTime with GETUTCDATE(); a few hours either way
             can't move a 30-day count much.
-Tier:       default (BitLocker needs the ENCRYPTABLE_VOLUME inventory class; without it the tile says no data)
+Tier:       default (BitLocker needs BitLocker management data or the Encryptable Volume class, V7;
+            without either the tile says no data)
 Notes:      Valid = V1 in STYLE.md. Client health = active clients (V2) over valid devices.
             Patched = devices with update scan data and no deployed, unexpired update still required
             (Status 2), over devices with scan data (V5: CIType_ID 1 and 8). No scan data at all (updates come
             from WSUS or Intune) gives NULL, which the tile shows as "no ConfigMgr update data".
             Windows 11 = build 22000 or newer, over workstations (servers don't count).
-            BitLocker = the Windows drive's volume reports protection on, over devices that report volumes.
+            BitLocker = the Windows drive reports protection on (V7), over devices that report it.
 */
 WITH dev AS (
     SELECT sys.ResourceID, sys.Build01, sys.Operating_System_Name_and0 AS OsName
@@ -36,15 +37,16 @@ upd AS (
     GROUP BY ucs.ResourceID
 ),
 bl AS (
+    -- V7: BitLocker management first, then Encryptable Volume, on the Windows drive.
     SELECT dev.ResourceID,
-           MAX(CASE WHEN ev.ProtectionStatus0 = 1 THEN 1 ELSE 0 END) AS OsDriveProtected
+           COALESCE(
+               (SELECT TOP (1) x.ProtectionStatus0 FROM dbo.fn_rbac_GS_BITLOCKER_DETAILS(@UserSIDs) AS x
+                WHERE x.ResourceID = dev.ResourceID AND x.DriveLetter0 = LEFT(os.WindowsDirectory0, 2)),
+               (SELECT TOP (1) y.ProtectionStatus0 FROM dbo.fn_rbac_GS_ENCRYPTABLE_VOLUME(@UserSIDs) AS y
+                WHERE y.ResourceID = dev.ResourceID AND y.DriveLetter0 = LEFT(os.WindowsDirectory0, 2))) AS Protection
     FROM dev
     INNER JOIN dbo.fn_rbac_GS_OPERATING_SYSTEM(@UserSIDs) AS os
         ON os.ResourceID = dev.ResourceID
-    INNER JOIN dbo.fn_rbac_GS_ENCRYPTABLE_VOLUME(@UserSIDs) AS ev
-        ON ev.ResourceID = dev.ResourceID
-       AND ev.DriveLetter0 = LEFT(os.WindowsDirectory0, 2)
-    GROUP BY dev.ResourceID
 )
 SELECT
     COUNT(*) AS Devices,
@@ -57,8 +59,8 @@ SELECT
                            AND TRY_CAST(PARSENAME(dev.Build01, 1) AS int) >= 22000 THEN 1 ELSE 0 END)
          / NULLIF(SUM(CASE WHEN dev.OsName LIKE N'%Workstation%' THEN 1 ELSE 0 END), 0) AS decimal(5, 1)) AS Windows11Percent,
     SUM(CASE WHEN dev.OsName LIKE N'%Workstation%' THEN 1 ELSE 0 END) AS Workstations,
-    CAST(100.0 * SUM(bl.OsDriveProtected) / NULLIF(COUNT(bl.ResourceID), 0) AS decimal(5, 1)) AS BitLockerPercent,
-    COUNT(bl.ResourceID) AS BitLockerReporting,
+    CAST(100.0 * SUM(CASE WHEN bl.Protection = 1 THEN 1 ELSE 0 END) / NULLIF(COUNT(bl.Protection), 0) AS decimal(5, 1)) AS BitLockerPercent,
+    COUNT(bl.Protection) AS BitLockerReporting,
     SUM(CASE WHEN ch.LastActiveTime < DATEADD(DAY, -30, GETUTCDATE()) THEN 1 ELSE 0 END) AS NotSeen30Days,
     MAX(ws.LastHWScan) AS NewestHardwareInventory
 FROM dev

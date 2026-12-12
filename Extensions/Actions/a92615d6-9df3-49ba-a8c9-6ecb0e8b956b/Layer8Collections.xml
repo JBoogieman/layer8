@@ -550,6 +550,42 @@
           </ActionAssembly>
           <DialogId>Client health</DialogId>
         </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Software updates" MnemonicDisplayName="Software updates" Description="How patched the collection is: updates missing on the most devices, and each device worst first (Layer8 reports, in your browser)">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ReportLinks</Type>
+            <Method>Open</Method>
+          </ActionAssembly>
+          <DialogId>Software updates</DialogId>
+        </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Application deployments" MnemonicDisplayName="Application deployments" Description="An application deployment to this collection: who installed it, who failed and why (Layer8 reports, in your browser)">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ReportLinks</Type>
+            <Method>Open</Method>
+          </ActionAssembly>
+          <DialogId>Application deployments</DialogId>
+        </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Installed software" MnemonicDisplayName="Installed software" Description="Who has a program, who doesn&apos;t, and which versions (Layer8 reports, in your browser)">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ReportLinks</Type>
+            <Method>Open</Method>
+          </ActionAssembly>
+          <DialogId>Installed software</DialogId>
+        </ActionDescription>
         <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Fleet at a glance" MnemonicDisplayName="Fleet at a glance" Description="Client devices in the collection, active and inactive, and their Windows builds (Layer8 reports, in your browser)">
           <ShowOn>
             <string>DefaultHomeTab</string>
@@ -561,6 +597,18 @@
             <Method>Open</Method>
           </ActionAssembly>
           <DialogId>Fleet at a glance</DialogId>
+        </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="All Layer8 reports..." MnemonicDisplayName="All Layer8 reports..." Description="Every Layer8 report, in the site&apos;s report portal in your browser">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ReportLinks</Type>
+            <Method>Open</Method>
+          </ActionAssembly>
+          <DialogId>All Layer8 reports</DialogId>
         </ActionDescription>
       </ActionGroups>
     </ActionDescription>

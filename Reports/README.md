@@ -1,4 +1,4 @@
-# Layer8 reports
+﻿# Layer8 reports
 
 Free SSRS reports for Configuration Manager, built only on the site database's own views, with ConfigMgr's role-based access. They install into your site's existing reporting services point, next to the built-in reports, in a folder called **Layer8**. Nothing is installed on the site database and nothing changes there. The Layer8 console extension works the same with or without them.
 
@@ -6,10 +6,15 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 
 | Report | What it shows | Tier |
 |---|---|---|
-| Executive summary | One page for management: devices, client health, patched, Windows 11 and BitLocker against targets, devices not seen in 30 days, Windows builds and client status. Click a tile for the detail. | default (BitLocker shows "no data" unless the Encryptable Volume inventory class is on) |
+| Executive summary | One page for management: devices, client health, patched, Windows 11 and BitLocker against targets, devices not seen in 30 days, Windows builds and client status. Click a tile for the detail. | default (BitLocker shows "no data" until ConfigMgr BitLocker management or the Encryptable Volume inventory class has data) |
 | Client health | Every client in a collection with its status and last contact times, worst first; filter to inactive, failing or not seen in 30 days. Click a name for its one-pager. | default |
 | Device one-pager | Everything about one device: model, serial, Windows, users, client, firmware, TPM, BitLocker, disks, collections and programs. | default |
 | Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds | default |
+| Software updates | How patched a collection is: patched percent, the updates missing on the most devices, and each device worst first with its last scan and pending restart. Says "no ConfigMgr update data" where updates come from WSUS alone or Intune. | default (needs ConfigMgr software updates) |
+| Application deployments | Pick an application deployment to the collection: installed, in progress, failed, requirements not met, and each device's error in plain words for the common codes. | default |
+| Installed software | Type part of a program name: its versions, the devices that have it, or the devices that don't. Blank lists the 200 programs on the most devices. | default |
+| Users and devices | Primary users, last signed-in user and top console user per device; type part of a user name to find their computers. | default |
+| BitLocker and TPM | BitLocker on the Windows drive (method, encryption state, policy compliance), TPM version and state, Secure Boot and firmware. Never shows recovery keys. | default for TPM and firmware; BitLocker needs ConfigMgr BitLocker management or the Encryptable Volume class |
 
 Tier **default** works on any site. **extra** needs something a stock site doesn't collect, named in the report's entry.
 

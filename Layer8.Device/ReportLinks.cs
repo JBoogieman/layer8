@@ -18,7 +18,10 @@ namespace Layer8.Device
     public static class ReportUrl
     {
         /// <summary>The reports the menus open: the names Reports\Rdl gives them, which the deploy keeps on the server.</summary>
-        public static readonly string[] Reports = { "Device one-pager", "Executive summary", "Client health", "Fleet at a glance" };
+        public static readonly string[] Reports = { "Device one-pager", "Executive summary", "Client health", "Software updates", "Application deployments", "Installed software", "Fleet at a glance" };
+
+        /// <summary>The menu entry that opens the whole Layer8 folder rather than one report.</summary>
+        public const string AllReports = "All Layer8 reports";
 
         /// <summary>Which reports take a device name; the rest take a collection ID.</summary>
         public static bool IsDeviceReport(string report) => string.Equals(report, "Device one-pager", StringComparison.Ordinal);
@@ -38,6 +41,20 @@ namespace Layer8.Device
             string path = string.Join("/", (Folder(rootFolder) + "/" + report).Split('/').Select(Uri.EscapeDataString));
             string parameter = IsDeviceReport(report) ? "DeviceName" : "CollID";
             return reportServerUri.Trim().TrimEnd('/') + "?" + path + "&rs:Command=Render&" + parameter + "=" + Uri.EscapeDataString(value ?? string.Empty);
+        }
+
+        /// <summary>
+        /// The Layer8 folder for a person to browse: the web portal's folder page (http://cm01/Reports/browse/ConfigMgr_LAB/Layer8)
+        /// when the site publishes the portal's address, else the report server's own folder listing.
+        /// </summary>
+        public static string Browse(string reportManagerUri, string reportServerUri, string rootFolder)
+        {
+            if (!string.IsNullOrWhiteSpace(reportManagerUri))
+            {
+                string path = string.Join("/", Folder(rootFolder).Split('/').Select(Uri.EscapeDataString));
+                return reportManagerUri.Trim().TrimEnd('/') + "/browse" + path;
+            }
+            return ListFolder(reportServerUri, rootFolder);
         }
 
         /// <summary>The URL-access address that lists the Layer8 folder, to check a report is there before opening it.</summary>
@@ -72,6 +89,11 @@ namespace Layer8.Device
         {
             string report = action?.DialogId;
             string title = report ?? "Layer8 Reports";
+            if (report == ReportUrl.AllReports)
+            {
+                OpenFolder(selected, title);
+                return;
+            }
             if (!ReportUrl.Reports.Contains(report)) throw new InvalidOperationException("This menu entry names no Layer8 report (" + (report ?? "nothing") + ").");
 
             string value = null;
@@ -116,6 +138,39 @@ namespace Layer8.Device
                 Cursor.Current = previous;
             }
 
+            Launch(title, url);
+        }
+
+        /// <summary>All Layer8 reports: the Layer8 folder in the browser, when the reports are there.</summary>
+        private static void OpenFolder(IResultObject selected, string title)
+        {
+            Cursor previous = Cursor.Current;
+            Cursor.Current = Cursors.WaitCursor;
+            string url;
+            try
+            {
+                ReportServer server = Find(selected.ConnectionManager, out string problem);
+                if (server == null)
+                {
+                    MessageBox.Show(problem, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                if (!IsDeployed(server, ReportUrl.Reports[1], out problem))
+                {
+                    MessageBox.Show(problem, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    return;
+                }
+                url = ReportUrl.Browse(server.PortalUri, server.Uri, server.RootFolder);
+            }
+            finally
+            {
+                Cursor.Current = previous;
+            }
+            Launch(title, url);
+        }
+
+        private static void Launch(string title, string url)
+        {
             log.InfoFormat("{0}: opening {1}", title, url);
             try
             {
@@ -133,6 +188,8 @@ namespace Layer8.Device
         {
             public string Uri { get; set; }
             public string RootFolder { get; set; }
+            /// <summary>The web portal (ReportManagerUri), for browsing the folder. Null when the site doesn't publish it.</summary>
+            public string PortalUri { get; set; }
         }
 
         /// <summary>
@@ -157,7 +214,7 @@ namespace Layer8.Device
                 foreach (IResultObject role in results)
                 {
                     role.Get();   // Props comes with the full object
-                    string uri = null, root = null;
+                    string uri = null, root = null, portal = null;
                     foreach (IResultObject prop in role.GetArrayItems("Props"))
                     {
                         string name = prop["PropertyName"].StringValue;
@@ -165,8 +222,9 @@ namespace Layer8.Device
                         if (string.IsNullOrEmpty(text)) text = prop["Value1"].StringValue;
                         if (string.Equals(name, "ReportServerUri", StringComparison.OrdinalIgnoreCase)) uri = text;
                         else if (string.Equals(name, "RootFolder", StringComparison.OrdinalIgnoreCase)) root = text;
+                        else if (string.Equals(name, "ReportManagerUri", StringComparison.OrdinalIgnoreCase)) portal = text;
                     }
-                    ReportServer point = new ReportServer { Uri = uri, RootFolder = root };
+                    ReportServer point = new ReportServer { Uri = uri, RootFolder = root, PortalUri = portal };
                     if (string.Equals(role["SiteCode"].StringValue, siteCode, StringComparison.OrdinalIgnoreCase)) points.Insert(0, point);
                     else points.Add(point);
                 }

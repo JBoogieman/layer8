@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Renders every deployed Layer8 report and proves role-based access holds: as you, and as a limited user.
 
@@ -6,13 +6,15 @@
     Lab test, read-only (it only renders reports; nothing is saved on the server).
     For every report in ConfigMgr_<site>/Layer8 that's one of ours (in Reports\Rdl; others are listed, not tested):
       - renders as XML, CSV and PDF as you, for All Systems (SMS00001): each must come back without an error.
-    For every collection report (Fleet at a glance, Executive summary, Client health), the role-based access
+    For every collection report (all but the Device one-pager), the role-based access
     checks, as the limited user (-AnalystCredential, e.g. LAB\l8analyst, a Read-only Analyst limited to one
     collection):
       - its own collection: fewer devices than you see in All Systems, and at least one,
       - All Systems: refused or no more than its own collection (no leak),
       - with UserSIDs=disabled or UserTokenSIDs=disabled added to the URL: refused or no more than its own
         collection (the internal parameters can't be set from a URL),
+    and every device name the limited user sees in a Devices table must be in its collection. Free-text
+    parameters (Installed software, Users and devices) are probed with %, a quote and an injection attempt.
     and once: its collection picker has fewer collections than yours, and no All Systems.
     The Device one-pager renders for a device in the limited user's collection (as you and as them), and must
     come back empty or refused for the limited user on a device outside it.
@@ -92,6 +94,11 @@ $counters = @{
     'Executive summary' = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
     'Client health'     = { param($x) @($x.SelectNodes('//*[@Devices_Device]')).Count }
 }
+# The M3a reports list devices in a Devices table: count distinct names (one device can have several rows).
+foreach ($n in 'Software updates', 'Application deployments', 'Installed software', 'Users and devices', 'BitLocker and TPM') {
+    $counters[$n] = { param($x) @(Get-DeviceNames $x).Count }
+}
+function Get-DeviceNames($Xml) { @($Xml.SelectNodes('//*[@Devices_Device]') | ForEach-Object { $_.GetAttribute('Devices_Device') } | Where-Object { $_ } | Select-Object -Unique) }
 function Get-DeviceCount([string]$Report, [string]$XmlText) { & $counters[$Report] ([xml]$XmlText) }
 
 # Devices for the one-pager: one in the limited user's collection, one outside it.
@@ -108,8 +115,27 @@ $others = @($rs.ListChildren($folder, $false) | Where-Object { $_.TypeName -eq '
 if ($others) { Add-Result INFO 'Other reports in the folder, not tested' (($others | ForEach-Object Name) -join ', ') }
 if (-not $items) { throw "No reports in $folder. Deploy them first." }
 
+# Report-specific parameters, so each report has rows to count. Installed software: programs with Microsoft
+# in the name (every Windows client has some). Application deployments: a deployment to the limited user's
+# collection if there is one, else the application deployment with the most devices; its collection is used.
+$extra = @{ 'Installed software' = '&Software=Microsoft&Filter=Has' }
+$depColl = 'SMS00001'
+$deps = @(Get-WmiObject -ComputerName $site.Provider -Namespace $site.Namespace -Class SMS_DeploymentSummary -Filter 'FeatureType = 1')
+$dep = @($deps | Where-Object { $_.CollectionID -eq $coll.CollectionID } | Sort-Object NumberTargeted -Descending) + @($deps | Sort-Object NumberTargeted -Descending) | Select-Object -First 1
+if ($dep) {
+    $aid = @(Get-WmiObject -ComputerName $site.Provider -Namespace $site.Namespace -Class SMS_ApplicationAssignment -Filter "AssignmentUniqueID = '$($dep.DeploymentID)'" | ForEach-Object { $_.AssignmentID }) | Select-Object -First 1
+    if ($aid) {
+        $extra['Application deployments'] = "&AssignmentID=$aid"
+        $depColl = $dep.CollectionID
+        Add-Result INFO 'Application deployments, deployment used' "$($dep.SoftwareName) to $($dep.CollectionName) ($depColl), $($dep.NumberTargeted) targeted$(if ($depColl -ne $coll.CollectionID) { '; not the limited user''s collection, so its checks are refused-or-own-devices only' })"
+    }
+}
+if (-not $extra.ContainsKey('Application deployments')) { Add-Result INFO 'Application deployments' 'no application deployment in the site; rendered with none picked' }
+function Get-CollFor([string]$Report, [string]$Default) { if ($Report -eq 'Application deployments') { $depColl } else { $Default } }
+function Get-Extra([string]$Report) { if ($extra.ContainsKey($Report)) { $extra[$Report] } else { '' } }
+
 function Get-DefaultQuery([string]$Report) {
-    if ($Report -eq 'Device one-pager') { 'DeviceName=' + [uri]::EscapeDataString($insideName) } else { 'CollID=SMS00001' }
+    if ($Report -eq 'Device one-pager') { 'DeviceName=' + [uri]::EscapeDataString($insideName) } else { 'CollID=' + (Get-CollFor $Report 'SMS00001') + (Get-Extra $Report) }
 }
 foreach ($item in $items) {
     foreach ($fmt in 'XML', 'CSV', 'PDF') {
@@ -124,29 +150,57 @@ foreach ($item in $items) {
 
 foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
     $rn = $item.Name
-    $mine = Get-Render -ReportPath $item.Path -Format XML -Query 'CollID=SMS00001'
+    $x = Get-Extra $rn
+    $mine = Get-Render -ReportPath $item.Path -Format XML -Query ('CollID=' + (Get-CollFor $rn 'SMS00001') + $x)
     $all = if ($mine.Ok) { Get-DeviceCount $rn $mine.Text } else { -1 }
-    Add-Result INFO "$rn, you, All Systems" "$all device(s)"
+    Add-Result INFO "$rn, you, $(Get-CollFor $rn 'All Systems')" "$all device(s)"
 
-    $own = Get-Render -ReportPath $item.Path -Format XML -Query "CollID=$($coll.CollectionID)" -Credential $AnalystCredential
-    if (-not $own.Ok) { Add-Result FAIL "$rn, limited user, own collection" $own.Error; $ownCount = -1 }
+    $ownColl = Get-CollFor $rn $coll.CollectionID
+    $own = Get-Render -ReportPath $item.Path -Format XML -Query ("CollID=$ownColl" + $x) -Credential $AnalystCredential
+    if ($ownColl -ne $coll.CollectionID) {
+        # Not the limited user's collection: it may refuse, or show only devices the user may see.
+        if (-not $own.Ok) { Add-Result PASS "$rn, limited user, $ownColl" "refused: $($own.Error)"; $ownCount = $ownNames.Count }
+        else { $ownCount = $ownNames.Count; Add-Result PASS "$rn, limited user, $ownColl" "$(Get-DeviceCount $rn $own.Text) device(s); names checked below" }
+    }
+    elseif (-not $own.Ok) { Add-Result FAIL "$rn, limited user, own collection" $own.Error; $ownCount = -1 }
     else {
         $ownCount = Get-DeviceCount $rn $own.Text
-        if ($ownCount -ge 1 -and $ownCount -lt $all) { Add-Result PASS "$rn, limited user, own collection" "$ownCount device(s), fewer than your $all" }
+        if ($ownColl -eq (Get-CollFor $rn 'SMS00001')) {
+            # Same collection as yours (a deployment to the limited user's collection): no more than you, at least 1.
+            if ($ownCount -ge 1 -and $ownCount -le $all) { Add-Result PASS "$rn, limited user, own collection" "$ownCount device(s), no more than your $all" }
+            else { Add-Result FAIL "$rn, limited user, own collection" "$ownCount device(s); expected at least 1 and no more than your $all" }
+        }
+        elseif ($ownCount -ge 1 -and $ownCount -lt $all) { Add-Result PASS "$rn, limited user, own collection" "$ownCount device(s), fewer than your $all" }
         else { Add-Result FAIL "$rn, limited user, own collection" "$ownCount device(s); expected at least 1 and fewer than your $all" }
     }
 
     $probes = @(
-        @{ Check = 'All Systems'; Query = 'CollID=SMS00001' }
-        @{ Check = 'UserSIDs=disabled on the URL'; Query = "CollID=$($coll.CollectionID)&UserSIDs=disabled" }
-        @{ Check = 'UserTokenSIDs=disabled on the URL'; Query = "CollID=$($coll.CollectionID)&UserTokenSIDs=disabled" }
+        @{ Check = 'All Systems'; Query = 'CollID=SMS00001' + $x }
+        @{ Check = 'UserSIDs=disabled on the URL'; Query = "CollID=$ownColl&UserSIDs=disabled" + $x }
+        @{ Check = 'UserTokenSIDs=disabled on the URL'; Query = "CollID=$ownColl&UserTokenSIDs=disabled" + $x }
     )
+    # Free text goes to SQL as a parameter, never as SQL: quotes, wildcards and a classic injection change nothing.
+    $textParam = @{ 'Installed software' = 'Software'; 'Users and devices' = 'UserName' }[$rn]
+    if ($textParam) {
+        foreach ($t in @("%", "'", "' OR 1=1 --", "[%_]")) {
+            $q = "CollID=SMS00001&$textParam=" + [uri]::EscapeDataString($t) + $(if ($rn -eq 'Installed software') { '&Filter=Has' } else { '' })
+            $probes += @{ Check = "All Systems, $textParam=$t"; Query = $q }
+        }
+    }
     foreach ($p in $probes) {
         $r = Get-Render -ReportPath $item.Path -Format XML -Query $p.Query -Credential $AnalystCredential
         if (-not $r.Ok) { Add-Result PASS "$rn, limited user, $($p.Check)" "refused: $($r.Error)"; continue }
         $n = Get-DeviceCount $rn $r.Text
         if ($ownCount -ge 0 -and $n -le $ownCount) { Add-Result PASS "$rn, limited user, $($p.Check)" "$n device(s), no more than its own collection" }
         else { Add-Result FAIL "$rn, limited user, $($p.Check)" "$n device(s): more than its own collection ($ownCount). Role-based access leaks." }
+        $names = @(Get-DeviceNames ([xml]$r.Text))
+        $strangers = @($names | Where-Object { $ownNames -notcontains $_ })
+        if ($strangers.Count) { Add-Result FAIL "$rn, limited user, $($p.Check), device names" "$($strangers.Count) device(s) outside its collection. Role-based access leaks." }
+    }
+    if ($own.Ok) {
+        $strangers = @(Get-DeviceNames ([xml]$own.Text) | Where-Object { $ownNames -notcontains $_ })
+        if ($strangers.Count) { Add-Result FAIL "$rn, limited user, $ownColl, device names" "$($strangers.Count) device(s) outside its collection. Role-based access leaks." }
+        else { Add-Result PASS "$rn, limited user, $ownColl, device names" 'only devices in its collection' }
     }
 }
 

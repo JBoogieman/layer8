@@ -1,0 +1,53 @@
+/*
+Purpose:    One row per valid client device in the collection with its primary user(s), last signed-in
+            user, top console user and last console use. With @UserName set, only devices where any of
+            those contains it, so "find a person's computers" is the same report.
+Parameters: @UserSIDs, @CollID, @UserName (part of a user name, may be blank)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @UserName nvarchar(200) = N'';
+Times:      SYSTEM_CONSOLE_USAGE.LastConsoleUse0 is the device's own local time, as Windows recorded it.
+Tier:       default
+Notes:      Primary users = active user device affinity (UserMachineRelationship, RelationActive = 1), all of
+            them, joined with "; ". Last signed-in user = discovery (R_System.User_Name0). @UserName is
+            matched as plain text, as in InstalledSoftware\Titles.sql.
+*/
+WITH dev AS (
+    SELECT sys.ResourceID, sys.Name0 AS Device,
+           CASE WHEN sys.User_Name0 IS NULL THEN NULL ELSE CONCAT(sys.User_Domain0 + N'\', sys.User_Name0) END AS LastUser
+    FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
+    INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
+        ON sys.ResourceID = fcm.ResourceID
+    WHERE fcm.CollectionID = @CollID
+      AND sys.Client0 = 1
+      AND ISNULL(sys.Obsolete0, 0) = 0
+      AND ISNULL(sys.Decommissioned0, 0) = 0
+),
+pat AS (
+    SELECT N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@UserName, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+),
+pu AS (
+    SELECT umr.MachineResourceID AS ResourceID,
+           STRING_AGG(CAST(umr.UniqueUserName AS nvarchar(max)), N'; ') WITHIN GROUP (ORDER BY umr.UniqueUserName) AS PrimaryUsers
+    FROM dev
+    INNER JOIN dbo.fn_rbac_UserMachineRelationship(@UserSIDs) AS umr
+        ON umr.MachineResourceID = dev.ResourceID
+    WHERE umr.RelationActive = 1
+    GROUP BY umr.MachineResourceID
+)
+SELECT
+    dev.Device,
+    pu.PrimaryUsers,
+    dev.LastUser,
+    cu.TopConsoleUser0 AS TopConsoleUser,
+    cu.LastConsoleUse0 AS LastConsoleUse
+FROM dev
+CROSS JOIN pat
+LEFT JOIN pu
+    ON pu.ResourceID = dev.ResourceID
+LEFT JOIN dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS cu
+    ON cu.ResourceID = dev.ResourceID
+WHERE LTRIM(RTRIM(ISNULL(@UserName, N''))) = N''
+   OR pu.PrimaryUsers LIKE pat.Pattern ESCAPE N'!'
+   OR dev.LastUser LIKE pat.Pattern ESCAPE N'!'
+   OR cu.TopConsoleUser0 LIKE pat.Pattern ESCAPE N'!'
+ORDER BY dev.Device
+OPTION (RECOMPILE)
