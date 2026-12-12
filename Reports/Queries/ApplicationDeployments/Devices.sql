@@ -16,7 +16,7 @@ WITH ad AS (
     WHERE ad.AssignmentID = TRY_CAST(@AssignmentID AS int)
 ),
 err AS (
-    SELECT e.MachineID, ISNULL(e.UserName, N'') AS UserName, MAX(e.ErrorCode & 4294967295) AS Code
+    SELECT e.MachineID, ISNULL(e.UserName, N'') AS UserName, MAX(e.ErrorCode & CAST(4294967295 AS bigint)) AS Code
     FROM dbo.fn_rbac_AppDeploymentErrorAssetDetails(1033, @UserSIDs) AS e
     WHERE e.AssignmentID = TRY_CAST(@AssignmentID AS int)
     GROUP BY e.MachineID, ISNULL(e.UserName, N'')
