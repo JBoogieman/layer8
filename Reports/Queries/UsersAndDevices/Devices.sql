@@ -4,7 +4,8 @@ Purpose:    One row per valid client device in the collection with its primary u
             those contains it, so "find a person's computers" is the same report.
 Parameters: @UserSIDs, @CollID, @UserName (part of a user name, may be blank)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @UserName nvarchar(200) = N'';
-Times:      SYSTEM_CONSOLE_USAGE.LastConsoleUse0 is the device's own local time, as Windows recorded it.
+Times:      SYSTEM_CONSOLE_USER.LastConsoleUse0 (the newest of any user's) is the device's own local time, as
+            Windows recorded it.
 Tier:       default
 Notes:      Primary users = active user device affinity (UserMachineRelationship, RelationActive = 1), all of
             them, joined with "; ". Last signed-in user = discovery (R_System.User_Name0). @UserName is
@@ -38,13 +39,18 @@ SELECT
     pu.PrimaryUsers,
     dev.LastUser,
     cu.TopConsoleUser0 AS TopConsoleUser,
-    cu.LastConsoleUse0 AS LastConsoleUse
+    lc.LastConsoleUse
 FROM dev
 CROSS JOIN pat
 LEFT JOIN pu
     ON pu.ResourceID = dev.ResourceID
 LEFT JOIN dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS cu
     ON cu.ResourceID = dev.ResourceID
+OUTER APPLY (
+    SELECT MAX(scu.LastConsoleUse0) AS LastConsoleUse
+    FROM dbo.fn_rbac_GS_SYSTEM_CONSOLE_USER(@UserSIDs) AS scu
+    WHERE scu.ResourceID = dev.ResourceID
+) AS lc
 WHERE LTRIM(RTRIM(ISNULL(@UserName, N''))) = N''
    OR pu.PrimaryUsers LIKE pat.Pattern ESCAPE N'!'
    OR dev.LastUser LIKE pat.Pattern ESCAPE N'!'

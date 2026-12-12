@@ -44,13 +44,18 @@ SELECT
     pu.PrimaryUsers,
     dev.LastUser,
     cu.TopConsoleUser0 AS TopConsoleUser,
-    cu.LastConsoleUse0 AS LastConsoleUse
+    lc.LastConsoleUse
 FROM dev
 CROSS JOIN pat
 LEFT JOIN pu
     ON pu.ResourceID = dev.ResourceID
 LEFT JOIN dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS cu
     ON cu.ResourceID = dev.ResourceID
+OUTER APPLY (
+    SELECT MAX(scu.LastConsoleUse0) AS LastConsoleUse
+    FROM dbo.fn_rbac_GS_SYSTEM_CONSOLE_USER(@UserSIDs) AS scu
+    WHERE scu.ResourceID = dev.ResourceID
+) AS lc
 WHERE LTRIM(RTRIM(ISNULL(@UserName, N&apos;&apos;))) = N&apos;&apos;
    OR pu.PrimaryUsers LIKE pat.Pattern ESCAPE N&apos;!&apos;
    OR dev.LastUser LIKE pat.Pattern ESCAPE N&apos;!&apos;

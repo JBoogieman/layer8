@@ -38,7 +38,7 @@ Each date column a report shows is listed here with whether it's UTC or the site
 | `UpdateScanStatus.LastScanTime` | to check | Lab check pending: compare with DEV02's WUAHandler.log / ScanAgent.log |
 | `AppDeploymentAssetDetails.StartTime` | to check | Lab check pending: compare with DEV02's AppEnforce.log |
 | `UpdateCIs.DatePosted` | Microsoft's release date | shown as a date only |
-| `SYSTEM_CONSOLE_USAGE.LastConsoleUse0` | the device's own local time | labelled "(device time)" on the report |
+| `SYSTEM_CONSOLE_USER.LastConsoleUse0` | the device's own local time | labelled "(device time)" on the report |
 
 ## Reports (`Definitions\<Report>.psd1` builds `Rdl\<Report>.rdl`)
 
