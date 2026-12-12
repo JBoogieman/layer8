@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Lists the real columns of the ConfigMgr functions and views the reports use, from the site database's own catalog.
 
@@ -9,6 +9,8 @@
       - how many rows each returns with @UserSIDs = 'disabled' (a count only, to see which inventory classes
         hold data at this site),
       - v_CH_Settings' columns, and every view or function whose name mentions servicing.
+      - objects whose names match -Patterns (names only),
+      - counts per code value for the status columns the queries decode (no device names or data).
     No device data is written. Read-only: catalog queries and COUNT(*) only.
 
 .PARAMETER SqlServer
@@ -32,8 +34,16 @@ param(
         'fn_rbac_GS_ENCRYPTABLE_VOLUME', 'fn_rbac_GS_BITLOCKER_DETAILS', 'fn_rbac_GS_TPM', 'fn_rbac_GS_FIRMWARE',
         'fn_rbac_GS_WORKSTATION_STATUS', 'fn_rbac_GS_SYSTEM_CONSOLE_USAGE', 'fn_rbac_GS_SYSTEM_CONSOLE_USER',
         'fn_rbac_UserMachineRelationship', 'fn_rbac_GS_BATTERY', 'fn_rbac_Add_Remove_Programs',
-        'fn_rbac_FullCollectionMembership', 'fn_rbac_Collection', 'fn_rbac_GetAdminIDsfromUserSIDs'
-    )
+        'fn_rbac_FullCollectionMembership', 'fn_rbac_Collection', 'fn_rbac_GetAdminIDsfromUserSIDs',
+        # M3a: Software updates, Application deployments, Installed software, Users and devices, BitLocker and TPM
+        'fn_rbac_UpdateScanStatus', 'fn_rbac_UpdateState_Combined', 'fn_rbac_CombinedDeviceResources',
+        'fn_rbac_DeploymentSummary', 'fn_rbac_CIAssignment', 'fn_rbac_AppIntentAssetData',
+        'fn_rbac_AppDeploymentAssetDetails', 'fn_rbac_AppDeploymentErrorAssetDetails', 'fn_rbac_R_User',
+        'fn_rbac_GS_UPGRADE_EXPERIENCE_INDICATORS', 'fn_rbac_GS_SYSTEM_ENCLOSURE'
+    ),
+    # Name patterns listed (names only): to find the right function and the objects the L12 rule must ban.
+    [string[]]$Patterns = @('%AppIntent%', '%AppDeployment%', '%DeploymentSummary%', '%ScanStatus%', '%UserMachine%',
+        '%UpgradeExp%', '%BitLocker%', '%Recovery%', '%LAPS%', '%Encrypt%', '%PendingRestart%', '%ClientState%')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -80,6 +90,40 @@ try {
     foreach ($r in (Q "SELECT name, type FROM sys.objects WHERE type IN ('V','IF','TF') AND (name LIKE '%Servicing%' OR name LIKE '%Lifecycle%') ORDER BY name").Rows) {
         $cols = (Q "SELECT name FROM sys.columns WHERE object_id = OBJECT_ID(@n) ORDER BY column_id" @{ '@n' = "dbo.$($r.name)" }).Rows | ForEach-Object { $_.name }
         $md.Add("- **$($r.name)** ($($r.type.Trim())): $(@($cols) -join ', ')")
+    }
+
+    $md.Add('## Objects by name pattern (names only)'); $md.Add('')
+    foreach ($pat in $Patterns) {
+        $hits = (Q "SELECT name + ' (' + RTRIM(type) + ')' AS n FROM sys.objects WHERE type IN ('U','V','IF','TF','FN') AND name LIKE @p ORDER BY name" @{ '@p' = $pat }).Rows | ForEach-Object { $_.n }
+        $md.Add("- **$pat**: $(if (@($hits).Count) { @($hits) -join ', ' } else { 'none' })")
+    }
+    $md.Add('')
+
+    # Value shapes: counts per code value only, so the queries' CASE lists match what this site really holds.
+    $md.Add('## Value shapes (counts per value, no device data)'); $md.Add('')
+    $shapes = [ordered]@{
+        'UpdateComplianceStatus.Status'          = "SELECT CAST(Status AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_UpdateComplianceStatus('disabled') GROUP BY Status"
+        'UpdateCIs.CIType_ID'                    = "SELECT CAST(CIType_ID AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_UpdateCIs('disabled') GROUP BY CIType_ID"
+        'UpdateCIs.Severity'                     = "SELECT CAST(Severity AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_UpdateCIs('disabled') GROUP BY Severity"
+        'UpdateScanStatus.LastScanState'         = "SELECT CAST(LastScanState AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_UpdateScanStatus('disabled') GROUP BY LastScanState"
+        'DeploymentSummary.FeatureType'          = "SELECT CAST(FeatureType AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_DeploymentSummary('disabled') GROUP BY FeatureType"
+        'AppIntentAssetData.ComplianceState'     = "SELECT CAST(ComplianceState AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_AppIntentAssetData('disabled') GROUP BY ComplianceState"
+        'AppIntentAssetData.EnforcementState'    = "SELECT CAST(EnforcementState AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_AppIntentAssetData('disabled') GROUP BY EnforcementState"
+        'AppDeploymentAssetDetails.AppStatusType'= "SELECT CAST(AppStatusType AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_AppDeploymentAssetDetails('disabled') GROUP BY AppStatusType"
+        'AppDeploymentErrorAssetDetails.ErrorCode'= "SELECT CAST(ErrorCode AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_AppDeploymentErrorAssetDetails('disabled') GROUP BY ErrorCode"
+        'UserMachineRelationship.Types'          = "SELECT CAST(Types AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_UserMachineRelationship('disabled') GROUP BY Types"
+        'UserMachineRelationship.Sources'        = "SELECT CAST(Sources AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_UserMachineRelationship('disabled') GROUP BY Sources"
+        'CombinedDeviceResources.ClientState'    = "SELECT CAST(ClientState AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_CombinedDeviceResources('disabled') GROUP BY ClientState"
+        'TPM.SpecVersion'                        = "SELECT CAST(LEFT(SpecVersion0, 20) AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_GS_TPM('disabled') GROUP BY LEFT(SpecVersion0, 20)"
+        'FIRMWARE.SecureBoot'                    = "SELECT CAST(SecureBoot0 AS nvarchar(20)) AS v, COUNT(*) AS n FROM dbo.fn_rbac_GS_FIRMWARE('disabled') GROUP BY SecureBoot0"
+        'Add_Remove_Programs distinct titles'    = "SELECT N'titles' AS v, COUNT(DISTINCT DisplayName0) AS n FROM dbo.fn_rbac_Add_Remove_Programs('disabled')"
+    }
+    foreach ($k in $shapes.Keys) {
+        try {
+            $rows = (Q $shapes[$k]).Rows | ForEach-Object { "$(if ($_.v -is [DBNull]) { 'NULL' } else { $_.v })=$($_.n)" }
+            $md.Add("- **$k**: $(if (@($rows).Count) { @($rows) -join ', ' } else { 'no rows' })")
+            Write-Host "shape    $k"
+        } catch { $md.Add("- **$k**: failed: $($_.Exception.Message)"); Write-Host "shape    $k failed" -ForegroundColor Yellow }
     }
 } finally { $conn.Close() }
 
