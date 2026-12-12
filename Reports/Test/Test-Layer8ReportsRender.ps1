@@ -183,13 +183,18 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
     $textParam = @{ 'Installed software' = 'Software'; 'Users and devices' = 'UserName' }[$rn]
     if ($textParam) {
         foreach ($t in @("%", "'", "' OR 1=1 --", "[%_]")) {
-            $q = "CollID=SMS00001&$textParam=" + [uri]::EscapeDataString($t) + $(if ($rn -eq 'Installed software') { '&Filter=Has' } else { '' })
-            $probes += @{ Check = "All Systems, $textParam=$t"; Query = $q }
+            # In the user's own collection, so the report renders and the text really reaches the query.
+            $q = "CollID=$ownColl&$textParam=" + [uri]::EscapeDataString($t) + $(if ($rn -eq 'Installed software') { '&Filter=Has' } else { '' })
+            $probes += @{ Check = "own collection, $textParam=$t"; Query = $q; MustRender = $true }
         }
     }
     foreach ($p in $probes) {
         $r = Get-Render -ReportPath $item.Path -Format XML -Query $p.Query -Credential $AnalystCredential
-        if (-not $r.Ok) { Add-Result PASS "$rn, limited user, $($p.Check)" "refused: $($r.Error)"; continue }
+        if (-not $r.Ok) {
+            if ($p.ContainsKey('MustRender')) { Add-Result FAIL "$rn, limited user, $($p.Check)" "didn't render: $($r.Error)" }
+            else { Add-Result PASS "$rn, limited user, $($p.Check)" "refused: $($r.Error)" }
+            continue
+        }
         $n = Get-DeviceCount $rn $r.Text
         if ($ownCount -ge 0 -and $n -le $ownCount) { Add-Result PASS "$rn, limited user, $($p.Check)" "$n device(s), no more than its own collection" }
         else { Add-Result FAIL "$rn, limited user, $($p.Check)" "$n device(s): more than its own collection ($ownCount). Role-based access leaks." }
