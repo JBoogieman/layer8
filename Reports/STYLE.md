@@ -20,7 +20,10 @@ Every rule here is about one thing: a Layer8 report has to work at any ConfigMgr
 - **V2, active clients:** `fn_rbac_CH_ClientSummary.ClientActiveStatus` (1 active, 0 inactive), with a LEFT JOIN: no row means no health data yet. The site's thresholds live in `v_CH_Settings` (lab: 7 days); never assume them.
 - **V3, Add/Remove Programs:** `Add_Remove_Programs` already holds 32 and 64-bit entries. Never join it to the `GS_ADD_REMOVE_PROGRAMS` views (L09).
 - **V4, client health checks:** `ClientHealthState` joins on SMSID, not ResourceID.
-- **V5, updates:** filter `CIType_ID` so bundles and their members aren't both counted.
+- **V5, updates:** filter `CIType_ID` so bundles and their members aren't both counted. Patched (Executive summary) = has update scan data and no deployed, unexpired update with `Status = 2` (required); counted over devices with scan data, and NULL when none have any (updates from WSUS or Intune).
+- **V6, failing health checks:** `ClientStateDescription` is the console's own text (`Active/Pass`, `Active/Fail`, `Inactive/Unknown`); failing = its second part is `Fail`. The numeric columns' values aren't documented by Microsoft, so they aren't used.
+- **V7, BitLocker:** `GS_ENCRYPTABLE_VOLUME.ProtectionStatus0 = 1` on the Windows drive (`LEFT(WindowsDirectory0, 2)`). The class is off in a stock site's inventory (lab: 0 rows), so every BitLocker figure says "no data" until it's on.
+- **V8, one device by name:** several records can share a name (a rebuilt PC). Pick the client record first, then the newest `ResourceID`, skipping obsolete and decommissioned ones.
 
 ## Times
 
@@ -29,11 +32,14 @@ Each date column a report shows is listed here with whether it's UTC or the site
 | Column | Kind | Checked |
 |---|---|---|
 | `GS_WORKSTATION_STATUS.LastHWScan` | to check | Lab check pending: compare DEV02's last inventory in InventoryAgent.log |
+| `CH_ClientSummary` times (LastActiveTime, LastPolicyRequest, LastHW, LastSW, LastDDR, LastHealthEvaluation) | to check | 30-day counts use `GETUTCDATE()`; hours either way don't matter there |
 | Status message times | UTC (research) | not yet |
 
 ## Reports (`Definitions\<Report>.psd1` builds `Rdl\<Report>.rdl`)
 
 - Never edit an `.rdl` by hand; edit the definition or the query and run `Build-Layer8Reports.ps1`. The linter fails a report that doesn't match (R07).
-- Every `Fields!X.Value` in a report must be a field its dataset declares (R10); the report server refuses the upload otherwise. Found on the first lab deploy, Dec 11, 2026.
+- Every `Fields!X.Value` in a report must be a field its dataset declares (R10), in any expression (values, chart groups, colours, visibility); the report server refuses the upload otherwise. Found on the first lab deploy, Dec 11, 2026.
+- A dataset shows as a table (default), `Show = 'Tiles'` (big numbers coloured against `Target`/`Amber`), `'Properties'` (label and value pairs from one row) or `'Bar'` (bar chart, two to a row). `Scope = 'Device'` makes a one-device report with a `DeviceName` parameter instead of the collection picker. `Parameters` adds choices such as a filter; each dataset gets every parameter its SQL uses.
+- **Drillthroughs (R11):** a tile or column can open another Layer8 report (`Drill = @{ Report; Params }`). The target must be a report built here, every passed parameter must exist on it, and `UserSIDs`/`UserTokenSIDs` are never passed.
 - Every report gets, from the build: the ConfigMgr shared data source (R05), `UserTokenSIDs` then `UserSIDs` as the first two parameters, both internal so no URL can set them (R02), the `SrsResources` code module (R03), a 300-second timeout on every dataset (R04), the collection picker, a header with the collection and the data's newest time, and a footer with the Layer8 version (R06).
 - Tier: **default** needs only what a stock site collects. **extra** needs an inventory class or collector a stock site doesn't have; its name and README entry say so.

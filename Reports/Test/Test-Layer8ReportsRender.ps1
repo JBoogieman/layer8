@@ -6,13 +6,16 @@
     Lab test, read-only (it only renders reports; nothing is saved on the server).
     For every report in ConfigMgr_<site>/Layer8 that's one of ours (in Reports\Rdl; others are listed, not tested):
       - renders as XML, CSV and PDF as you, for All Systems (SMS00001): each must come back without an error.
-    For Fleet at a glance, the role-based access checks, as the limited user (-AnalystCredential, e.g.
-    LAB\l8analyst, a Read-only Analyst limited to one collection):
+    For every collection report (Fleet at a glance, Executive summary, Client health), the role-based access
+    checks, as the limited user (-AnalystCredential, e.g. LAB\l8analyst, a Read-only Analyst limited to one
+    collection):
       - its own collection: fewer devices than you see in All Systems, and at least one,
       - All Systems: refused or no more than its own collection (no leak),
       - with UserSIDs=disabled or UserTokenSIDs=disabled added to the URL: refused or no more than its own
         collection (the internal parameters can't be set from a URL),
-      - its collection picker: fewer collections than yours, and no All Systems.
+    and once: its collection picker has fewer collections than yours, and no All Systems.
+    The Device one-pager renders for a device in the limited user's collection (as you and as them), and must
+    come back empty or refused for the limited user on a device outside it.
     Writes PASS/FAIL to the screen and Reports\Test\Results\Render-<time>.md. Exit code = FAILs.
 
 .PARAMETER SiteServer
@@ -83,11 +86,19 @@ function Get-Render {
     }
 }
 
-function Get-ValidDevices([string]$XmlText) {
-    $x = [xml]$XmlText
-    $node = $x.SelectSingleNode('//*[@Summary_ValidDevices]')
-    if ($node) { [int]$node.GetAttribute('Summary_ValidDevices') } else { 0 }   # no row: no devices
+# How many devices a report shows, read from its XML render (textbox and cell names come from the build).
+$counters = @{
+    'Fleet at a glance' = { param($x) $n = $x.SelectSingleNode('//*[@Summary_ValidDevices]'); if ($n) { [int]$n.GetAttribute('Summary_ValidDevices') } else { 0 } }
+    'Executive summary' = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+    'Client health'     = { param($x) @($x.SelectNodes('//*[@Devices_Device]')).Count }
 }
+function Get-DeviceCount([string]$Report, [string]$XmlText) { & $counters[$Report] ([xml]$XmlText) }
+
+# Devices for the one-pager: one in the limited user's collection, one outside it.
+$ownNames = @(Get-WmiObject -ComputerName $site.Provider -Namespace $site.Namespace -Class SMS_FullCollectionMembership -Filter "CollectionID = '$($coll.CollectionID)'" | ForEach-Object { $_.Name })
+$outsideName = Get-WmiObject -ComputerName $site.Provider -Namespace $site.Namespace -Class SMS_FullCollectionMembership -Filter "CollectionID = 'SMS00001' AND IsClient = 1" |
+    ForEach-Object { $_.Name } | Where-Object { $ownNames -notcontains $_ } | Select-Object -First 1
+$insideName = $ownNames | Select-Object -First 1
 
 $rs = New-Layer8SsrsProxy -ReportServerUri $point.ReportServerUri
 # Only Layer8's own reports (the ones in Reports\Rdl); anything else in the folder is someone else's.
@@ -97,9 +108,12 @@ $others = @($rs.ListChildren($folder, $false) | Where-Object { $_.TypeName -eq '
 if ($others) { Add-Result INFO 'Other reports in the folder, not tested' (($others | ForEach-Object Name) -join ', ') }
 if (-not $items) { throw "No reports in $folder. Deploy them first." }
 
+function Get-DefaultQuery([string]$Report) {
+    if ($Report -eq 'Device one-pager') { 'DeviceName=' + [uri]::EscapeDataString($insideName) } else { 'CollID=SMS00001' }
+}
 foreach ($item in $items) {
     foreach ($fmt in 'XML', 'CSV', 'PDF') {
-        $r = Get-Render -ReportPath $item.Path -Format $fmt -Query 'CollID=SMS00001'
+        $r = Get-Render -ReportPath $item.Path -Format $fmt -Query (Get-DefaultQuery $item.Name)
         if (-not $r.Ok) { Add-Result FAIL "$($item.Name) as you, $fmt" $r.Error; continue }
         $ok = switch ($fmt) { 'PDF' { $r.Bytes.Length -gt 4 -and [System.Text.Encoding]::ASCII.GetString($r.Bytes, 0, 4) -eq '%PDF' }
                               'XML' { try { $null = [xml]$r.Text; $true } catch { $false } }
@@ -108,34 +122,55 @@ foreach ($item in $items) {
     }
 }
 
-$proof = $items | Where-Object { $_.Name -eq 'Fleet at a glance' } | Select-Object -First 1
-if (-not $proof) { Add-Result FAIL 'Role-based access' 'Fleet at a glance is not deployed'; }
-else {
-    $mine = Get-Render -ReportPath $proof.Path -Format XML -Query 'CollID=SMS00001'
-    $all = if ($mine.Ok) { Get-ValidDevices $mine.Text } else { -1 }
-    Add-Result INFO 'You, All Systems' "$all valid devices"
+foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
+    $rn = $item.Name
+    $mine = Get-Render -ReportPath $item.Path -Format XML -Query 'CollID=SMS00001'
+    $all = if ($mine.Ok) { Get-DeviceCount $rn $mine.Text } else { -1 }
+    Add-Result INFO "$rn, you, All Systems" "$all device(s)"
 
-    $own = Get-Render -ReportPath $proof.Path -Format XML -Query "CollID=$($coll.CollectionID)" -Credential $AnalystCredential
-    if (-not $own.Ok) { Add-Result FAIL 'Limited user, own collection' $own.Error; $ownCount = -1 }
+    $own = Get-Render -ReportPath $item.Path -Format XML -Query "CollID=$($coll.CollectionID)" -Credential $AnalystCredential
+    if (-not $own.Ok) { Add-Result FAIL "$rn, limited user, own collection" $own.Error; $ownCount = -1 }
     else {
-        $ownCount = Get-ValidDevices $own.Text
-        if ($ownCount -ge 1 -and $ownCount -lt $all) { Add-Result PASS 'Limited user, own collection' "$ownCount device(s), fewer than your $all" }
-        else { Add-Result FAIL 'Limited user, own collection' "$ownCount device(s); expected at least 1 and fewer than your $all" }
+        $ownCount = Get-DeviceCount $rn $own.Text
+        if ($ownCount -ge 1 -and $ownCount -lt $all) { Add-Result PASS "$rn, limited user, own collection" "$ownCount device(s), fewer than your $all" }
+        else { Add-Result FAIL "$rn, limited user, own collection" "$ownCount device(s); expected at least 1 and fewer than your $all" }
     }
 
     $probes = @(
-        @{ Check = 'Limited user, All Systems'; Query = 'CollID=SMS00001' }
-        @{ Check = 'Limited user, UserSIDs=disabled on the URL'; Query = "CollID=$($coll.CollectionID)&UserSIDs=disabled" }
-        @{ Check = 'Limited user, UserTokenSIDs=disabled on the URL'; Query = "CollID=$($coll.CollectionID)&UserTokenSIDs=disabled" }
+        @{ Check = 'All Systems'; Query = 'CollID=SMS00001' }
+        @{ Check = 'UserSIDs=disabled on the URL'; Query = "CollID=$($coll.CollectionID)&UserSIDs=disabled" }
+        @{ Check = 'UserTokenSIDs=disabled on the URL'; Query = "CollID=$($coll.CollectionID)&UserTokenSIDs=disabled" }
     )
     foreach ($p in $probes) {
-        $r = Get-Render -ReportPath $proof.Path -Format XML -Query $p.Query -Credential $AnalystCredential
-        if (-not $r.Ok) { Add-Result PASS $p.Check "refused: $($r.Error)"; continue }
-        $n = Get-ValidDevices $r.Text
-        if ($ownCount -ge 0 -and $n -le $ownCount) { Add-Result PASS $p.Check "$n device(s), no more than its own collection" }
-        else { Add-Result FAIL $p.Check "$n device(s): more than its own collection ($ownCount). Role-based access leaks." }
+        $r = Get-Render -ReportPath $item.Path -Format XML -Query $p.Query -Credential $AnalystCredential
+        if (-not $r.Ok) { Add-Result PASS "$rn, limited user, $($p.Check)" "refused: $($r.Error)"; continue }
+        $n = Get-DeviceCount $rn $r.Text
+        if ($ownCount -ge 0 -and $n -le $ownCount) { Add-Result PASS "$rn, limited user, $($p.Check)" "$n device(s), no more than its own collection" }
+        else { Add-Result FAIL "$rn, limited user, $($p.Check)" "$n device(s): more than its own collection ($ownCount). Role-based access leaks." }
     }
+}
 
+$onePager = $items | Where-Object { $_.Name -eq 'Device one-pager' } | Select-Object -First 1
+if ($onePager) {
+    $shown = { param($r, $name) $r.Ok -and ([xml]$r.Text).DocumentElement.GetAttribute('Identity_Device') -eq $name }
+    foreach ($who in @(@{ Label = 'you'; Cred = $null }, @{ Label = 'limited user'; Cred = $AnalystCredential })) {
+        $r = Get-Render -ReportPath $onePager.Path -Format XML -Query ('DeviceName=' + [uri]::EscapeDataString($insideName)) -Credential $who.Cred
+        if (& $shown $r $insideName) { Add-Result PASS "Device one-pager, $($who.Label), $insideName (in the limited collection)" 'shown' }
+        else { Add-Result FAIL "Device one-pager, $($who.Label), $insideName (in the limited collection)" $(if ($r.Ok) { 'no device row' } else { $r.Error }) }
+    }
+    if ($outsideName) {
+        $r = Get-Render -ReportPath $onePager.Path -Format XML -Query ('DeviceName=' + [uri]::EscapeDataString($outsideName))
+        if (& $shown $r $outsideName) { Add-Result PASS "Device one-pager, you, $outsideName (outside it)" 'shown' } else { Add-Result FAIL "Device one-pager, you, $outsideName (outside it)" $(if ($r.Ok) { 'no device row' } else { $r.Error }) }
+        $r = Get-Render -ReportPath $onePager.Path -Format XML -Query ('DeviceName=' + [uri]::EscapeDataString($outsideName)) -Credential $AnalystCredential
+        if (-not $r.Ok) { Add-Result PASS "Device one-pager, limited user, $outsideName (outside it)" "refused: $($r.Error)" }
+        elseif (& $shown $r $outsideName) { Add-Result FAIL "Device one-pager, limited user, $outsideName (outside it)" 'shown: role-based access leaks' }
+        else { Add-Result PASS "Device one-pager, limited user, $outsideName (outside it)" 'not shown' }
+    } else { Add-Result FAIL 'Device one-pager, outside device' 'no client outside the limited collection to test with' }
+}
+
+$proof = $items | Where-Object { $_.Name -eq 'Fleet at a glance' } | Select-Object -First 1
+if (-not $proof) { Add-Result FAIL 'Collection picker' 'Fleet at a glance is not deployed' }
+else {
     # The collection picker, as each user sees it.
     $picker = {
         param($Proxy)

@@ -113,7 +113,7 @@ if ($Uninstall) {
 }
 
 # 3. Plan
-$files = @(Get-ChildItem -LiteralPath (Join-Path $root 'Rdl') -Filter '*.rdl' | Sort-Object Name)
+$files = @(Get-ChildItem -LiteralPath (Join-Path $root 'Rdl') -Filter '*.rdl' | Where-Object { $_.Name -notlike 'l8lint-*' } | Sort-Object Name)
 if (-not $files) { throw 'No reports in Reports\Rdl. Run Build-Layer8Reports.ps1.' }
 Say "Plan (Layer8 $version):" 'Yellow'
 if ($folderType -eq 'Unknown') { Say "  create folder $folder" }
