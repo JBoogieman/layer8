@@ -1,0 +1,41 @@
+# Application deployments: who got an app and who didn't, and why. Build-Layer8Reports.ps1 turns this into Rdl\Application deployments.rdl.
+@{
+    Name        = 'Application deployments'
+    Description = 'Pick an application deployment to this collection: how many devices installed it, and each device that did not, with the error in plain words where it is a common one. Click a device for its one-pager.'
+    Parameters  = @(
+        @{ Name = 'AssignmentID'; Prompt = 'Deployment'; ValuesQuery = 'ApplicationDeployments\Deployments.sql' }
+        @{ Name = 'Filter'; Prompt = 'Show'; Default = 'All'
+           Values = @(@('All', 'All devices'), @('Failed', 'Failed only'), @('NotInstalled', 'Not installed yet')) }
+    )
+    DataSets    = @(
+        @{
+            Name  = 'Tiles'
+            Query = 'ApplicationDeployments\Tiles.sql'
+            Show  = 'Tiles'
+            Tiles = @(
+                @{ Field = 'InstalledPercent'; Caption = 'Installed (target 95%)'; OfField = 'Devices'; Format = '0.0'; Suffix = '%'; Target = 95; Amber = 85; NoData = 'no devices targeted' }
+                @{ Field = 'Failed'; Caption = 'Failed'; Target = 0; Amber = 5; LowerIsBetter = $true
+                   Drill = @{ Report = 'Application deployments'; Params = @{ CollID = '=Parameters!CollID.Value'; AssignmentID = '=Parameters!AssignmentID.Value'; Filter = 'Failed' } } }
+                @{ Field = 'InProgress'; Caption = 'In progress' }
+                @{ Field = 'RequirementsNotMet'; Caption = 'Requirements not met' }
+                @{ Field = 'Unknown'; Caption = 'Unknown' }
+            )
+        }
+        @{
+            Name      = 'Devices'
+            Query     = 'ApplicationDeployments\Devices.sql'
+            Heading   = 'Devices'
+            EmptyText = 'No devices match. Either nothing is targeted yet, or no device is in this state.'
+            Columns   = @(
+                @{ Field = 'Device'; Header = 'Device'; Width = 1.4
+                   Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
+                @{ Field = 'UserName';       Header = 'User';            Width = 1.2 }
+                @{ Field = 'State';          Header = 'State';           Width = 1.1 }
+                @{ Field = 'DeploymentType'; Header = 'Deployment type'; Width = 1.5 }
+                @{ Field = 'ErrorCode';      Header = 'Error';           Width = 1.0 }
+                @{ Field = 'WhatItMeans';    Header = 'What it means';   Width = 2.6 }
+                @{ Field = 'LastChange';     Header = 'Last change';     Format = 'g'; Width = 1.1 }
+            )
+        }
+    )
+}

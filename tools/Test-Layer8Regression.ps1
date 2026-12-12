@@ -850,7 +850,11 @@ Power and Users > Send Message...
 Reports
 Reports > Executive summary
 Reports > Client health
+Reports > Software updates
+Reports > Application deployments
+Reports > Installed software
 Reports > Fleet at a glance
+Reports > All Layer8 reports...
 ----
 AD Cleanup Report
 Add Devices from a List...
@@ -863,7 +867,7 @@ Layer8 Settings...
 '@
 }
 # On one of the two menus only, by design (a device report on devices, collection reports on collections). Every other item in a group both menus have is on both, in the same order.
-$oneMenuOnly = 'Retry All Failed Deployments', 'Device one-pager', 'Executive summary', 'Client health', 'Fleet at a glance'
+$oneMenuOnly = 'Retry All Failed Deployments', 'Device one-pager', 'Executive summary', 'Client health', 'Software updates', 'Application deployments', 'Installed software', 'Fleet at a glance', 'All Layer8 reports...'
 
 # Layer8's deployment menu: on Monitoring > Deployments for applications and packages, and on the Deployments tab of
 # task sequences, baselines, software update groups and software updates. Monitoring > Deployments shows updates, task
@@ -2608,6 +2612,9 @@ $libraryChecks = {
         Test-Same 'Reports: a value with & or = stays one value' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8/Client%20health&rs:Command=Render&CollID=A%26UserSIDs%3Ddisabled' $buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Client health', 'A&UserSIDs=disabled'))
         $refused = try { [void]$buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Some other report', 'X')); 'opened' } catch { 'refused' }
         Test-Same 'Reports: only Layer8 reports' 'refused' $refused
+        $browse = Get-Method $reportUrl 'Browse'
+        Test-Same 'Reports: All Layer8 reports opens the portal folder' 'http://cm01/Reports/browse/ConfigMgr_LAB/Layer8' $browse.Invoke($null, [object[]]@('http://cm01/Reports/', 'http://cm01/ReportServer', 'ConfigMgr_LAB'))
+        Test-Same 'Reports: All Layer8 reports without a portal address lists the folder' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8&rs:Command=ListChildren' $browse.Invoke($null, [object[]]@($null, 'http://cm01/ReportServer', 'ConfigMgr_LAB'))
         $isUrl = Get-Method ($layer8.GetType('Layer8.Layer8Settings', $true)) 'IsReportServerUrl'
         Test-Same 'Reports setting: takes an http or https address' 'True|True|False|False|False' ((@('http://cm01/ReportServer', 'https://rs.contoso.com/ReportServer', 'cm01', 'file://cm01/x', 'http://cm01/ReportServer?x=1') | ForEach-Object { $isUrl.Invoke($null, [object[]]@([string]$_)) }) -join '|')
     }

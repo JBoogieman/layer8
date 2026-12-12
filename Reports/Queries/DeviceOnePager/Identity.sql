@@ -6,7 +6,8 @@ Parameters: @UserSIDs, @DeviceName
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @DeviceName nvarchar(256) = N'DEV02';
 Times:      CH_ClientSummary times: kind to check, see STYLE.md. LastBoot and WindowsInstalled come from
             hardware inventory as the device reported them.
-Tier:       default (BitLocker needs the ENCRYPTABLE_VOLUME inventory class; without it it says no data)
+Tier:       default (BitLocker needs BitLocker management data or the Encryptable Volume class, V7;
+            without either it says no data)
 Notes:      Several records with one name (a rebuilt PC): the client record wins, then the newest.
             Memory: COMPUTER_SYSTEM.TotalPhysicalMemory0 is in KB.
 */
@@ -75,8 +76,10 @@ OUTER APPLY (
     ORDER BY umr.CreationTime DESC
 ) AS pu
 OUTER APPLY (
-    SELECT TOP (1) ev.ProtectionStatus0
-    FROM dbo.fn_rbac_GS_ENCRYPTABLE_VOLUME(@UserSIDs) AS ev
-    WHERE ev.ResourceID = sys.ResourceID
-      AND ev.DriveLetter0 = LEFT(os.WindowsDirectory0, 2)
+    -- V7: BitLocker management first, then Encryptable Volume.
+    SELECT COALESCE(
+        (SELECT TOP (1) bd.ProtectionStatus0 FROM dbo.fn_rbac_GS_BITLOCKER_DETAILS(@UserSIDs) AS bd
+         WHERE bd.ResourceID = sys.ResourceID AND bd.DriveLetter0 = LEFT(os.WindowsDirectory0, 2)),
+        (SELECT TOP (1) ev.ProtectionStatus0 FROM dbo.fn_rbac_GS_ENCRYPTABLE_VOLUME(@UserSIDs) AS ev
+         WHERE ev.ResourceID = sys.ResourceID AND ev.DriveLetter0 = LEFT(os.WindowsDirectory0, 2))) AS ProtectionStatus0
 ) AS bl

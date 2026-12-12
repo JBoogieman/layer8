@@ -488,7 +488,8 @@ Files: `Layer8.Device/ReportLinks.cs`, `Layer8/ReportsOptionsControl.cs`, `Layer
 The menu opens the optional Layer8 reports (`Reports\`, deployed with `Deploy-Layer8Reports.ps1`) in the browser. Every build, the script's Library section checks the addresses (`ReportUrl.Build`): the device name or collection ID escaped, never `UserSIDs`, only Layer8's reports. `Reports\Test\Test-Layer8ReportLinks.ps1` builds the same addresses from the built DLL and renders them on the lab's report server, and checks the folder listing the menu reads names every report.
 
 - [ ] **Device:** right-click DEV02 > Layer8 > Reports > Device one-pager: the browser opens DEV02's one-pager. Same from a collection's member list.
-- [ ] **Collection:** right-click a device collection > Layer8 > Reports > Executive summary, Client health and Fleet at a glance: each opens on that collection.
+- [ ] **Collection:** right-click a device collection > Layer8 > Reports > Executive summary, Client health, Software updates, Application deployments, Installed software and Fleet at a glance: each opens on that collection.
+- [ ] **All Layer8 reports...:** opens the Layer8 folder in the site's web portal.
 - [ ] **Not deployed:** with the reports removed (`Deploy-Layer8Reports.ps1 -Uninstall`, then deploy again after), each entry says the reports aren't on the report server yet and opens nothing.
 - [ ] **Settings:** Layer8 Settings > Reports takes `http://cm01/ReportServer`, refuses `cm01` with the console's red mark, and empty means the site's own. Set back to empty; the script's `-Since` run warns about one left set.
 - [ ] **The log:** each open logs the address it opened.

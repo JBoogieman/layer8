@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     The portability linter: checks every Layer8 query and report against the rules in Reports\STYLE.md.
 
@@ -71,6 +71,7 @@ $sqlRules = @(
     @{ Id = 'L08'; Name = "no 'disabled' outside the header"; Test = { param($c, $k) if ($k -match "(?i)'disabled'") { $Matches[0] } } }
     @{ Id = 'L09'; Name = 'Add/Remove Programs: one view only'; Test = { param($c, $k) if ($c -match '(?i)ADD_REMOVE_PROGRAMS' -and $c -match '(?i)Add_Remove_Programs\b(?!_)' -and $c -match '(?i)GS_ADD_REMOVE_PROGRAMS') { 'combined view joined to a _GS_ view' } } }
     @{ Id = 'L10'; Name = 'no NOLOCK hints'; Test = { param($c, $k) if ($c -match '(?i)\bNOLOCK\b|READUNCOMMITTED') { $Matches[0] } } }
+    @{ Id = 'L12'; Name = 'never recovery keys or LAPS passwords'; Test = { param($c, $k) if ($c -match '(?i)\b\w*(?:Recovery|AdmPwd|Password)\w*\b|(?:\b|_)LAPS(?:\b|_)\w*') { $Matches[0] } } }
 )
 
 function Test-QueryFile([string]$Path, [string]$Rel) {

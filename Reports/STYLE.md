@@ -1,4 +1,4 @@
-# Layer8 reports: how queries and reports are written
+﻿# Layer8 reports: how queries and reports are written
 
 Every rule here is about one thing: a Layer8 report has to work at any ConfigMgr site with no edits. `Test\Test-Layer8ReportsLint.ps1` checks the rules with an ID; run it with `-SelfTest` to prove each rule still catches its broken example in `Test\LintCases`.
 
@@ -9,6 +9,7 @@ Every rule here is about one thing: a Layer8 report has to work at any ConfigMgr
 - **Role-based access (L05):** read through `dbo.fn_rbac_*(@UserSIDs)`, never a `v_` view, so each person sees only what their ConfigMgr role and scope allow. A query that truly has no `fn_rbac_` version needs a line in `Test\lint-allow.txt` saying why.
 - **In SSMS:** run the same file after `DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001';`. `'disabled'` turns role-based filtering off. It lives only in the header comment (L08), and a report must never contain it (R08).
 - **No site specifics (L01, L02, L03):** no `USE`, no three or four-part names, no site codes (`CM_xxx`, `ConfigMgr_xxx`, a collection ID like `'ABC00012'`), no server names. The built-in collection IDs `SMS00001` to `SMS0000F` are the same everywhere and allowed.
+- **Never secrets (L12):** no object whose name has Recovery, AdmPwd, Password or LAPS in it. That keeps BitLocker recovery keys (`RecoveryAndHardwareCore_*`) and LAPS passwords out of every report.
 - **Read-only (L04, L10):** no writes, no `INTO`, no temp tables, no `EXEC`, no `NOLOCK`.
 - **SQL Server 2017 and newer (L07):** ConfigMgr 2609 supports SQL Server 2017 and up. Allowed: `STRING_AGG`, `TRIM`, `CONCAT_WS`, window functions. Not allowed: `GREATEST`, `LEAST`, `DATETRUNC`, `GENERATE_SERIES`, `APPROX_COUNT_DISTINCT`, `IS DISTINCT FROM`, the `WINDOW` clause, `JSON_OBJECT`/`JSON_ARRAY`, `STRING_SPLIT` with an ordinal, and anything newer.
 - **No `SELECT *` (L06).**
@@ -22,7 +23,7 @@ Every rule here is about one thing: a Layer8 report has to work at any ConfigMgr
 - **V4, client health checks:** `ClientHealthState` joins on SMSID, not ResourceID.
 - **V5, updates:** filter `CIType_ID` so bundles and their members aren't both counted. Patched (Executive summary) = has update scan data and no deployed, unexpired update with `Status = 2` (required); counted over devices with scan data, and NULL when none have any (updates from WSUS or Intune).
 - **V6, failing health checks:** `ClientStateDescription` is the console's own text (`Active/Pass`, `Active/Fail`, `Inactive/Unknown`); failing = its second part is `Fail`. The numeric columns' values aren't documented by Microsoft, so they aren't used.
-- **V7, BitLocker:** `GS_ENCRYPTABLE_VOLUME.ProtectionStatus0 = 1` on the Windows drive (`LEFT(WindowsDirectory0, 2)`). The class is off in a stock site's inventory (lab: 0 rows), so every BitLocker figure says "no data" until it's on.
+- **V7, BitLocker:** the Windows drive's (`LEFT(WindowsDirectory0, 2)`) `ProtectionStatus0 = 1`, from ConfigMgr BitLocker management (`GS_BITLOCKER_DETAILS`, class on by default, filled once a BitLocker management policy is deployed) first, else the `GS_ENCRYPTABLE_VOLUME` class (off in a stock site's inventory). Lab, Dec 11, 2026: both 0 rows, so every BitLocker figure says "no data" until one has data. Never read recovery keys (L12).
 - **V8, one device by name:** several records can share a name (a rebuilt PC). Pick the client record first, then the newest `ResourceID`, skipping obsolete and decommissioned ones.
 
 ## Times
@@ -34,6 +35,10 @@ Each date column a report shows is listed here with whether it's UTC or the site
 | `GS_WORKSTATION_STATUS.LastHWScan` | to check | Lab check pending: compare DEV02's last inventory in InventoryAgent.log |
 | `CH_ClientSummary` times (LastActiveTime, LastPolicyRequest, LastHW, LastSW, LastDDR, LastHealthEvaluation) | to check | 30-day counts use `GETUTCDATE()`; hours either way don't matter there |
 | Status message times | UTC (research) | not yet |
+| `UpdateScanStatus.LastScanTime` | to check | Lab check pending: compare with DEV02's WUAHandler.log / ScanAgent.log |
+| `AppDeploymentAssetDetails.StartTime` | to check | Lab check pending: compare with DEV02's AppEnforce.log |
+| `UpdateCIs.DatePosted` | Microsoft's release date | shown as a date only |
+| `SYSTEM_CONSOLE_USAGE.LastConsoleUse0` | the device's own local time | labelled "(device time)" on the report |
 
 ## Reports (`Definitions\<Report>.psd1` builds `Rdl\<Report>.rdl`)
 

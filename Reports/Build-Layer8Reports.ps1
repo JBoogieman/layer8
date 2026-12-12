@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Builds Reports\Rdl\*.rdl from Reports\Definitions\*.psd1 and the .sql files in Reports\Queries.
 
@@ -184,11 +184,18 @@ function New-DataSet {
 
 function New-ReportParameter {
     # A parameter a person picks: Name, Prompt, optional Default and Values (@(value, label) pairs).
+    # AllowBlank = $true for free text that may be left empty. ValuesQuery = a .sql returning Value and Label:
+    # the choices come from the site (dataset Values_<Name>), and the first row is the default unless Default is set.
     param([hashtable]$P)
     $x = "<ReportParameter Name=`"$($P.Name)`"><DataType>String</DataType>"
     if ($P.ContainsKey('Default')) { $x += "<DefaultValue><Values><Value>$(X $P.Default)</Value></Values></DefaultValue>" }
+    elseif ($P.ContainsKey('ValuesQuery')) { $x += "<DefaultValue><DataSetReference><DataSetName>Values_$($P.Name)</DataSetName><ValueField>Value</ValueField></DataSetReference></DefaultValue>" }
+    if ($P.ContainsKey('AllowBlank') -and $P.AllowBlank) { $x += '<AllowBlank>true</AllowBlank>' }
     $x += "<Prompt>$(X $P.Prompt)</Prompt>"
-    if ($P.ContainsKey('Values')) {
+    if ($P.ContainsKey('ValuesQuery')) {
+        $x += "<ValidValues><DataSetReference><DataSetName>Values_$($P.Name)</DataSetName><ValueField>Value</ValueField><LabelField>Label</LabelField></DataSetReference></ValidValues>"
+    }
+    elseif ($P.ContainsKey('Values')) {
         $x += '<ValidValues><ParameterValues>' + ((@($P.Values) | ForEach-Object { "<ParameterValue><Value>$(X $_[0])</Value><Label>$(X $_[1])</Label></ParameterValue>" }) -join '') + '</ParameterValues></ValidValues>'
     }
     $x + '</ReportParameter>'
@@ -210,6 +217,16 @@ function Build-Report {
         $sets += New-DataSet -Name 'CollectionInfo' -Sql (Read-Layer8Query (Join-Path $shared 'CollectionInfo.sql')) -Params @('UserSIDs', 'CollID') -Fields @('CollectionName', 'MemberCount')
     }
     if ($def.ContainsKey('Parameters')) { $picked += @($def.Parameters) }
+    # Choices that come from the site: one dataset per such parameter, given the parameters picked before it.
+    $before = @('CollID')
+    foreach ($p in $picked) {
+        if ($p.ContainsKey('ValuesQuery')) {
+            $vsql = Read-Layer8Query (Join-Path $root ('Queries\' + $p.ValuesQuery))
+            $vparams = @('UserSIDs') + @($before | Where-Object { $vsql -match "@$_\b" })
+            $sets += New-DataSet -Name "Values_$($p.Name)" -Sql $vsql -Params $vparams -Fields @('Value', 'Label')
+        }
+        $before += $p.Name
+    }
 
     $body = ''
     $top = 0.0
