@@ -24,6 +24,12 @@
 .PARAMETER CollID
     Collection to run the queries for. Default SMS00001 (All Systems).
 
+.PARAMETER Filter
+    For queries with @Filter (Client health). Default All, the most rows.
+
+.PARAMETER DeviceName
+    For the one-device queries (@DeviceName). Default: a client the script picks itself; its name isn't written.
+
 .PARAMETER Repeat
     Runs per query; the line shows the fastest and the slowest. Default 3 (the first run warms the cache).
 
@@ -36,6 +42,8 @@ param(
     [Parameter(Mandatory)][string]$Database,
     [string]$UserSIDs = 'disabled',
     [string]$CollID = 'SMS00001',
+    [string]$Filter = 'All',
+    [string]$DeviceName,
     [ValidateRange(1, 20)][int]$Repeat = 3
 )
 
@@ -64,6 +72,8 @@ function Invoke-Timed([string]$Sql) {
     $cmd.Parameters['@UserSIDs'].Value = $UserSIDs
     $null = $cmd.Parameters.Add('@CollID', [System.Data.SqlDbType]::NVarChar, 8)
     $cmd.Parameters['@CollID'].Value = $CollID
+    if ($Sql -match '@Filter\b') { $null = $cmd.Parameters.Add('@Filter', [System.Data.SqlDbType]::NVarChar, 20); $cmd.Parameters['@Filter'].Value = $Filter }
+    if ($Sql -match '@DeviceName\b') { $null = $cmd.Parameters.Add('@DeviceName', [System.Data.SqlDbType]::NVarChar, 256); $cmd.Parameters['@DeviceName'].Value = $script:DeviceName }
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $reader = $cmd.ExecuteReader()
     $rows = 0
@@ -81,6 +91,12 @@ try {
     $info = $conn.CreateCommand()
     $info.CommandText = "SELECT CAST(SERVERPROPERTY('ProductVersion') AS nvarchar(50)), (SELECT compatibility_level FROM sys.databases WHERE name = DB_NAME())"
     $r = $info.ExecuteReader(); $null = $r.Read(); $sqlVersion = $r.GetString(0); $compat = $r.GetValue(1); $r.Close()
+    if (-not $DeviceName) {
+        $pick = $conn.CreateCommand()
+        $pick.CommandText = 'SELECT TOP (1) Name0 FROM dbo.fn_rbac_R_System(@UserSIDs) WHERE Client0 = 1 ORDER BY ResourceID'
+        $null = $pick.Parameters.AddWithValue('@UserSIDs', $UserSIDs)
+        $script:DeviceName = [string]$pick.ExecuteScalar()
+    }
     Write-Host "SQL Server $sqlVersion, $Database at compatibility level $compat, collection $CollID, UserSIDs '$UserSIDs', $Repeat run(s) each." -ForegroundColor Cyan
     foreach ($f in Get-ChildItem -LiteralPath $queryRoot -Recurse -Filter '*.sql' | Sort-Object FullName) {
         $rel = $f.FullName.Substring($queryRoot.Length + 1) -replace '/', '\'

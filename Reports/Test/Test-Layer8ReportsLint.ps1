@@ -134,16 +134,33 @@ function Test-RdlFile([string]$Path) {
     foreach ($set in $x.SelectNodes('//r:DataSets/r:DataSet', $ns)) {
         $declared[$set.GetAttribute('Name')] = @($set.SelectNodes('r:Fields/r:Field', $ns) | ForEach-Object { $_.GetAttribute('Name') })
     }
-    foreach ($v in $x.SelectNodes('//r:Value', $ns)) {
-        foreach ($m in [regex]::Matches($v.InnerText, 'Fields!(\w+)\.Value(?:\s*,\s*"([^"]+)")?')) {
-            $scope = $m.Groups[2].Value
+    # Any expression (values, chart groups and labels, colours, visibility), not just <Value>.
+    foreach ($v in $x.SelectNodes("//*[not(*) and contains(text(), 'Fields!')]", $ns)) {
+        # A dataset name counts as the scope only as an aggregate's second argument: First(Fields!X.Value, "Set").
+        foreach ($m in [regex]::Matches($v.InnerText, '(?:\b(First|Last|Sum|Count|CountDistinct|Max|Min|Avg)\(\s*)?Fields!(\w+)\.Value(?:\s*,\s*"([^"]+)"\s*\))?')) {
+            $scope = if ($m.Groups[1].Success) { $m.Groups[3].Value } else { '' }
             if (-not $scope) {
-                $t = $v.SelectSingleNode('ancestor::r:Tablix[1]/r:DataSetName', $ns)
+                $t = $v.SelectSingleNode('(ancestor::r:Tablix | ancestor::r:Chart)[last()]/r:DataSetName', $ns)
                 if ($t) { $scope = $t.InnerText }
             }
             if (-not $scope) { $bad += "R10 $($m.Value) has no dataset scope"; continue }
             if (-not $declared.ContainsKey($scope)) { $bad += "R10 $($m.Value): no dataset $scope"; continue }
-            if ($declared[$scope] -notcontains $m.Groups[1].Value) { $bad += "R10 $($m.Value): $scope doesn't declare field $($m.Groups[1].Value)" }
+            if ($declared[$scope] -notcontains $m.Groups[2].Value) { $bad += "R10 $($m.Value): $scope doesn't declare field $($m.Groups[2].Value)" }
+        }
+    }
+    # R11: a drillthrough opens a Layer8 report that's built here, passes only parameters that report has,
+    # and never the role-based ones (they're internal; passing them is how someone would try to widen access).
+    foreach ($dt in $x.SelectNodes('//r:Drillthrough', $ns)) {
+        $target = $dt.SelectSingleNode('r:ReportName', $ns).InnerText
+        $targetPath = Join-Path (Join-Path $reports 'Rdl') ($target + '.rdl')
+        if (-not (Test-Path -LiteralPath $targetPath)) { $bad += "R11 drillthrough to '$target', which isn't a Layer8 report"; continue }
+        [xml]$tx = [System.IO.File]::ReadAllText($targetPath)
+        $tns = New-Object System.Xml.XmlNamespaceManager($tx.NameTable); $tns.AddNamespace('r', $tx.DocumentElement.NamespaceURI)
+        $has = @($tx.SelectNodes('//r:ReportParameters/r:ReportParameter', $tns) | ForEach-Object { $_.GetAttribute('Name') })
+        foreach ($p in $dt.SelectNodes('r:Parameters/r:Parameter', $ns)) {
+            $n = $p.GetAttribute('Name')
+            if ($n -in 'UserSIDs', 'UserTokenSIDs') { $bad += "R11 drillthrough to '$target' passes $n" }
+            elseif ($has -notcontains $n) { $bad += "R11 drillthrough to '$target' passes $n, which it doesn't have" }
         }
     }
     $footer = $x.SelectSingleNode("//r:PageFooter//r:Textbox[@Name='Footer']", $ns)
@@ -156,7 +173,7 @@ foreach ($f in Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filter '*.
     $name = $f.Name
     $bad = Test-RdlFile $f.FullName
     if ($bad) { foreach ($b in $bad) { Add-Result FAIL $name $b.Substring(0, 3) $b.Substring(4) } }
-    else { Add-Result PASS $name 'R*' 'RBAC parameters, SrsResources, timeouts, data source, footer, declared fields, SQL rules' }
+    else { Add-Result PASS $name 'R*' 'RBAC parameters, SrsResources, timeouts, data source, footer, declared fields, drillthroughs, SQL rules' }
 }
 
 Write-Host "== Reports match their queries" -ForegroundColor Cyan
@@ -179,10 +196,10 @@ if ($SelfTest) {
 }
 
 if ($SelfTest) {
-    # Each report rule against a copy of the first built report, broken one way at a time.
-    $sample = Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filter '*.rdl' | Select-Object -First 1
-    if ($sample) {
-        $good = [System.IO.File]::ReadAllText($sample.FullName)
+    # Each report rule against a copy of a built report, broken one way at a time. The copy sits in Rdl\ (so
+    # R11 can find the drillthrough targets) under a name no definition uses, and is removed after.
+    $rdlDir = Join-Path $reports 'Rdl'
+    if (Test-Path -LiteralPath (Join-Path $rdlDir 'Fleet at a glance.rdl')) {
         $cases = @(
             @{ Rule = 'R02'; What = 'UserSIDs given a prompt (settable from a URL)'; From = '<ReportParameter Name="UserSIDs"><DataType>String</DataType>'; To = '<ReportParameter Name="UserSIDs"><DataType>String</DataType><Prompt>x</Prompt>' }
             @{ Rule = 'R02'; What = 'UserTokenSIDs default changed'; From = '=SrsResources.UserIdentity.GetUserSIDs(User!UserID)'; To = '=User!UserID' }
@@ -192,11 +209,18 @@ if ($SelfTest) {
             @{ Rule = 'R08'; What = "'disabled' in a query"; From = 'fn_rbac_R_System(@UserSIDs)'; To = "fn_rbac_R_System('disabled')" }
             @{ Rule = 'R06'; What = 'footer removed'; From = 'Name="Footer"'; To = 'Name="NotFooter"' }
             @{ Rule = 'R10'; What = 'a used field not declared'; From = '<Field Name="ActivePercent"><DataField>ActivePercent</DataField></Field>'; To = '' }
+            @{ Rule = 'R10'; What = 'a chart field not declared'; Sample = 'Executive summary'; From = '<Field Name="Status"><DataField>Status</DataField></Field>'; To = '' }
+            @{ Rule = 'R11'; What = 'drillthrough to a report that does not exist'; Sample = 'Executive summary'; From = '<ReportName>Client health</ReportName>'; To = '<ReportName>Some other report</ReportName>' }
+            @{ Rule = 'R11'; What = 'drillthrough passes UserSIDs'; Sample = 'Executive summary'; From = '<Parameter Name="CollID">'; To = '<Parameter Name="UserSIDs"><Value>x</Value></Parameter><Parameter Name="CollID">' }
+            @{ Rule = 'R11'; What = 'drillthrough passes a parameter the target lacks'; Sample = 'Client health'; From = '<Parameter Name="DeviceName">'; To = '<Parameter Name="Colour"><Value>x</Value></Parameter><Parameter Name="DeviceName">' }
         )
-        $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ('l8lint-' + [guid]::NewGuid().ToString('N') + '.rdl')
+        $tmp = Join-Path $rdlDir ('l8lint-selftest-' + [guid]::NewGuid().ToString('N') + '.rdl')
         try {
             foreach ($c in $cases) {
-                if (-not $good.Contains($c.From)) { Add-Result FAIL "rdl: $($c.What)" $c.Rule 'sample report lacks the text to break'; continue }
+                $sampleName = if ($c.ContainsKey('Sample')) { $c.Sample } else { 'Fleet at a glance' }
+                $samplePath = Join-Path $rdlDir ($sampleName + '.rdl')
+                $good = if (Test-Path -LiteralPath $samplePath) { [System.IO.File]::ReadAllText($samplePath) } else { '' }
+                if (-not $good.Contains($c.From)) { Add-Result FAIL "rdl: $($c.What)" $c.Rule "$sampleName lacks the text to break"; continue }
                 [System.IO.File]::WriteAllText($tmp, $good.Replace($c.From, $c.To))
                 $rules = @(Test-RdlFile $tmp | ForEach-Object { $_.Substring(0, 3) } | Sort-Object -Unique)
                 if ($rules -contains $c.Rule) { Add-Result PASS "rdl: $($c.What)" $c.Rule 'caught' }

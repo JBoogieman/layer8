@@ -10,6 +10,10 @@
         dataset). Internal means nobody can pass them on a URL,
       - the collection picker (CollID, only collections the user may see),
       - a header with the collection and the data's newest time, and a footer with the Layer8 version.
+    A dataset shows as a table (default), a row of tiles, label/value properties or a bar chart (Show = 'Tiles',
+    'Properties', 'Bar'); a column or tile can drill through to another Layer8 report. Scope = 'Device' makes a
+    report about one device (a DeviceName parameter instead of the collection picker), and Parameters adds
+    report-specific choices; each dataset gets every parameter its SQL uses.
     The SQL comes from the .sql files unchanged, minus their header comment, so a query can't drift from its
     report. The built .rdl files are committed, so the reports work straight from a download.
 
@@ -38,20 +42,37 @@ $timeout = 300
 
 function X([string]$Text) { [System.Security.SecurityElement]::Escape($Text) }
 
+$bodyWidth = 10.0   # landscape letter less half-inch margins
+
+function New-Drill {
+    # Drillthrough to another Layer8 report in the same folder. Only report parameters a person could pick
+    # themselves are passed; the role-based ones never are (lint R11).
+    param([hashtable]$Drill)
+    if (-not $Drill) { return '' }
+    $px = ''
+    foreach ($k in ($Drill.Params.Keys | Sort-Object)) { $px += "<Parameter Name=`"$k`"><Value>$(X $Drill.Params[$k])</Value></Parameter>" }
+    "<ActionInfo><Actions><Action><Drillthrough><ReportName>$(X $Drill.Report)</ReportName><Parameters>$px</Parameters></Drillthrough></Action></Actions></ActionInfo>"
+}
+
 function New-Textbox {
     param([string]$Name, [string]$Value, [double]$Top, [double]$Left, [double]$Width, [double]$Height = 0.25,
           [string]$Size = '9pt', [string]$Weight = 'Normal', [string]$Color = '#222222', [string]$Format = '',
-          [string]$Back = '', [switch]$Border, [switch]$NoPosition, [string]$Align = '')
-    $style = "<FontFamily>Segoe UI</FontFamily><FontSize>$Size</FontSize><FontWeight>$Weight</FontWeight><Color>$Color</Color>"
+          [string]$Back = '', [switch]$Border, [switch]$NoPosition, [string]$Align = '', [string]$Action = '',
+          [string]$Hidden = '', [string]$VAlign = '', [switch]$NoGrow)
+    $style = "<FontFamily>Segoe UI</FontFamily><FontSize>$Size</FontSize><FontWeight>$Weight</FontWeight><Color>$(X $Color)</Color>"
     if ($Format) { $style += "<Format>$(X $Format)</Format>" }
+    if ($Action) { $style += '<TextDecoration>Underline</TextDecoration>' }
     $boxStyle = '<PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom>'
-    if ($Back) { $boxStyle += "<BackgroundColor>$Back</BackgroundColor>" }
+    if ($Back) { $boxStyle += "<BackgroundColor>$(X $Back)</BackgroundColor>" }
     if ($Border) { $boxStyle += '<Border><Color>#C8D3C8</Color><Style>Solid</Style></Border>' }
     if ($Align) { $boxStyle += "<TextAlign>$Align</TextAlign>" }
+    if ($VAlign) { $boxStyle += "<VerticalAlign>$VAlign</VerticalAlign>" }
     $position = if ($NoPosition) { '' } else { "<Top>$($Top)in</Top><Left>$($Left)in</Left><Height>$($Height)in</Height><Width>$($Width)in</Width>" }
     $paraStyle = if ($Align) { "<Style><TextAlign>$Align</TextAlign></Style>" } else { '<Style />' }
+    $grow = if ($NoGrow) { 'false' } else { 'true' }
+    $vis = if ($Hidden) { "<Visibility><Hidden>$(X $Hidden)</Hidden></Visibility>" } else { '' }
     @"
-<Textbox Name="$Name"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>$(X $Value)</Value><Style>$style</Style></TextRun></TextRuns>$paraStyle</Paragraph></Paragraphs>$position<Style>$boxStyle</Style></Textbox>
+<Textbox Name="$Name"><CanGrow>$grow</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>$(X $Value)</Value><Style>$style</Style></TextRun></TextRuns>$paraStyle</Paragraph></Paragraphs>$Action$vis$position<Style>$boxStyle</Style></Textbox>
 "@
 }
 
@@ -65,16 +86,93 @@ function New-Tablix {
         $w = if ($c.ContainsKey('Width')) { [double]$c.Width } else { 1.5 }
         $width += $w
         $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
-        $align = if ($fmt) { 'Right' } else { '' }
+        $align = if ($fmt -and $fmt -notmatch '^[gGdDtTfF]$') { 'Right' } else { '' }
+        $action = if ($c.ContainsKey('Drill')) { New-Drill $c.Drill } else { '' }
+        $color = if ($action) { '#1565C0' } else { '#222222' }
         $colXml += "<TablixColumn><Width>$($w)in</Width></TablixColumn>"
         $headXml += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_h_$($c.Field)" -Value $c.Header -Weight 'Bold' -Color '#FFFFFF' -Back '#2E7D32' -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
-        $detailXml += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_$($c.Field)" -Value "=Fields!$($c.Field).Value" -Format $fmt -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
+        $detailXml += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_$($c.Field)" -Value "=Fields!$($c.Field).Value" -Format $fmt -Border -NoPosition -Align $align -Action $action -Color $color) + '</CellContents></TablixCell>'
         $memberXml += '<TablixMember />'
     }
+    $empty = if ($DataSet.ContainsKey('EmptyText')) { $DataSet.EmptyText } else { 'No rows for this collection.' }
     $xml = @"
-<Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells>$detailXml</TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="$($name)_Details" /></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>No rows for this collection.</NoRowsMessage><DataSetName>$name</DataSetName><Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border></Style></Tablix>
+<Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells>$detailXml</TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="$($name)_Details" /></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$name</DataSetName><Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border></Style></Tablix>
 "@
-    [pscustomobject]@{ Xml = $xml; Width = $width }
+    [pscustomobject]@{ Xml = $xml; Width = $width; Height = 0.75; Fields = @($cols | ForEach-Object { $_.Field }) }
+}
+
+function New-Tiles {
+    # A row of big numbers from a one-row dataset. Colour: green at or past Target, amber up to Amber, red
+    # beyond; grey when the value is empty (the NoData text shows instead). No Target: plain slate.
+    param([hashtable]$DataSet, [double]$Top)
+    $name = $DataSet.Name
+    $tiles = @($DataSet.Tiles)
+    $gap = 0.1
+    $w = [math]::Round(($bodyWidth - $gap * ($tiles.Count - 1)) / $tiles.Count, 3)
+    $xml = ''; $fields = @(); $i = 0
+    foreach ($t in $tiles) {
+        $v = "First(Fields!$($t.Field).Value, `"$name`")"
+        $fields += $t.Field
+        $fmt = if ($t.ContainsKey('Format')) { $t.Format } else { 'N0' }
+        $suffix = if ($t.ContainsKey('Suffix')) { $t.Suffix } else { '' }
+        $noData = if ($t.ContainsKey('NoData')) { $t.NoData } else { 'no data' }
+        $valueExpr = "=IIf(IsNothing($v), `"$noData`", Format($v, `"$fmt`") & `"$suffix`")"
+        if ($t.ContainsKey('Target')) {
+            $higher = -not ($t.ContainsKey('LowerIsBetter') -and $t.LowerIsBetter)
+            $op = if ($higher) { '>=' } else { '<=' }
+            $back = "=IIf(IsNothing($v), `"#9E9E9E`", IIf($v $op $($t.Target), `"#2E7D32`", IIf($v $op $($t.Amber), `"#F9A825`", `"#C62828`")))"
+        } else { $back = '#455A64' }
+        $caption = $t.Caption
+        if ($t.ContainsKey('OfField')) {
+            $fields += $t.OfField
+            $caption = "=`"$($t.Caption) (`" & Format(First(Fields!$($t.OfField).Value, `"$name`"), `"N0`") & `" reporting)`""
+        }
+        $action = if ($t.ContainsKey('Drill')) { New-Drill $t.Drill } else { '' }
+        $left = [math]::Round($i * ($w + $gap), 3)
+        $xml += New-Textbox -Name "tile_$($t.Field)" -Value $valueExpr -Top $Top -Left $left -Width $w -Height 0.6 -Size '22pt' -Weight 'Bold' -Color '#FFFFFF' -Back $back -Align 'Center' -VAlign 'Middle' -Action $action -NoGrow
+        $xml += New-Textbox -Name "tile_$($t.Field)_caption" -Value $caption -Top ($Top + 0.6) -Left $left -Width $w -Height 0.4 -Size '8pt' -Color '#FFFFFF' -Back $back -Align 'Center' -Action $action -NoGrow
+        $i++
+    }
+    [pscustomobject]@{ Xml = $xml; Width = $bodyWidth; Height = 1.1; Fields = $fields }
+}
+
+function New-Properties {
+    # Label and value pairs from a one-row dataset, in two columns. EmptyText shows when the dataset has no row.
+    param([hashtable]$DataSet, [double]$Top)
+    $name = $DataSet.Name
+    $props = @($DataSet.Properties)
+    $half = [math]::Ceiling($props.Count / 2)
+    $xml = ''; $fields = @()
+    for ($i = 0; $i -lt $props.Count; $i++) {
+        $p = $props[$i]
+        $fields += $p.Field
+        $col = [math]::Floor($i / $half); $row = $i % $half
+        $left = $col * 5.1; $y = [math]::Round($Top + $row * 0.25, 3)
+        $fmt = if ($p.ContainsKey('Format')) { $p.Format } else { '' }
+        $hide = if ($DataSet.ContainsKey('EmptyText')) { "=CountRows(`"$name`") = 0" } else { '' }
+        $xml += New-Textbox -Name "$($name)_l_$($p.Field)" -Value $p.Label -Top $y -Left $left -Width 1.8 -Color '#555555' -NoGrow -Hidden $hide
+        $xml += New-Textbox -Name "$($name)_$($p.Field)" -Value "=First(Fields!$($p.Field).Value, `"$name`")" -Top $y -Left ($left + 1.8) -Width 3.1 -Weight 'Bold' -Format $fmt -NoGrow -Hidden $hide
+    }
+    $height = $half * 0.25
+    if ($DataSet.ContainsKey('EmptyText')) {
+        $xml += New-Textbox -Name "$($name)_empty" -Value $DataSet.EmptyText -Top $Top -Left 0 -Width $bodyWidth -Height 0.3 -Weight 'Bold' -Color '#C62828' -Back '#FFFFFF' -Hidden "=CountRows(`"$name`") > 0"
+    }
+    [pscustomobject]@{ Xml = $xml; Width = $bodyWidth; Height = $height + 0.1; Fields = $fields }
+}
+
+function New-BarChart {
+    # One horizontal bar per row, in the query's order, with the value printed on the bar.
+    param([hashtable]$DataSet, [double]$Top, [double]$Left = 0, [double]$Width = 4.9)
+    $name = $DataSet.Name
+    $c = $DataSet.Chart
+    $cat = $c.Category; $val = $c.Value
+    $height = if ($c.ContainsKey('Height')) { [double]$c.Height } else { 2.4 }
+    $axisOff = '<ChartMajorGridLines><Enabled>False</Enabled><Style><Border><Color>Gainsboro</Color></Border></Style></ChartMajorGridLines><ChartMinorGridLines><Style><Border><Color>Gainsboro</Color><Style>Dotted</Style></Border></Style></ChartMinorGridLines><ChartMinorTickMarks><Length>0.5</Length></ChartMinorTickMarks><CrossAt>NaN</CrossAt><Minimum>NaN</Minimum><Maximum>NaN</Maximum><ChartAxisScaleBreak><Style /></ChartAxisScaleBreak>'
+    $xml = @"
+<Chart Name="chart_$name"><ChartCategoryHierarchy><ChartMembers><ChartMember><Group Name="$($name)_Category"><GroupExpressions><GroupExpression>$(X $cat)</GroupExpression></GroupExpressions></Group><Label>$(X $cat)</Label></ChartMember></ChartMembers></ChartCategoryHierarchy><ChartSeriesHierarchy><ChartMembers><ChartMember><Label>$(X $c.Title)</Label></ChartMember></ChartMembers></ChartSeriesHierarchy><ChartData><ChartSeriesCollection><ChartSeries Name="$($name)_Series"><ChartDataPoints><ChartDataPoint><ChartDataPointValues><Y>=Sum(Fields!$val.Value)</Y></ChartDataPointValues><ChartDataLabel><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><UseValueAsLabel>true</UseValueAsLabel><Visible>true</Visible></ChartDataLabel><Style><Color>#2E7D32</Color></Style><ChartMarker><Style /></ChartMarker><DataElementOutput>Output</DataElementOutput></ChartDataPoint></ChartDataPoints><Type>Bar</Type><Style /><ChartEmptyPoints><Style /><ChartMarker><Style /></ChartMarker><ChartDataLabel><Style /></ChartDataLabel></ChartEmptyPoints><ValueAxisName>Primary</ValueAxisName><CategoryAxisName>Primary</CategoryAxisName><ChartSmartLabel><CalloutLineColor>Black</CalloutLineColor><MinMovingDistance>0pt</MinMovingDistance></ChartSmartLabel></ChartSeries></ChartSeriesCollection></ChartData><ChartAreas><ChartArea Name="Default"><ChartCategoryAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><ChartAxisTitle><Caption /><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle><Interval>1</Interval>$axisOff<Reverse>true</Reverse></ChartAxis></ChartCategoryAxes><ChartValueAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><ChartAxisTitle><Caption /><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle>$axisOff</ChartAxis></ChartValueAxes><Style><BackgroundColor>#FFFFFF</BackgroundColor></Style></ChartArea></ChartAreas><ChartLegends><ChartLegend Name="Default"><Hidden>true</Hidden><Style /><ChartLegendTitle><Caption /><Style /></ChartLegendTitle></ChartLegend></ChartLegends><ChartTitles><ChartTitle Name="Default"><Caption>$(X $c.Title)</Caption><Style><FontFamily>Segoe UI</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight></Style></ChartTitle></ChartTitles><Palette>BrightPastel</Palette><ChartBorderSkin><Style><BackgroundColor>Gray</BackgroundColor><BackgroundGradientType>None</BackgroundGradientType><Color>White</Color></Style></ChartBorderSkin><ChartNoDataMessage Name="NoDataMessage"><Caption>No devices</Caption><Style /></ChartNoDataMessage><DataSetName>$name</DataSetName><Top>$($Top)in</Top><Left>$($Left)in</Left><Height>$($height)in</Height><Width>$($Width)in</Width><Style><Border><Style>None</Style></Border></Style></Chart>
+"@
+    $fields = @([regex]::Matches($cat + ' ' + "Fields!$val.Value", 'Fields!(\w+)\.Value') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    [pscustomobject]@{ Xml = $xml; Width = $Width; Height = $height + 0.15; Fields = $fields }
 }
 
 function New-DataSet {
@@ -84,52 +182,106 @@ function New-DataSet {
     "<DataSet Name=`"$Name`"><Query><DataSourceName>$ds</DataSourceName><QueryParameters>$qp</QueryParameters><CommandText>$(X $Sql)</CommandText><Timeout>$timeout</Timeout></Query><Fields>$fx</Fields></DataSet>"
 }
 
+function New-ReportParameter {
+    # A parameter a person picks: Name, Prompt, optional Default and Values (@(value, label) pairs).
+    param([hashtable]$P)
+    $x = "<ReportParameter Name=`"$($P.Name)`"><DataType>String</DataType>"
+    if ($P.ContainsKey('Default')) { $x += "<DefaultValue><Values><Value>$(X $P.Default)</Value></Values></DefaultValue>" }
+    $x += "<Prompt>$(X $P.Prompt)</Prompt>"
+    if ($P.ContainsKey('Values')) {
+        $x += '<ValidValues><ParameterValues>' + ((@($P.Values) | ForEach-Object { "<ParameterValue><Value>$(X $_[0])</Value><Label>$(X $_[1])</Label></ParameterValue>" }) -join '') + '</ParameterValues></ValidValues>'
+    }
+    $x + '</ReportParameter>'
+}
+
 function Build-Report {
     param([string]$DefinitionPath)
     $def = Import-PowerShellDataFile -LiteralPath $DefinitionPath
+    $byDevice = $def.ContainsKey('Scope') -and $def.Scope -eq 'Device'
     $shared = Join-Path $root 'Queries\_Shared'
     $sets = @()
     $sets += New-DataSet -Name 'AdminID' -Sql (Read-Layer8Query (Join-Path $shared 'AdminID.sql')) -Params @('UserTokenSIDs') -Fields @('UserSIDs')
-    $sets += New-DataSet -Name 'Collections' -Sql (Read-Layer8Query (Join-Path $shared 'Collections.sql')) -Params @('UserSIDs') -Fields @('CollectionID', 'Label')
-    $sets += New-DataSet -Name 'CollectionInfo' -Sql (Read-Layer8Query (Join-Path $shared 'CollectionInfo.sql')) -Params @('UserSIDs', 'CollID') -Fields @('CollectionName', 'MemberCount')
+
+    # Parameters a person picks. Collection reports start with the collection picker; device reports with the name.
+    $picked = @()
+    if ($byDevice) { $picked += @{ Name = 'DeviceName'; Prompt = 'Device name' } }
+    else {
+        $sets += New-DataSet -Name 'Collections' -Sql (Read-Layer8Query (Join-Path $shared 'Collections.sql')) -Params @('UserSIDs') -Fields @('CollectionID', 'Label')
+        $sets += New-DataSet -Name 'CollectionInfo' -Sql (Read-Layer8Query (Join-Path $shared 'CollectionInfo.sql')) -Params @('UserSIDs', 'CollID') -Fields @('CollectionName', 'MemberCount')
+    }
+    if ($def.ContainsKey('Parameters')) { $picked += @($def.Parameters) }
 
     $body = ''
     $top = 0.0
-    $body += New-Textbox -Name 'Title' -Value $def.Name -Top $top -Left 0 -Width 7.5 -Height 0.4 -Size '16pt' -Weight 'Bold' -Color '#2E7D32'
+    $body += New-Textbox -Name 'Title' -Value $def.Name -Top $top -Left 0 -Width $bodyWidth -Height 0.4 -Size '16pt' -Weight 'Bold' -Color '#2E7D32'
     $top += 0.45
-    $body += New-Textbox -Name 'Scope' -Value '="Collection: " & First(Fields!CollectionName.Value, "CollectionInfo") & " (" & Parameters!CollID.Value & "), " & Format(First(Fields!MemberCount.Value, "CollectionInfo"), "N0") & " members"' -Top $top -Left 0 -Width 7.5
+    $scope = if ($byDevice) { '="Device: " & Parameters!DeviceName.Value' }
+             else { '="Collection: " & First(Fields!CollectionName.Value, "CollectionInfo") & " (" & Parameters!CollID.Value & "), " & Format(First(Fields!MemberCount.Value, "CollectionInfo"), "N0") & " members"' }
+    $body += New-Textbox -Name 'Scope' -Value $scope -Top $top -Left 0 -Width $bodyWidth
     $top += 0.25
     if ($def.ContainsKey('DataAsOf')) {
         $a = $def.DataAsOf
-        $body += New-Textbox -Name 'DataAsOf' -Value "=`"$($a.Label): `" & Format(First(Fields!$($a.Field).Value, `"$($a.DataSet)`"), `"g`")" -Top $top -Left 0 -Width 7.5 -Color '#555555'
+        $body += New-Textbox -Name 'DataAsOf' -Value "=`"$($a.Label): `" & Format(First(Fields!$($a.Field).Value, `"$($a.DataSet)`"), `"g`")" -Top $top -Left 0 -Width $bodyWidth -Color '#555555'
         $top += 0.25
     }
-    $body += New-Textbox -Name 'About' -Value $def.Description -Top $top -Left 0 -Width 7.5 -Color '#555555'
+    $body += New-Textbox -Name 'About' -Value $def.Description -Top $top -Left 0 -Width $bodyWidth -Color '#555555'
     $top += 0.4
-    $maxWidth = 7.5
+
+    $maxWidth = $bodyWidth
+    $chartLeft = $null; $chartHeight = 0   # bar charts sit two to a row
     foreach ($d in $def.DataSets) {
         $sql = Read-Layer8Query (Join-Path $root ('Queries\' + $d.Query))
-        $fields = @(@($d.Columns) | ForEach-Object { $_.Field })
-        # A field the header uses (DataAsOf) must be declared too, even if no column shows it.
-        if ($def.ContainsKey('DataAsOf') -and $def.DataAsOf.DataSet -eq $d.Name -and $fields -notcontains $def.DataAsOf.Field) { $fields += $def.DataAsOf.Field }
-        $sets += New-DataSet -Name $d.Name -Sql $sql -Params @('UserSIDs', 'CollID') -Fields $fields
-        $body += New-Textbox -Name "head_$($d.Name)" -Value $d.Heading -Top $top -Left 0 -Width 7.5 -Height 0.3 -Size '11pt' -Weight 'Bold'
-        $top += 0.32
-        $t = New-Tablix -DataSet $d -Top $top
-        $body += $t.Xml
-        if ($t.Width -gt $maxWidth) { $maxWidth = $t.Width }
-        $top += 0.75
+        $show = if ($d.ContainsKey('Show')) { $d.Show } else { 'Table' }
+        if ($show -ne 'Bar' -and $null -ne $chartLeft) { $top += $chartHeight; $chartLeft = $null }
+        $hasHeading = $d.ContainsKey('Heading') -and $show -ne 'Bar'
+        if ($hasHeading) {
+            $body += New-Textbox -Name "head_$($d.Name)" -Value $d.Heading -Top $top -Left 0 -Width $bodyWidth -Height 0.3 -Size '11pt' -Weight 'Bold'
+            $top += 0.32
+        }
+        switch ($show) {
+            'Table'      { $part = New-Tablix -DataSet $d -Top $top }
+            'Tiles'      { $part = New-Tiles -DataSet $d -Top $top }
+            'Properties' { $part = New-Properties -DataSet $d -Top $top }
+            'Bar' {
+                $left = if ($null -eq $chartLeft) { 0 } else { 5.1 }
+                $part = New-BarChart -DataSet $d -Top $top -Left $left
+                if ($null -eq $chartLeft) { $chartLeft = $left; $chartHeight = $part.Height } else { $top += [math]::Max($chartHeight, $part.Height); $chartLeft = $null }
+            }
+            default      { throw "$($def.Name): dataset $($d.Name) has an unknown Show '$show'." }
+        }
+        $fields = @($part.Fields)
+        if ($d.ContainsKey('ExtraFields')) { $fields += @($d.ExtraFields) }
+        # A field the header uses (DataAsOf) must be declared too, even if nothing else shows it.
+        if ($def.ContainsKey('DataAsOf') -and $def.DataAsOf.DataSet -eq $d.Name) { $fields += $def.DataAsOf.Field }
+        $fields = @($fields | Select-Object -Unique)
+        # Each dataset gets UserSIDs plus every picked parameter its SQL uses.
+        $params = @('UserSIDs')
+        foreach ($n in @('CollID') + @($picked | ForEach-Object { $_.Name })) { if ($sql -match "@$n\b" -and $params -notcontains $n) { $params += $n } }
+        $sets += New-DataSet -Name $d.Name -Sql $sql -Params $params -Fields $fields
+        $body += $part.Xml
+        if ($part.Width -gt $maxWidth) { $maxWidth = $part.Width }
+        if ($show -ne 'Bar') { $top += $part.Height + 0.15 }
     }
+    if ($null -ne $chartLeft) { $top += $chartHeight }
 
-    $footer = New-Textbox -Name 'Footer' -Value ('="Layer8 ' + $version + '  |  free and open source: github.com/JBoogieman/layer8  |  run " & Format(Globals!ExecutionTime, "g") & "  |  page " & Globals!PageNumber & " of " & Globals!TotalPages') -Top 0.05 -Left 0 -Width 7.5 -Color '#666666' -Size '8pt'
+    $footer = New-Textbox -Name 'Footer' -Value ('="Layer8 ' + $version + '  |  free and open source: github.com/JBoogieman/layer8  |  run " & Format(Globals!ExecutionTime, "g") & "  |  page " & Globals!PageNumber & " of " & Globals!TotalPages') -Top 0.05 -Left 0 -Width $bodyWidth -Color '#666666' -Size '8pt'
 
+    $pickedXml = @($picked | ForEach-Object { New-ReportParameter $_ })
+    $names = @('UserTokenSIDs', 'UserSIDs')
+    if (-not $byDevice) {
+        $pickedXml = @('<ReportParameter Name="CollID"><DataType>String</DataType><DefaultValue><Values><Value>SMS00001</Value></Values></DefaultValue><Prompt>Collection</Prompt><ValidValues><DataSetReference><DataSetName>Collections</DataSetName><ValueField>CollectionID</ValueField><LabelField>Label</LabelField></DataSetReference></ValidValues></ReportParameter>') + $pickedXml
+        $names += 'CollID'
+    }
+    $names += @($picked | ForEach-Object { $_.Name })
+    $cells = ''
+    for ($i = 0; $i -lt $names.Count; $i++) { $cells += "<CellDefinition><ColumnIndex>$i</ColumnIndex><RowIndex>0</RowIndex><ParameterName>$($names[$i])</ParameterName></CellDefinition>" }
     $params = @"
 <ReportParameters>
 <ReportParameter Name="UserTokenSIDs"><DataType>String</DataType><DefaultValue><Values><Value>=SrsResources.UserIdentity.GetUserSIDs(User!UserID)</Value></Values></DefaultValue></ReportParameter>
 <ReportParameter Name="UserSIDs"><DataType>String</DataType><DefaultValue><DataSetReference><DataSetName>AdminID</DataSetName><ValueField>UserSIDs</ValueField></DataSetReference></DefaultValue></ReportParameter>
-<ReportParameter Name="CollID"><DataType>String</DataType><DefaultValue><Values><Value>SMS00001</Value></Values></DefaultValue><Prompt>Collection</Prompt><ValidValues><DataSetReference><DataSetName>Collections</DataSetName><ValueField>CollectionID</ValueField><LabelField>Label</LabelField></DataSetReference></ValidValues></ReportParameter>
+$($pickedXml -join "`r`n")
 </ReportParameters>
-<ReportParametersLayout><GridLayoutDefinition><NumberOfColumns>3</NumberOfColumns><NumberOfRows>1</NumberOfRows><CellDefinitions><CellDefinition><ColumnIndex>0</ColumnIndex><RowIndex>0</RowIndex><ParameterName>UserTokenSIDs</ParameterName></CellDefinition><CellDefinition><ColumnIndex>1</ColumnIndex><RowIndex>0</RowIndex><ParameterName>UserSIDs</ParameterName></CellDefinition><CellDefinition><ColumnIndex>2</ColumnIndex><RowIndex>0</RowIndex><ParameterName>CollID</ParameterName></CellDefinition></CellDefinitions></GridLayoutDefinition></ReportParametersLayout>
+<ReportParametersLayout><GridLayoutDefinition><NumberOfColumns>$($names.Count)</NumberOfColumns><NumberOfRows>1</NumberOfRows><CellDefinitions>$cells</CellDefinitions></GridLayoutDefinition></ReportParametersLayout>
 "@
 
     $rdl = @"

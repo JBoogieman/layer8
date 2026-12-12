@@ -6,6 +6,9 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 
 | Report | What it shows | Tier |
 |---|---|---|
+| Executive summary | One page for management: devices, client health, patched, Windows 11 and BitLocker against targets, devices not seen in 30 days, Windows builds and client status. Click a tile for the detail. | default (BitLocker shows "no data" unless the Encryptable Volume inventory class is on) |
+| Client health | Every client in a collection with its status and last contact times, worst first; filter to inactive, failing or not seen in 30 days. Click a name for its one-pager. | default |
+| Device one-pager | Everything about one device: model, serial, Windows, users, client, firmware, TPM, BitLocker, disks, collections and programs. | default |
 | Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds | default |
 
 Tier **default** works on any site. **extra** needs something a stock site doesn't collect, named in the report's entry.

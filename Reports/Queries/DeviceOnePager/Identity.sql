@@ -1,0 +1,82 @@
+/*
+Purpose:    One row about one device, picked by name: who and what it is, its client, security basics,
+            and how many collections and programs it has. No row when the device doesn't exist or this
+            user's role can't see it (the report then says so).
+Parameters: @UserSIDs, @DeviceName
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @DeviceName nvarchar(256) = N'DEV02';
+Times:      CH_ClientSummary times: kind to check, see STYLE.md. LastBoot and WindowsInstalled come from
+            hardware inventory as the device reported them.
+Tier:       default (BitLocker needs the ENCRYPTABLE_VOLUME inventory class; without it it says no data)
+Notes:      Several records with one name (a rebuilt PC): the client record wins, then the newest.
+            Memory: COMPUTER_SYSTEM.TotalPhysicalMemory0 is in KB.
+*/
+WITH pick AS (
+    SELECT TOP (1) sys.ResourceID
+    FROM dbo.fn_rbac_R_System(@UserSIDs) AS sys
+    WHERE sys.Name0 = @DeviceName
+      AND ISNULL(sys.Obsolete0, 0) = 0
+      AND ISNULL(sys.Decommissioned0, 0) = 0
+    ORDER BY ISNULL(sys.Client0, 0) DESC, sys.ResourceID DESC
+)
+SELECT
+    sys.Name0 AS Device,
+    sys.ResourceID,
+    ISNULL(sys.Full_Domain_Name0, sys.Resource_Domain_OR_Workgr0) AS Domain,
+    cs.Manufacturer0 AS Manufacturer,
+    cs.Model0 AS Model,
+    bios.SerialNumber0 AS SerialNumber,
+    os.Caption0 AS OperatingSystem,
+    sys.Build01 AS Build,
+    os.InstallDate0 AS WindowsInstalled,
+    os.LastBootUpTime0 AS LastBoot,
+    CAST(cs.TotalPhysicalMemory0 / 1048576.0 AS decimal(6, 1)) AS MemoryGB,
+    pu.UniqueUserName AS PrimaryUser,
+    CASE WHEN sys.User_Name0 IS NULL THEN NULL
+         ELSE CONCAT(sys.User_Domain0 + N'\', sys.User_Name0) END AS LastUser,
+    cu.TopConsoleUser0 AS TopConsoleUser,
+    CASE WHEN sys.Client0 = 1 THEN N'Yes' ELSE N'No' END AS Client,
+    sys.Client_Version0 AS ClientVersion,
+    ISNULL(ch.ClientStateDescription, N'No health data') AS ClientState,
+    ch.LastActiveTime AS LastActive,
+    ch.LastPolicyRequest,
+    ch.LastHW AS LastHardwareInventory,
+    ch.LastSW AS LastSoftwareInventory,
+    ch.LastDDR AS LastHeartbeat,
+    CASE fw.UEFI0 WHEN 1 THEN N'UEFI' WHEN 0 THEN N'Legacy BIOS' END AS Firmware,
+    CASE fw.SecureBoot0 WHEN 1 THEN N'On' WHEN 0 THEN N'Off' END AS SecureBoot,
+    LEFT(tpm.SpecVersion0, CHARINDEX(N',', tpm.SpecVersion0 + N',') - 1) AS TpmVersion,
+    CASE bl.ProtectionStatus0 WHEN 1 THEN N'On' WHEN 0 THEN N'Off' ELSE N'no data' END AS BitLockerWindowsDrive,
+    (SELECT COUNT(*) FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
+     WHERE fcm.ResourceID = sys.ResourceID) AS Collections,
+    (SELECT COUNT(DISTINCT arp.DisplayName0) FROM dbo.fn_rbac_Add_Remove_Programs(@UserSIDs) AS arp
+     WHERE arp.ResourceID = sys.ResourceID) AS Programs
+FROM pick
+INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
+    ON sys.ResourceID = pick.ResourceID
+LEFT JOIN dbo.fn_rbac_GS_COMPUTER_SYSTEM(@UserSIDs) AS cs
+    ON cs.ResourceID = sys.ResourceID
+LEFT JOIN dbo.fn_rbac_GS_PC_BIOS(@UserSIDs) AS bios
+    ON bios.ResourceID = sys.ResourceID
+LEFT JOIN dbo.fn_rbac_GS_OPERATING_SYSTEM(@UserSIDs) AS os
+    ON os.ResourceID = sys.ResourceID
+LEFT JOIN dbo.fn_rbac_CH_ClientSummary(@UserSIDs) AS ch
+    ON ch.ResourceID = sys.ResourceID
+LEFT JOIN dbo.fn_rbac_GS_FIRMWARE(@UserSIDs) AS fw
+    ON fw.ResourceID = sys.ResourceID
+LEFT JOIN dbo.fn_rbac_GS_TPM(@UserSIDs) AS tpm
+    ON tpm.ResourceID = sys.ResourceID
+LEFT JOIN dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS cu
+    ON cu.ResourceID = sys.ResourceID
+OUTER APPLY (
+    SELECT TOP (1) umr.UniqueUserName
+    FROM dbo.fn_rbac_UserMachineRelationship(@UserSIDs) AS umr
+    WHERE umr.MachineResourceID = sys.ResourceID
+      AND umr.RelationActive = 1
+    ORDER BY umr.CreationTime DESC
+) AS pu
+OUTER APPLY (
+    SELECT TOP (1) ev.ProtectionStatus0
+    FROM dbo.fn_rbac_GS_ENCRYPTABLE_VOLUME(@UserSIDs) AS ev
+    WHERE ev.ResourceID = sys.ResourceID
+      AND ev.DriveLetter0 = LEFT(os.WindowsDirectory0, 2)
+) AS bl
