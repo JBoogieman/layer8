@@ -39,7 +39,7 @@ param(
         'fn_rbac_UpdateScanStatus', 'fn_rbac_UpdateState_Combined', 'fn_rbac_CombinedDeviceResources',
         'fn_rbac_DeploymentSummary', 'fn_rbac_CIAssignment', 'fn_rbac_AppIntentAssetData',
         'fn_rbac_AppDeploymentAssetDetails', 'fn_rbac_AppDeploymentErrorAssetDetails', 'fn_rbac_R_User',
-        'fn_rbac_GS_UPGRADE_EXPERIENCE_INDICATORS', 'fn_rbac_GS_SYSTEM_ENCLOSURE'
+        'fn_rbac_GS_UPGRADE_EXPERIENCE_INDICATORS', 'fn_rbac_LocalizedCIProperties_SiteLoc'
     ),
     # Name patterns listed (names only): to find the right function and the objects the L12 rule must ban.
     [string[]]$Patterns = @('%AppIntent%', '%AppDeployment%', '%DeploymentSummary%', '%ScanStatus%', '%UserMachine%',
@@ -78,6 +78,8 @@ try {
         if ($type[0].type.Trim() -in 'IF', 'TF') {
             try { $count = (Q "SELECT COUNT(*) AS n FROM dbo.$n('disabled')").Rows[0].n } catch { $count = "count failed: $($_.Exception.Message)" }
         }
+        $fargs = (Q "SELECT p.name AS pn, t.name AS typ FROM sys.parameters AS p JOIN sys.types AS t ON t.user_type_id = p.user_type_id WHERE p.object_id = OBJECT_ID(@n) AND p.parameter_id > 0 ORDER BY p.parameter_id" @{ '@n' = "dbo.$n" }).Rows | ForEach-Object { "$($_.pn) $($_.typ)" }
+        if (@($fargs).Count -gt 1) { $count = "$count; arguments: $(@($fargs) -join ', ')" }
         $md.Add("### $n ($count rows)"); $md.Add('')
         $md.Add((@($cols | ForEach-Object { "$($_.col) ($($_.typ))" }) -join ', ')); $md.Add('')
         Write-Host ("ok       {0,-40} {1,4} columns  {2} rows" -f $n, @($cols).Count, $count)
@@ -94,7 +96,8 @@ try {
 
     $md.Add('## Objects by name pattern (names only)'); $md.Add('')
     foreach ($pat in $Patterns) {
-        $hits = (Q "SELECT name + ' (' + RTRIM(type) + ')' AS n FROM sys.objects WHERE type IN ('U','V','IF','TF','FN') AND name LIKE @p ORDER BY name" @{ '@p' = $pat }).Rows | ForEach-Object { $_.n }
+        $hits = @()
+        try { $hits = (Q "SELECT name, type FROM sys.objects WHERE type IN ('U','V','IF','TF','FN') AND name LIKE @p ORDER BY name" @{ '@p' = $pat }).Rows | ForEach-Object { "$($_.name) ($($_.type.Trim()))" } } catch { $hits = @("failed: $($_.Exception.Message)") }
         $md.Add("- **$pat**: $(if (@($hits).Count) { @($hits) -join ', ' } else { 'none' })")
     }
     $md.Add('')
@@ -125,6 +128,9 @@ try {
             Write-Host "shape    $k"
         } catch { $md.Add("- **$k**: failed: $($_.Exception.Message)"); Write-Host "shape    $k failed" -ForegroundColor Yellow }
     }
+} catch {
+    $md.Add(''); $md.Add("**Stopped early:** $($_.Exception.Message)")
+    Write-Host "Stopped early: $($_.Exception.Message)" -ForegroundColor Yellow
 } finally { $conn.Close() }
 
 $dir = Join-Path $PSScriptRoot 'Results'
