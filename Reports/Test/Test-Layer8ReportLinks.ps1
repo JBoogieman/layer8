@@ -1,0 +1,96 @@
+<#
+.SYNOPSIS
+    Proves the addresses Layer8 > Reports opens work on the site's report server: built by Layer8's own code.
+
+.DESCRIPTION
+    Lab test, read-only (it only lists the Layer8 folder and renders reports). Loads Layer8.Device.dll (the built
+    copy in Build\Release, or -Layer8Device) and asks its ReportUrl class for each address the console menus open,
+    so the test can't drift from the console:
+      - the folder listing the console reads before opening a report (rs:Command=ListChildren) names every Layer8
+        report as >name<, the way ReportLinks looks for it,
+      - Device one-pager for -DeviceName, and Executive summary, Client health and Fleet at a glance for
+        All Systems, each render (as XML here; the console opens the same address as a page),
+      - a report that isn't in the folder isn't in the listing either (so the menu explains instead of opening).
+    Writes PASS/FAIL to the screen and Reports\Test\Results\Links-<time>.md. Exit code = FAILs.
+
+.PARAMETER SiteServer
+    The server with the SMS Provider.
+
+.PARAMETER DeviceName
+    A device for the one-pager. Default DEV02 (the lab's test client).
+
+.PARAMETER Layer8Device
+    Path to Layer8.Device.dll. Default: Build\Release\Layer8.Device.dll in the repo.
+
+.EXAMPLE
+    .\Reports\Test\Test-Layer8ReportLinks.ps1 -SiteServer cm01.lab.internal
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)][string]$SiteServer,
+    [string]$DeviceName = 'DEV02',
+    [string]$Layer8Device
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2.0
+$reports = Split-Path $PSScriptRoot -Parent
+. (Join-Path $reports 'Layer8Reports.Common.ps1')
+if ($PSVersionTable.PSEdition -eq 'Core') { throw 'Run this in Windows PowerShell 5.1 (powershell.exe).' }
+if (-not $Layer8Device) { $Layer8Device = Join-Path (Split-Path $reports -Parent) 'Build\Release\Layer8.Device.dll' }
+if (-not (Test-Path -LiteralPath $Layer8Device)) { throw "No $Layer8Device. Build Layer8 first (tools\Build-Layer8Msi.ps1) or pass -Layer8Device." }
+
+$results = New-Object System.Collections.Generic.List[object]
+function Add-Result([string]$Result, [string]$Check, [string]$Detail) {
+    $results.Add([pscustomobject]@{ Result = $Result; Check = $Check; Detail = $Detail })
+    Write-Host ("{0,-4} {1}  {2}" -f $Result, $Check, $Detail) -ForegroundColor (@{ PASS = 'Green'; FAIL = 'Red'; INFO = 'Gray' }[$Result])
+}
+
+# Only ReportUrl is used: it has nothing from the console in it, so the DLL loads without the console's own.
+$assembly = [Reflection.Assembly]::LoadFrom((Resolve-Path -LiteralPath $Layer8Device).Path)
+$reportUrl = $assembly.GetType('Layer8.Device.ReportUrl', $true)
+$site = Get-Layer8Site -SiteServer $SiteServer
+$point = @(Get-Layer8ReportingPoint -Site $site)[0]
+Add-Result INFO 'Layer8.Device.dll' "$Layer8Device, $($assembly.GetName().Version)"
+Add-Result INFO 'Reporting point' "$($point.ReportServerUri), root $($point.RootFolder)"
+
+function Get-Text([string]$Url) {
+    try {
+        $r = Invoke-WebRequest -Uri $Url -UseDefaultCredentials -UseBasicParsing -TimeoutSec 300
+        @{ Ok = $true; Text = [System.Text.Encoding]::UTF8.GetString($r.RawContentStream.ToArray()).TrimStart([char]0xFEFF); Error = '' }
+    } catch { @{ Ok = $false; Text = ''; Error = $_.Exception.Message } }
+}
+
+$listUrl = $reportUrl.GetMethod('ListFolder').Invoke($null, [object[]]@($point.ReportServerUri, $point.RootFolder))
+$listing = Get-Text $listUrl
+if (-not $listing.Ok) { Add-Result FAIL 'Folder listing' "$listUrl`: $($listing.Error)" }
+foreach ($name in $reportUrl.GetField('Reports').GetValue($null)) {
+    $html = [System.Net.WebUtility]::HtmlEncode($name)
+    if ($listing.Ok -and $listing.Text.IndexOf(">$html<", [StringComparison]::OrdinalIgnoreCase) -ge 0) { Add-Result PASS "Listing names $name" 'the menu will open it' }
+    else { Add-Result FAIL "Listing names $name" 'not found: the menu would say the reports aren''t deployed' }
+
+    $device = $reportUrl.GetMethod('IsDeviceReport').Invoke($null, [object[]]@($name))
+    $value = if ($device) { $DeviceName } else { 'SMS00001' }
+    $url = $reportUrl.GetMethod('Build').Invoke($null, [object[]]@($point.ReportServerUri, $point.RootFolder, $name, $value))
+    if ($url -match '(?i)UserSIDs|UserTokenSIDs') { Add-Result FAIL "$name address" "passes a role-based parameter: $url"; continue }
+    $r = Get-Text ($url + '&rs:Format=XML')
+    if (-not $r.Ok) { Add-Result FAIL "$name for $value" "$url`: $($r.Error)"; continue }
+    try { $x = [xml]$r.Text } catch { Add-Result FAIL "$name for $value" 'not XML'; continue }
+    if ($device) {
+        if ($x.DocumentElement.GetAttribute('Identity_Device') -eq $DeviceName) { Add-Result PASS "$name for $value" $url }
+        else { Add-Result FAIL "$name for $value" "rendered, but no device row: $url" }
+    } else { Add-Result PASS "$name for $value" $url }
+}
+if ($listing.Ok -and $listing.Text.IndexOf('>Not a Layer8 report<', [StringComparison]::OrdinalIgnoreCase) -lt 0) { Add-Result PASS 'Listing leaves out a report that isn''t there' 'the menu would explain instead of opening' }
+
+$fails = @($results | Where-Object Result -eq 'FAIL').Count
+$passes = @($results | Where-Object Result -eq 'PASS').Count
+$resultsDir = Join-Path $PSScriptRoot 'Results'
+if (-not (Test-Path -LiteralPath $resultsDir)) { $null = New-Item -ItemType Directory -Path $resultsDir }
+$stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+$md = @("# Layer8 report links test, $stamp", '', "$passes PASS, $fails FAIL. Site $($site.SiteCode), $($point.ReportServerUri).", '', '| Result | Check | Detail |', '|---|---|---|')
+$md += $results | ForEach-Object { "| $($_.Result) | $($_.Check) | $($_.Detail -replace '\|', '/') |" }
+$out = Join-Path $resultsDir "Links-$stamp.md"
+Set-Content -LiteralPath $out -Value $md -Encoding UTF8
+Write-Host "$passes PASS, $fails FAIL. Report: $out" -ForegroundColor $(if ($fails) { 'Red' } else { 'Green' })
+exit $fails
