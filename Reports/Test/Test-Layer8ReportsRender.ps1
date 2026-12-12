@@ -51,7 +51,13 @@ $point = @(Get-Layer8ReportingPoint -Site $site)[0]
 $folder = Get-Layer8ReportFolder -RootFolder $point.RootFolder
 $coll = Get-WmiObject -ComputerName $site.Provider -Namespace $site.Namespace -Class SMS_Collection -Filter "Name = '$($AnalystCollection -replace "'", "''")'" | Select-Object -First 1
 if (-not $coll) { throw "No collection named '$AnalystCollection'. Run the lab setup first." }
-if (-not $AnalystCredential) { $AnalystCredential = Get-Credential -Message 'The limited test user (e.g. LAB\l8analyst)' }
+if (-not $AnalystCredential) {
+    # Asked in this window, not with Get-Credential: its pop-up can open behind the console and stay stuck there.
+    $user = Read-Host 'Limited test user [LAB\l8analyst]'
+    if (-not $user) { $user = 'LAB\l8analyst' }
+    $pw = Read-Host "Password for $user" -AsSecureString
+    $AnalystCredential = New-Object System.Management.Automation.PSCredential($user, $pw)
+}
 Write-Host "Site $($site.SiteCode), $($point.ReportServerUri), folder $folder, limited user $($AnalystCredential.UserName) on '$AnalystCollection' ($($coll.CollectionID))." -ForegroundColor Cyan
 
 function Get-Render {
