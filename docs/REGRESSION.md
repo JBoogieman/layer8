@@ -483,7 +483,7 @@ Lab setup on DEV02 (thread's lab launchers, each asks first): `3 Make old profil
 
 ### AE. Layer8 > Reports (1.6.0)
 
-Files: `Layer8.Device/ReportLinks.cs`, `Layer8/ReportsOptionsControl.cs`, `Layer8/Layer8Settings.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`, `Extensions/Forms/Layer8Settings.xml`
+Files: `Layer8.Device/ReportLinks.cs`, `Layer8/ReportsOptionsControl.cs`, `Layer8/Layer8Settings.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`, `Extensions/Forms/Layer8Settings.xml`, `Reports/*`
 
 The menu opens the optional Layer8 reports (`Reports\`, deployed with `Deploy-Layer8Reports.ps1`) in the browser. Every build, the script's Library section checks the addresses (`ReportUrl.Build`): the device name or collection ID escaped, never `UserSIDs`, only Layer8's reports. `Reports\Test\Test-Layer8ReportLinks.ps1` builds the same addresses from the built DLL and renders them on the lab's report server, and checks the folder listing the menu reads names every report.
 

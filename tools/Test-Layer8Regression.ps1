@@ -2609,7 +2609,7 @@ $libraryChecks = {
         $refused = try { [void]$buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Some other report', 'X')); 'opened' } catch { 'refused' }
         Test-Same 'Reports: only Layer8 reports' 'refused' $refused
         $isUrl = Get-Method ($layer8.GetType('Layer8.Layer8Settings', $true)) 'IsReportServerUrl'
-        Test-Same 'Reports setting: takes an http or https address' 'True|True|False|False|False' ((@('http://cm01/ReportServer', 'https://rs.contoso.com/ReportServer', 'cm01', 'file://cm01/x', 'http://cm01/ReportServer?x=1') | ForEach-Object { $isUrl.Invoke($null, [object[]]@($_)) }) -join '|')
+        Test-Same 'Reports setting: takes an http or https address' 'True|True|False|False|False' ((@('http://cm01/ReportServer', 'https://rs.contoso.com/ReportServer', 'cm01', 'file://cm01/x', 'http://cm01/ReportServer?x=1') | ForEach-Object { $isUrl.Invoke($null, [object[]]@([string]$_)) }) -join '|')
     }
     catch {
         Add-Check FAIL 'The library checks stopped' "script error: $(Get-Message $_.Exception)"
@@ -6446,11 +6446,12 @@ function Test-Changes {
     Add-Result INFO 'Changed files' "$($changed.Count) since $base, the last commit that changed docs/STATUS.md (uncommitted work included)"
     if (-not $changed) { Add-Result INFO 'Checklist sections' 'nothing changed: the every-build steps only'; return }
 
-    # Sections are "### X. Title" headings with a "Files:" line of backquoted patterns (* matches across folders).
+    # Sections are "### X. Title" (or "### AD. Title", "### X1. Title") headings with a "Files:" line of backquoted
+    # patterns (* matches across folders). Before 1.6.0 a two-letter heading didn't count, so AD's Files line replaced W's.
     $sections = New-Object System.Collections.Generic.List[object]
     $current = $null
     foreach ($line in Get-Content -LiteralPath $checklist) {
-        if ($line -match '^### ([A-Z][0-9]*)\. (.+)$') {
+        if ($line -match '^### ([A-Z]{1,2}[0-9]*)\. (.+)$') {
             $current = [pscustomobject]@{ Id = $Matches[1]; Title = $Matches[2]; Patterns = @(); Files = New-Object System.Collections.Generic.List[string] }
             $sections.Add($current)
         }

@@ -11,6 +11,8 @@
       - Device one-pager for -DeviceName, and Executive summary, Client health and Fleet at a glance for
         All Systems, each render (as XML here; the console opens the same address as a page),
       - a report that isn't in the folder isn't in the listing either (so the menu explains instead of opening).
+    Runs in 32-bit Windows PowerShell (Layer8's DLLs are 32-bit like the console); started from 64-bit, it starts
+    itself again in 32-bit.
     Writes PASS/FAIL to the screen and Reports\Test\Results\Links-<time>.md. Exit code = FAILs.
 
 .PARAMETER SiteServer
@@ -37,6 +39,14 @@ Set-StrictMode -Version 2.0
 $reports = Split-Path $PSScriptRoot -Parent
 . (Join-Path $reports 'Layer8Reports.Common.ps1')
 if ($PSVersionTable.PSEdition -eq 'Core') { throw 'Run this in Windows PowerShell 5.1 (powershell.exe).' }
+# Layer8's DLLs are 32-bit, like the console: from 64-bit PowerShell, run again in the 32-bit one with the same arguments.
+if ([Environment]::Is64BitProcess) {
+    $ps32 = Join-Path $env:WINDIR 'SysWOW64\WindowsPowerShell\v1.0\powershell.exe'
+    $relaunch = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-SiteServer', $SiteServer, '-DeviceName', $DeviceName)
+    if ($Layer8Device) { $relaunch += @('-Layer8Device', $Layer8Device) }
+    & $ps32 @relaunch
+    exit $LASTEXITCODE
+}
 if (-not $Layer8Device) { $Layer8Device = Join-Path (Split-Path $reports -Parent) 'Build\Release\Layer8.Device.dll' }
 if (-not (Test-Path -LiteralPath $Layer8Device)) { throw "No $Layer8Device. Build Layer8 first (tools\Build-Layer8Msi.ps1) or pass -Layer8Device." }
 
