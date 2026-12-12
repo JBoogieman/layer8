@@ -19,7 +19,7 @@ From any Windows computer that can reach your site (Windows PowerShell 5.1, noth
 .\Reports\Deploy-Layer8Reports.ps1 -SiteServer <your site server>           # asks y/n, then uploads
 ```
 
-It finds your reporting point and its `ConfigMgr_<site>` folder from the site, uploads the reports into `ConfigMgr_<site>/Layer8`, and points them at the site's own data source. Run it again after an update. `-Uninstall` removes the Layer8 folder and nothing else.
+It finds your reporting point and its `ConfigMgr_<site>` folder from the site, uploads the reports into `ConfigMgr_<site>/Layer8`, and points them at the site's own data source. Run it again after an update. `-Uninstall` removes only the reports it installed; other reports in the Layer8 folder stay.
 
 ## Use the queries in SSMS
 

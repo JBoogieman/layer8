@@ -11,7 +11,7 @@
     uploads every report in Reports\Rdl (replacing older copies), points each at the site's data source and
     stamps its description with the Layer8 version. Safe to run again.
 
-    What it never touches: the site database, the built-in reports, any other folder, permissions (the Layer8
+    What it never touches: the site database, the built-in reports, other reports in the Layer8 folder, any other folder, permissions (the Layer8
     folder inherits ConfigMgr's report roles from ConfigMgr_<site>).
 
     Runs in Windows PowerShell 5.1 with nothing to install. Uses your own Windows sign-in; you need rights to
@@ -24,7 +24,8 @@
     Only if the site has several reporting points: which one, e.g. http://cm01/ReportServer.
 
 .PARAMETER Uninstall
-    Removes ConfigMgr_<site>/Layer8 and everything in it, after y/n.
+    Removes the reports this package installs from ConfigMgr_<site>/Layer8, after y/n. Other reports in that
+    folder stay; the folder goes only if it ends up empty.
 
 .PARAMETER Yes
     Don't ask; for scripted runs. Without it the script always asks before a change.
@@ -93,13 +94,21 @@ $folderType = $rs.GetItemType($folder)
 
 if ($Uninstall) {
     if ($folderType -eq 'Unknown') { Say "$folder isn't there. Nothing to remove." 'Green'; return }
-    $items = @($rs.ListChildren($folder, $true))
-    Say "Will delete $folder and its $($items.Count) item(s):" 'Yellow'
-    $items | ForEach-Object { Say "  $($_.Path)" }
-    if (-not $PSCmdlet.ShouldProcess($folder, 'Delete folder')) { return }
-    if (-not (Confirm-Step 'Delete it?')) { Say 'Nothing changed.'; return }
-    $rs.DeleteItem($folder)
-    Say "Deleted $folder." 'Green'
+    # Only the reports this package ships (Reports\Rdl). Anything else in the folder was put there by someone
+    # else and stays; the folder goes only if it ends up empty.
+    $ours = @(Get-ChildItem -LiteralPath (Join-Path $root 'Rdl') -Filter '*.rdl' | ForEach-Object { $_.BaseName })
+    $children = @($rs.ListChildren($folder, $false))
+    $mine = @($children | Where-Object { $_.TypeName -eq 'Report' -and $ours -contains $_.Name })
+    $theirs = @($children | Where-Object { -not ($_.TypeName -eq 'Report' -and $ours -contains $_.Name) })
+    if (-not $mine) { Say "None of Layer8's reports are in $folder. Nothing to remove." 'Green'; return }
+    Say "Will delete $($mine.Count) Layer8 report(s):" 'Yellow'
+    $mine | ForEach-Object { Say "  $($_.Path)" }
+    if ($theirs) { Say "Leaving $($theirs.Count) other item(s) in $folder alone: $(($theirs | ForEach-Object Name) -join ', ')" }
+    else { Say "Then the empty folder $folder." }
+    if (-not $PSCmdlet.ShouldProcess($folder, "Delete $($mine.Count) report(s)")) { return }
+    if (-not (Confirm-Step 'Delete them?')) { Say 'Nothing changed.'; return }
+    foreach ($m in $mine) { $rs.DeleteItem($m.Path); Say "Deleted $($m.Path)." 'Green' }
+    if (-not $theirs) { $rs.DeleteItem($folder); Say "Deleted $folder." 'Green' }
     return
 }
 
@@ -110,6 +119,11 @@ Say "Plan (Layer8 $version):" 'Yellow'
 if ($folderType -eq 'Unknown') { Say "  create folder $folder" }
 elseif ($folderType -ne 'Folder') { throw "$folder exists but is a $folderType, not a folder. Rename or remove it first." }
 else { Say "  folder $folder is there" }
+if ($folderType -eq 'Folder') {
+    $ourNames = @($files | ForEach-Object { $_.BaseName })
+    $others = @($rs.ListChildren($folder, $false) | Where-Object { $ourNames -notcontains $_.Name })
+    if ($others) { Say "  left alone: $(($others | ForEach-Object Name) -join ', ')" }
+}
 foreach ($f in $files) {
     $path = "$folder/$($f.BaseName)"
     $state = if ($folderType -eq 'Folder' -and $rs.GetItemType($path) -eq 'Report') { 'replace' } else { 'add' }
