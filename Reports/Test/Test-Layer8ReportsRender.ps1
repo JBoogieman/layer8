@@ -139,7 +139,8 @@ else {
     # The collection picker, as each user sees it.
     $picker = {
         param($Proxy)
-        $params = $Proxy.GetItemParameters($proof.Path, $null, $true, $null, $null)
+        # [NullString]::Value, not $null: PowerShell turns $null into "" for a string, which SSRS reads as a snapshot ID.
+        $params = $Proxy.GetItemParameters($proof.Path, [NullString]::Value, $true, $null, $null)
         $coll = $params | Where-Object { $_.Name -eq 'CollID' } | Select-Object -First 1
         @($coll.ValidValues | ForEach-Object { $_.Value })
     }
