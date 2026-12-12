@@ -795,6 +795,8 @@ Remote Tools > ----
 Remote Tools > Computer Management
 Remote Tools > Event Viewer
 Remote Tools > Services
+Reports
+Reports > Device one-pager
 ----
 Copy Device Info
 Copy Names
@@ -845,6 +847,10 @@ Power and Users
 Power and Users > Cancel Restart
 Power and Users > Restart Computer
 Power and Users > Send Message...
+Reports
+Reports > Executive summary
+Reports > Client health
+Reports > Fleet at a glance
 ----
 AD Cleanup Report
 Add Devices from a List...
@@ -856,8 +862,8 @@ Remove Devices from a List...
 Layer8 Settings...
 '@
 }
-# On one of the two menus only, by design. Every other item in a group both menus have is on both, in the same order.
-$oneMenuOnly = 'Retry All Failed Deployments'
+# On one of the two menus only, by design (a device report on devices, collection reports on collections). Every other item in a group both menus have is on both, in the same order.
+$oneMenuOnly = 'Retry All Failed Deployments', 'Device one-pager', 'Executive summary', 'Client health', 'Fleet at a glance'
 
 # Layer8's deployment menu: on Monitoring > Deployments for applications and packages, and on the Deployments tab of
 # task sequences, baselines, software update groups and software updates. Monitoring > Deployments shows updates, task
@@ -2592,6 +2598,18 @@ $libraryChecks = {
         $describeFailure = Get-Method ($device.GetType('Layer8.Device.DeviceProgressDialog', $true)) 'DescribeFailure'
         [object[]]$failure = @('DEV02', [Exception]::new(''), $false)
         Test-Same 'Progress dialog: a failure with no message names what failed' 'Error: Exception' $describeFailure.Invoke($null, $failure)
+
+        # Layer8 > Reports (1.6.0): the address each menu entry opens. Only the device name or collection ID goes on
+        # it, escaped; the role-based parameters never do (the report server applies the admin's own access).
+        $reportUrl = $device.GetType('Layer8.Device.ReportUrl', $true)
+        $buildUrl = Get-Method $reportUrl 'Build'
+        Test-Same 'Reports: device address' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8/Device%20one-pager&rs:Command=Render&DeviceName=DEV%2002' $buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer/', 'ConfigMgr_LAB', 'Device one-pager', 'DEV 02'))
+        Test-Same 'Reports: collection address' 'https://rs.contoso.com/ReportServer?/ConfigMgr_ABC/Layer8/Executive%20summary&rs:Command=Render&CollID=SMS00001' $buildUrl.Invoke($null, [object[]]@('https://rs.contoso.com/ReportServer', 'ConfigMgr_ABC', 'Executive summary', 'SMS00001'))
+        Test-Same 'Reports: a value with & or = stays one value' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8/Client%20health&rs:Command=Render&CollID=A%26UserSIDs%3Ddisabled' $buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Client health', 'A&UserSIDs=disabled'))
+        $refused = try { [void]$buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Some other report', 'X')); 'opened' } catch { 'refused' }
+        Test-Same 'Reports: only Layer8 reports' 'refused' $refused
+        $isUrl = Get-Method ($layer8.GetType('Layer8.Layer8Settings', $true)) 'IsReportServerUrl'
+        Test-Same 'Reports setting: takes an http or https address' 'True|True|False|False|False' ((@('http://cm01/ReportServer', 'https://rs.contoso.com/ReportServer', 'cm01', 'file://cm01/x', 'http://cm01/ReportServer?x=1') | ForEach-Object { $isUrl.Invoke($null, [object[]]@($_)) }) -join '|')
     }
     catch {
         Add-Check FAIL 'The library checks stopped' "script error: $(Get-Message $_.Exception)"
@@ -2679,6 +2697,11 @@ function Test-Settings {
     $reachable = 'off'
     if ($settings.CheckReachable) { $reachable = "on, $($settings.ReachableSeconds) s" }
     Add-Result INFO 'General' "$($settings.DevicesAtOnce) devices at once, ask above $($settings.ConfirmAbove), offline check $reachable, log level $($settings.LogLevel)"
+    $reportServer = $null
+    $layer8Key = Get-ItemProperty -LiteralPath 'HKCU:\SOFTWARE\Layer8' -ErrorAction SilentlyContinue
+    if ($layer8Key) { $reportServer = $layer8Key.ReportServerUrl }
+    if ($reportServer) { Add-Result WARN 'Reports: report server' "$reportServer, not the default (the site's own): clear it if a test set it" }
+    else { Add-Result PASS 'Reports: report server' "the site's own (the default)" }
 }
 
 # --- Devices -----------------------------------------------------------------------------------------------------------

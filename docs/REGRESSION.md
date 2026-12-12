@@ -98,13 +98,13 @@ Files: `Layer8.Device/HealthDashboard.cs`, `Layer8.Device/HealthCheck.cs`, `Laye
 
 ### B. Layer8 Settings
 
-Files: `Layer8/Layer8Settings.cs`, `Layer8/OptionsControl*`, `Layer8/HealthDashboardOptionsControl.cs`, `Layer8/ADCleanupOptionsControl.cs`, `Extensions/Forms/Layer8Settings.xml`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
+Files: `Layer8/Layer8Settings.cs`, `Layer8/OptionsControl*`, `Layer8/HealthDashboardOptionsControl.cs`, `Layer8/ADCleanupOptionsControl.cs`, `Layer8/ReportsOptionsControl.cs`, `Extensions/Forms/Layer8Settings.xml`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`
 
 Open it from a collection's Client Actions menu. Every change below is set back afterwards; the script's `-Since` run warns about one left changed.
 
 - [ ] **Open Log Folder** (General): Explorer opens Layer8's log folder.
 
-- [ ] **Tabs:** General, Health Dashboard and AD Cleanup Report. Health Dashboard shows the defaults (10 GB, 14 days, 7 days, 14 days, 14 days, build 26100), AD Cleanup Report shows 90 days, and Apply lights up after a change.
+- [ ] **Tabs:** General, Health Dashboard, AD Cleanup Report and Reports. Health Dashboard shows the defaults (10 GB, 14 days, 7 days, 14 days, 14 days, build 26100), AD Cleanup Report shows 90 days, and Apply lights up after a change.
 - [ ] **Long uptime:** set below the console's computer's uptime, the next dashboard counts that computer under Long uptime and not the second client. The page shows the new number when opened again. Set back to 14, the tile goes back to 0.
 - [ ] **Not reporting:** 3 saves and shows 3 when opened again. Set back to 7.
 - [ ] **Blue screens:** 30 saves, and the tile's hover text says "in the last 30 days". Set back to 14.
@@ -480,6 +480,18 @@ Lab setup on DEV02 (thread's lab launchers, each asks first): `3 Make old profil
 - [ ] **Changes something (a device): Delete on the Profiles tab.** Select L8Old1, Delete...: the question names it with its folder and last sign-out, No is the default. Yes: the status line says "L8Old1 deleted" and the tab reads again without it.
 - [ ] **Undo:** `9 Remove old profiles test`, Low disk back to 10, then -Since.
 - [ ] **Overview's battery:** on a laptop if there's one (read only), "health n%" matches the dashboard's Battery column.
+
+### AE. Layer8 > Reports (1.6.0)
+
+Files: `Layer8.Device/ReportLinks.cs`, `Layer8/ReportsOptionsControl.cs`, `Layer8/Layer8Settings.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`, `Extensions/Forms/Layer8Settings.xml`
+
+The menu opens the optional Layer8 reports (`Reports\`, deployed with `Deploy-Layer8Reports.ps1`) in the browser. Every build, the script's Library section checks the addresses (`ReportUrl.Build`): the device name or collection ID escaped, never `UserSIDs`, only Layer8's reports. `Reports\Test\Test-Layer8ReportLinks.ps1` builds the same addresses from the built DLL and renders them on the lab's report server, and checks the folder listing the menu reads names every report.
+
+- [ ] **Device:** right-click DEV02 > Layer8 > Reports > Device one-pager: the browser opens DEV02's one-pager. Same from a collection's member list.
+- [ ] **Collection:** right-click a device collection > Layer8 > Reports > Executive summary, Client health and Fleet at a glance: each opens on that collection.
+- [ ] **Not deployed:** with the reports removed (`Deploy-Layer8Reports.ps1 -Uninstall`, then deploy again after), each entry says the reports aren't on the report server yet and opens nothing.
+- [ ] **Settings:** Layer8 Settings > Reports takes `http://cm01/ReportServer`, refuses `cm01` with the console's red mark, and empty means the site's own. Set back to empty; the script's `-Since` run warns about one left set.
+- [ ] **The log:** each open logs the address it opened.
 
 ## Before tagging a release
 

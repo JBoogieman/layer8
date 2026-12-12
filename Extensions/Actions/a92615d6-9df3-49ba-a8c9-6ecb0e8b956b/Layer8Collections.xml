@@ -513,6 +513,57 @@
         </ActionDescription>
       </ActionGroups>
     </ActionDescription>
+    <ActionDescription Class="Group" SelectionMode="Single" DisplayName="Reports" MnemonicDisplayName="Reports" Description="Layer8 reports about this collection, opened in your browser from the site&apos;s report server" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
+      <ShowOn>
+        <string>DefaultHomeTab</string>
+        <string>ContextMenu</string>
+      </ShowOn>
+      <ImagesDescription>
+        <ResourceAssembly>
+          <Assembly>Layer8.dll</Assembly>
+          <Type>Layer8.Properties.Resources.resources</Type>
+        </ResourceAssembly>
+        <ImageResourceName>tools</ImageResourceName>
+      </ImagesDescription>
+      <ActionGroups>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Executive summary" MnemonicDisplayName="Executive summary" Description="The collection on one page for management: health, patching, Windows 11, BitLocker against targets (Layer8 reports, in your browser)">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ReportLinks</Type>
+            <Method>Open</Method>
+          </ActionAssembly>
+          <DialogId>Executive summary</DialogId>
+        </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Client health" MnemonicDisplayName="Client health" Description="Every client in the collection with its status and last contact, worst first (Layer8 reports, in your browser)">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ReportLinks</Type>
+            <Method>Open</Method>
+          </ActionAssembly>
+          <DialogId>Client health</DialogId>
+        </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Fleet at a glance" MnemonicDisplayName="Fleet at a glance" Description="Client devices in the collection, active and inactive, and their Windows builds (Layer8 reports, in your browser)">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ReportLinks</Type>
+            <Method>Open</Method>
+          </ActionAssembly>
+          <DialogId>Fleet at a glance</DialogId>
+        </ActionDescription>
+      </ActionGroups>
+    </ActionDescription>
     <ActionDescription Class="Separator">
       <ShowOn>
         <string>ContextMenu</string>
