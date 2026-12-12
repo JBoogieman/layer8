@@ -4,7 +4,7 @@
 
 .DESCRIPTION
     Lab test, read-only (it only renders reports; nothing is saved on the server).
-    For every report in ConfigMgr_<site>/Layer8:
+    For every report in ConfigMgr_<site>/Layer8 that's one of ours (in Reports\Rdl; others are listed, not tested):
       - renders as XML, CSV and PDF as you, for All Systems (SMS00001): each must come back without an error.
     For Fleet at a glance, the role-based access checks, as the limited user (-AnalystCredential, e.g.
     LAB\l8analyst, a Read-only Analyst limited to one collection):
@@ -70,7 +70,7 @@ function Get-Render {
     try {
         $r = Invoke-WebRequest @req
         $bytes = $r.RawContentStream.ToArray()
-        @{ Ok = $true; Bytes = $bytes; Text = [System.Text.Encoding]::UTF8.GetString($bytes); Error = '' }
+        @{ Ok = $true; Bytes = $bytes; Text = [System.Text.Encoding]::UTF8.GetString($bytes).TrimStart([char]0xFEFF); Error = '' }
     } catch {
         $msg = $_.Exception.Message
         $resp = $null
@@ -90,7 +90,11 @@ function Get-ValidDevices([string]$XmlText) {
 }
 
 $rs = New-Layer8SsrsProxy -ReportServerUri $point.ReportServerUri
-$items = @($rs.ListChildren($folder, $false) | Where-Object { $_.TypeName -eq 'Report' })
+# Only Layer8's own reports (the ones in Reports\Rdl); anything else in the folder is someone else's.
+$ours = @(Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filter '*.rdl' | ForEach-Object { $_.BaseName })
+$items = @($rs.ListChildren($folder, $false) | Where-Object { $_.TypeName -eq 'Report' -and $ours -contains $_.Name })
+$others = @($rs.ListChildren($folder, $false) | Where-Object { $_.TypeName -eq 'Report' -and $ours -notcontains $_.Name })
+if ($others) { Add-Result INFO 'Other reports in the folder, not tested' (($others | ForEach-Object Name) -join ', ') }
 if (-not $items) { throw "No reports in $folder. Deploy them first." }
 
 foreach ($item in $items) {
