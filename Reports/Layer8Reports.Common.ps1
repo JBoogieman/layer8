@@ -51,6 +51,10 @@ function New-Layer8SsrsProxy {
     param([Parameter(Mandatory)][string]$ReportServerUri)
     $proxy = New-WebServiceProxy -Uri "$ReportServerUri/ReportService2010.asmx?wsdl" -UseDefaultCredential -ErrorAction Stop
     $proxy.Url = "$ReportServerUri/ReportService2010.asmx"
+    # Set the sign-in on the instance too: New-WebServiceProxy caches per URL within a PowerShell window, and in
+    # the lab a deploy after the render test went out as the test's limited user (Dec 11, 2026).
+    $proxy.UseDefaultCredentials = $true
+    $proxy.Credentials = [System.Net.CredentialCache]::DefaultNetworkCredentials
     $proxy.Timeout = 300000
     $proxy
 }
