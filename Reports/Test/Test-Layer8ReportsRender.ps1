@@ -147,6 +147,10 @@ else {
     $minePicker = & $picker $rs
     $analystRs = New-WebServiceProxy -Uri "$($point.ReportServerUri)/ReportService2010.asmx?wsdl" -Credential $AnalystCredential
     $analystRs.Url = "$($point.ReportServerUri)/ReportService2010.asmx"
+    # Set the sign-in on the instance: New-WebServiceProxy caches the proxy per URL, and a second call for the
+    # same URL kept the first call's (your) sign-in, so the picker came back as yours.
+    $analystRs.UseDefaultCredentials = $false
+    $analystRs.Credentials = $AnalystCredential.GetNetworkCredential()
     try {
         $theirPicker = & $picker $analystRs
         if ($theirPicker.Count -lt $minePicker.Count -and $theirPicker -notcontains 'SMS00001') { Add-Result PASS 'Limited user, collection picker' "$($theirPicker.Count) collection(s) vs your $($minePicker.Count); no All Systems" }
