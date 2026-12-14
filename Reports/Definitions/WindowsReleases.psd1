@@ -3,7 +3,7 @@
     Name        = 'Windows releases'
     Description = 'The Windows release each device in a collection runs, against a target release (by default the one Windows offers most of them): which devices are behind, and why, from Windows'' own upgrade check on each device. By release, and by model family and generation. Click a family to open it. Servers and LTSC devices are never counted as behind.'
     Parameters  = @(
-        @{ Name = 'TargetBuild'; Prompt = 'Target release'; Default = '0'; ValuesQuery = 'WindowsReleases\Targets.sql' }
+        @{ Name = 'TargetBuild'; Prompt = 'Target release'; ValuesQuery = 'WindowsReleases\Targets.sql' }
     )
     DataSets    = @(
         @{
