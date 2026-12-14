@@ -4732,10 +4732,11 @@ function Test-Tools {
             if ($call.State -eq 'Skipped') { Add-Result FAIL $check 'skipped as not a computer name'; continue }
             # Warranty reads only the site, so an offline device answers like any other.
             if ($tool -eq 'Warranty') { Test-WarrantyColumns $check $row.Device $call; continue }
-            if (($tool -eq 'RecentSignIns' -or $tool -eq 'WhyNotPatched') -and $row.State -eq 'Offline') {
-                # An offline device gets the site's answer, labelled as the site's, not just "Offline".
+            if (($tool -eq 'RecentSignIns' -or $tool -eq 'WhyNotPatched' -or $tool -eq 'CheckPendingRestart') -and $row.State -eq 'Offline') {
+                # An offline device gets the site's answer, labelled as the site's, not just "Offline" (Check Pending
+                # Restart since 1.5.0: the site's restart flags from ClientState).
                 $source = "$(@($call.Cells | Where-Object Column -eq 'Source' | ForEach-Object Text) -join '')"
-                if ($call.State -eq 'Completed' -and $call.Text -ne 'Online' -and $source -like 'Site*') { Add-Result PASS $check "$($call.Text); $source" }
+                if ($call.State -in 'Completed', 'Offline' -and $call.Text -ne 'Online' -and $source -like 'Site*') { Add-Result PASS $check "$($call.Text); $source" }
                 else { Add-Result FAIL $check "expected why it's offline and the site's answer, got '$($call.Text)', Source '$source'" }
                 continue
             }
@@ -6045,6 +6046,14 @@ function Test-InstallMany {
     $deviceId = 0
     if ($record.Count -eq 1) { $deviceId = [int]$record[0].ResourceID } else { Add-Result WARN "Install many: $InstallDevice" "not one site record ($($record.Count)): the device checks are skipped" }
     $device = $(if ($deviceId) { $InstallDevice } else { '' })
+    # An offline device would cost minutes of DCOM timeouts (about 9 in the 1.5.0 run with DEV02 off): look first, and
+    # skip the checks that read the device itself. The site-side checks still run.
+    $reachable = $false
+    if ($deviceId) {
+        $tcp = New-Object System.Net.Sockets.TcpClient
+        try { $reachable = $tcp.BeginConnect($InstallDevice, 135, $null, $null).AsyncWaitHandle.WaitOne(3000) -and $tcp.Connected } catch { $reachable = $false } finally { $tcp.Close() }
+        if (-not $reachable) { Add-Result SKIP "Install many: $InstallDevice" 'offline (port 135 doesn''t answer): the checks that read the device are skipped'; $device = '' }
+    }
 
     # Security: ExecuteProgram, which starts a task sequence on a device, is only called from the run, and the run
     # only after the questions; a wiping one's question is the typed name (read from the code, nothing run).
@@ -6072,7 +6081,7 @@ function Test-InstallMany {
     $myApps = @{}
     $myPrograms = @{}
     $programSource = ''
-    if ($deviceId) {
+    if ($deviceId -and $reachable) {
         $session = $null
         try {
             $session = New-CimSession -ComputerName $InstallDevice -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60

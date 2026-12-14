@@ -16,6 +16,8 @@ Right-click a device or a collection, pick **Layer8**, and check or fix every de
 
 That's the approved console extension, and it's the right choice for most sites. There's also an MSI. [INSTALL.md](docs/INSTALL.md) explains both, with screenshots, signing the cab, rolling it out to every console, and what to do when the menus don't show up.
 
+**Reports (optional):** download `Layer8-Reports-<version>.zip` too, unzip it, and run `.\Reports\Deploy-Layer8Reports.ps1 -SiteServer <your site server>`. It finds your reporting point and asks before it uploads anything ([details](Reports/README.md#install)).
+
 ## Upgrading
 
 - **Cab:** import the newer cab the same way, **approve it again** (every new version needs approving), then click **Install** on each console, or let **Enable Notifications** or **Require Extension** do it.
@@ -42,6 +44,7 @@ Each item links to [the tour](docs/TOUR.md), which has a screenshot and the deta
 - **[Deployments](docs/TOUR.md#deployments) and [collections](docs/TOUR.md#collections):** Deployment Status (every device and where it stands, exportable), Why Isn't It Installed?, Retry Failed Devices, Copy Failed Devices with error codes, Quick Deployment, and Add or Remove Devices from a List.
 - **[Driver packages](docs/TOUR.md#driver-packages):** Dell (.cab and .exe), HP and Lenovo driver packs, the Driver Grabber and the importers.
 - **Error Lookup**, and **[Layer8 Settings](docs/TOUR.md#settings)** for how many devices to contact at once, thresholds and logging, exported to one file so every admin's console matches.
+- **[Reports](Reports/README.md):** 15 free SSRS reports for management and for you, built only on the site database's own views with ConfigMgr's role-based access: an executive summary, client health, patching, application deployments, Windows releases, BitLocker and TPM, installed software, hardware age and more. They install into your existing reporting point with one script, and **Layer8 > Reports** on a device or collection opens them already filtered. Optional and a separate download, so nothing changes if you only want the console tools.
 
 ![Right-click All Systems, Layer8, Health Dashboard: tiles count what needs attention; click BitLocker off to see just those two devices, then open Windows Security for one to see why](docs/images/readme-health-dashboard.gif)
 
@@ -56,7 +59,7 @@ Each item links to [the tour](docs/TOUR.md), which has a screenshot and the deta
 | [CONTRIBUTING.md](CONTRIBUTING.md) | Building from source, the developer install and testing |
 | [SUPPORT.md](SUPPORT.md) | Where to ask, report a bug or request a feature |
 | [SECURITY.md](SECURITY.md) | Report a security problem privately |
-| [layer8-reports](https://github.com/JBoogieman/layer8-reports) | The companion ConfigMgr reports: fleet by model, boot times and crashes, hardware lifecycle and more |
+| [Reports/README.md](Reports/README.md) | The reports: what each shows, installing them, and running their queries in SSMS |
 
 ## Get help
 

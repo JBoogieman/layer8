@@ -2,8 +2,11 @@
 # Read-only: nothing here changes a site, a report server or a database.
 
 function Get-Layer8Version {
-    # The version the reports are stamped with: AssemblyInformationalVersion from SharedAssemblyInfo.cs.
+    # The version the reports are stamped with: AssemblyInformationalVersion from SharedAssemblyInfo.cs in the repo,
+    # or Reports\version.txt in the reports download (tools\New-Layer8ReportsZip.ps1 writes it; there's no .cs there).
     param([string]$RepoRoot)
+    $txt = Join-Path $RepoRoot 'Reports\version.txt'
+    if (Test-Path -LiteralPath $txt) { return ([System.IO.File]::ReadAllText($txt)).Trim() }
     $path = Join-Path $RepoRoot 'SharedAssemblyInfo.cs'
     $m = [regex]::Match([System.IO.File]::ReadAllText($path), 'AssemblyInformationalVersion\("([^"]+)"\)')
     if (-not $m.Success) { throw "No AssemblyInformationalVersion in $path" }

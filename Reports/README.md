@@ -28,14 +28,17 @@ Six of these came from the separate layer8-reports project, which they replace: 
 
 ## Install
 
-From any Windows computer that can reach your site (Windows PowerShell 5.1, nothing to install), as a ConfigMgr admin who may manage reports:
+Download `Layer8-Reports-<version>.zip` from [Layer8's releases](https://github.com/JBoogieman/layer8/releases) and unzip it. Then, from any Windows computer that can reach your site (Windows PowerShell 5.1, nothing to install), as a ConfigMgr admin who may manage reports, in the unzipped folder:
 
 ```powershell
+Get-ChildItem -Recurse | Unblock-File                                       # files from the internet are blocked until you do
 .\Reports\Deploy-Layer8Reports.ps1 -SiteServer <your site server> -WhatIf   # shows what it would do
 .\Reports\Deploy-Layer8Reports.ps1 -SiteServer <your site server>           # asks y/n, then uploads
 ```
 
 It finds your reporting point and its `ConfigMgr_<site>` folder from the site, uploads the reports into `ConfigMgr_<site>/Layer8`, and points them at the site's own data source. Run it again after an update. `-Uninstall` removes only the reports it installed; other reports in the Layer8 folder stay.
+
+Once they're deployed, the Layer8 console extension's **Layer8 > Reports** menu (on a device, its collection members, or a device collection) opens them in your browser, already on what you right-clicked. **All Layer8 reports...** opens the Layer8 folder in your report portal. Without the reports, the menu says how to get them.
 
 ## Use the queries in SSMS
 
