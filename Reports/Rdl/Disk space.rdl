@@ -93,6 +93,7 @@ Points AS (
         FROM dbo.fn_rbac_GS_LOGICAL_DISK(@UserSIDs) AS d
         CROSS JOIN Settings AS s
         WHERE d.DeviceID0 = N&apos;C:&apos; AND d.TimeStamp &gt;= DATEADD(DAY, -s.Days, GETDATE())
+          AND d.ResourceID IN (SELECT m.ResourceID FROM Members AS m)
     ) AS p
     CROSS JOIN Settings AS s
 ),

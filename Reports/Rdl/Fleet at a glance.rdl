@@ -19,7 +19,7 @@ WHERE col.CollectionID = @CollID</CommandText><Timeout>300</Timeout></Query><Fie
 <DataSet Name="Summary"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@CollID"><Value>=Parameters!CollID.Value</Value></QueryParameter></QueryParameters><CommandText>SELECT
     COUNT(*) AS ValidDevices,
     SUM(CASE WHEN ch.ClientActiveStatus = 1 THEN 1 ELSE 0 END) AS Active,
-    SUM(CASE WHEN ch.ClientActiveStatus = 0 THEN 1 ELSE 0 END) AS Inactive,
+    SUM(CASE WHEN ch.ResourceID IS NOT NULL AND ISNULL(ch.ClientActiveStatus, 0) &lt;&gt; 1 THEN 1 ELSE 0 END) AS Inactive,
     SUM(CASE WHEN ch.ResourceID IS NULL THEN 1 ELSE 0 END) AS NoHealthData,
     CAST(100.0 * SUM(CASE WHEN ch.ClientActiveStatus = 1 THEN 1 ELSE 0 END)
          / NULLIF(COUNT(*), 0) AS decimal(5, 1)) AS ActivePercent,

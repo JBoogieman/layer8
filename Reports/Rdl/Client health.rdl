@@ -38,12 +38,12 @@ WHERE fcm.CollectionID = @CollID
   AND ISNULL(sys.Obsolete0, 0) = 0
   AND ISNULL(sys.Decommissioned0, 0) = 0
   AND (   @Filter = N&apos;All&apos;
-       OR (@Filter = N&apos;Inactive&apos; AND (ch.ResourceID IS NULL OR ch.ClientActiveStatus = 0))
+       OR (@Filter = N&apos;Inactive&apos; AND ISNULL(ch.ClientActiveStatus, 0) &lt;&gt; 1)
        OR (@Filter = N&apos;Failing&apos; AND ch.ClientStateDescription LIKE N&apos;%/Fail%&apos;)
        OR (@Filter = N&apos;NotSeen30&apos; AND ch.LastActiveTime &lt; DATEADD(DAY, -30, GETUTCDATE())))
 ORDER BY
     CASE WHEN ch.ResourceID IS NULL THEN 0
-         WHEN ch.ClientActiveStatus = 0 THEN 1
+         WHEN ISNULL(ch.ClientActiveStatus, 0) &lt;&gt; 1 THEN 1
          WHEN ch.ClientStateDescription LIKE N&apos;%/Fail%&apos; THEN 2 ELSE 3 END,
     ch.LastActiveTime,
     sys.Name0

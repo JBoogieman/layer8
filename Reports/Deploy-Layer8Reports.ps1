@@ -78,7 +78,9 @@ if ($ReportServerUri) {
 } elseif ($points.Count -gt 1) {
     for ($i = 0; $i -lt $points.Count; $i++) { Say ("  {0}. {1} ({2})" -f ($i + 1), $points[$i].ReportServerUri, $points[$i].Server) }
     $pick = Read-Host 'Which reporting point? Number'
-    $point = $points[[int]$pick - 1]
+    $n = 0
+    if (-not [int]::TryParse($pick, [ref]$n) -or $n -lt 1 -or $n -gt $points.Count) { throw "No reporting point number $pick. Nothing changed." }
+    $point = $points[$n - 1]
 } else { $point = $points[0] }
 if (-not $point.ReportServerUri -or -not $point.RootFolder) { throw "The reporting point on $($point.Server) has no report server URL or folder in its settings." }
 $folder = Get-Layer8ReportFolder -RootFolder $point.RootFolder
@@ -162,5 +164,5 @@ foreach ($f in $files) {
         Say "FAILED $($path): $($_.Exception.Message)" 'Red'
     }
 }
-if ($failed) { Say "$failed report(s) failed. Nothing else was changed." 'Red'; exit 1 }
+if ($failed) { Say "$failed of $($files.Count) report(s) failed; the others are uploaded. Fix the cause and run this again." 'Red'; exit 1 }
 Say "Done. Open them in the console under Monitoring > Reporting > Reports > Layer8, or at $($point.ReportServerUri)?$folder" 'Green'

@@ -53,7 +53,7 @@ r AS (
 SELECT
     r.Device,
     ISNULL(r.OsDrive, N'') AS WindowsDrive,
-    CASE r.Protection WHEN 1 THEN N'On' WHEN 0 THEN N'Off' ELSE N'no data' END AS BitLocker,
+    CASE r.Protection WHEN 1 THEN N'On' WHEN 0 THEN N'Off' WHEN 2 THEN N'Unknown' ELSE N'no data' END AS BitLocker,
     CASE r.BdMethod WHEN 0 THEN N'None' WHEN 1 THEN N'AES 128 with diffuser' WHEN 2 THEN N'AES 256 with diffuser'
                     WHEN 3 THEN N'AES 128' WHEN 4 THEN N'AES 256' WHEN 5 THEN N'Hardware' WHEN 6 THEN N'XTS-AES 128'
                     WHEN 7 THEN N'XTS-AES 256' ELSE N'' END AS EncryptionMethod,

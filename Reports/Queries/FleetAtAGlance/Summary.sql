@@ -11,7 +11,7 @@ Notes:      Valid = a client record that isn't obsolete or decommissioned (STYLE
 SELECT
     COUNT(*) AS ValidDevices,
     SUM(CASE WHEN ch.ClientActiveStatus = 1 THEN 1 ELSE 0 END) AS Active,
-    SUM(CASE WHEN ch.ClientActiveStatus = 0 THEN 1 ELSE 0 END) AS Inactive,
+    SUM(CASE WHEN ch.ResourceID IS NOT NULL AND ISNULL(ch.ClientActiveStatus, 0) <> 1 THEN 1 ELSE 0 END) AS Inactive,
     SUM(CASE WHEN ch.ResourceID IS NULL THEN 1 ELSE 0 END) AS NoHealthData,
     CAST(100.0 * SUM(CASE WHEN ch.ClientActiveStatus = 1 THEN 1 ELSE 0 END)
          / NULLIF(COUNT(*), 0) AS decimal(5, 1)) AS ActivePercent,

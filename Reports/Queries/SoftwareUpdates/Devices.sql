@@ -21,15 +21,15 @@ WITH dev AS (
 ),
 upd AS (
     SELECT ucs.ResourceID,
-           SUM(CASE WHEN ucs.Status = 2 THEN 1 ELSE 0 END) AS MissingRequired,
-           SUM(CASE WHEN ucs.Status = 2 AND ci.IsDeployed = 1 THEN 1 ELSE 0 END) AS MissingDeployed
+           SUM(CASE WHEN ucs.Status = 2 AND ci.IsExpired = 0 THEN 1 ELSE 0 END) AS MissingRequired,
+           SUM(CASE WHEN ucs.Status = 2 AND ci.IsDeployed = 1 AND ci.IsExpired = 0 THEN 1 ELSE 0 END) AS MissingDeployed
     FROM dev
     INNER JOIN dbo.fn_rbac_UpdateComplianceStatus(@UserSIDs) AS ucs
         ON ucs.ResourceID = dev.ResourceID
     INNER JOIN dbo.fn_rbac_UpdateCIs(@UserSIDs) AS ci
         ON ci.CI_ID = ucs.CI_ID
+    -- Expired updates count as scan data but never as missing, as in Tiles.sql, so the two never disagree.
     WHERE ci.CIType_ID IN (1, 8)
-      AND ci.IsExpired = 0
     GROUP BY ucs.ResourceID
 )
 SELECT
