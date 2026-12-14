@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Layer8's regression checks that don't need the console. docs\REGRESSION.md is the checklist around it: install
     the test build, run this, do the console steps, then run it again with -Since.
@@ -853,7 +853,7 @@ Reports > Client health
 Reports > Software updates
 Reports > Application deployments
 Reports > Installed software
-Reports > Fleet at a glance
+Reports > Windows releases
 Reports > All Layer8 reports...
 ----
 AD Cleanup Report
@@ -867,7 +867,7 @@ Layer8 Settings...
 '@
 }
 # On one of the two menus only, by design (a device report on devices, collection reports on collections). Every other item in a group both menus have is on both, in the same order.
-$oneMenuOnly = 'Retry All Failed Deployments', 'Device one-pager', 'Executive summary', 'Client health', 'Software updates', 'Application deployments', 'Installed software', 'Fleet at a glance', 'All Layer8 reports...'
+$oneMenuOnly = 'Retry All Failed Deployments', 'Device one-pager', 'Executive summary', 'Client health', 'Software updates', 'Application deployments', 'Installed software', 'Windows releases', 'All Layer8 reports...'
 
 # Layer8's deployment menu: on Monitoring > Deployments for applications and packages, and on the Deployments tab of
 # task sequences, baselines, software update groups and software updates. Monitoring > Deployments shows updates, task

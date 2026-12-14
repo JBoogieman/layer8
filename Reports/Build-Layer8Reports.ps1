@@ -101,6 +101,124 @@ function New-Tablix {
     [pscustomobject]@{ Xml = $xml; Width = $width; Height = 0.75; Fields = @($cols | ForEach-Object { $_.Field }) }
 }
 
+function New-GroupedTablix {
+    # Rows grouped by one or more fields (Groups, outer first), each group a row with its totals, and the devices
+    # under the innermost group (unless Details = $false). Inner rows start collapsed: click a group's name to open
+    # it. A column's Agg is what its group rows show: Count, Sum, Max, Min, Distinct (how many different values),
+    # One (the value when the group has one, else "n different"), First, or an expression starting with =.
+    # The first column holds the group's name in group rows. Total = $true adds a row for the whole dataset.
+    param([hashtable]$DataSet, [double]$Top)
+    $name = $DataSet.Name
+    $src = if ($DataSet.ContainsKey('Source')) { $DataSet.Source } else { $name }
+    $cols = @($DataSet.Columns)
+    $groups = @($DataSet.Groups)
+    $details = -not ($DataSet.ContainsKey('Details') -and -not $DataSet.Details)
+    $collapsed = -not ($DataSet.ContainsKey('Open') -and $DataSet.Open)
+    $id = { param($c) if ($c.ContainsKey('Key')) { $c.Key } else { $c.Field } }   # Key names a column with no Field of its own
+    $agg = {
+        param($c, [string]$Scope)
+        if (-not $c.ContainsKey('Agg')) { return '' }
+        if ($c.Agg -match '^=') { return $c.Agg }
+        $f = if ($c.ContainsKey('Field')) { "Fields!$($c.Field).Value" } elseif ($c.Agg -ne 'Count') { throw "$name, column $($c.Key): Agg $($c.Agg) needs a Field." } else { '' }
+        $sc = if ($Scope) { ", `"$Scope`"" } else { '' }
+        switch -Regex ($c.Agg) {
+            '^=' { $c.Agg; break }
+            '^Count$' { "=CountRows($($Scope -replace '^(.+)$', '"$1"'))"; break }
+            '^Sum$' { "=Sum($f$sc)"; break }
+            '^Max$' { "=Max($f$sc)"; break }
+            '^Min$' { "=Min($f$sc)"; break }
+            '^First$' { "=First($f$sc)"; break }
+            '^Distinct$' { "=CountDistinct($f$sc)"; break }
+            '^One$' { "=IIf(CountDistinct($f$sc) = 1, CStr(First($f$sc)), CountDistinct($f$sc) & `" different`")"; break }
+            default { throw "$name, column $($c.Field): unknown Agg '$($c.Agg)'" }
+        }
+    }
+    $width = 0.0; $colXml = ''; $headXml = ''; $memberXml = ''
+    foreach ($c in $cols) {
+        $w = if ($c.ContainsKey('Width')) { [double]$c.Width } else { 1.2 }
+        $width += $w
+        $colXml += "<TablixColumn><Width>$($w)in</Width></TablixColumn>"
+        $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
+        $align = if ($fmt -and $fmt -notmatch '^[gGdDtTfF]$') { 'Right' } else { '' }
+        $headXml += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_h_$(& $id $c)" -Value $c.Header -Weight 'Bold' -Color '#FFFFFF' -Back '#2E7D32' -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
+        $memberXml += '<TablixMember />'
+    }
+    $rowsXml = "<TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow>"
+    $shades = @('#E8F5E9', '#F5F9F5', '#FFFFFF')
+    for ($g = 0; $g -lt $groups.Count; $g++) {
+        $gf = $groups[$g]
+        $cells = ''
+        for ($i = 0; $i -lt $cols.Count; $i++) {
+            $c = $cols[$i]
+            $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
+            $align = if ($fmt -and $fmt -notmatch '^[gGdDtTfF]$') { 'Right' } else { '' }
+            if ($i -eq 0) {
+                $indent = ('    ' * $g)
+                $label = if ($gf.ContainsKey('Label')) { $gf.Label } else { "=IIf(Fields!$($gf.Field).Value = `"`", `"(none)`", Fields!$($gf.Field).Value)" }
+                $v = "=`"$indent`" & " + $label.Substring(1)
+                $tb = New-Textbox -Name "$($name)_g$($g)_$(& $id $c)" -Value $v -Weight $(if ($g -eq 0) { 'Bold' } else { 'Normal' }) -Back $shades[[math]::Min($g, 2)] -Border -NoPosition
+                $tb = $tb -replace '<KeepTogether>true</KeepTogether>', '<KeepTogether>true</KeepTogether>'
+                if ($collapsed -and ($g -lt $groups.Count - 1 -or $details)) { $tb = $tb -replace '</Paragraphs>', '</Paragraphs><ToggleImage><InitialState>false</InitialState></ToggleImage>' }
+            } else {
+                $v = & $agg $c ''
+                $tb = New-Textbox -Name "$($name)_g$($g)_$(& $id $c)" -Value $v -Format $fmt -Weight $(if ($g -eq 0) { 'Bold' } else { 'Normal' }) -Back $shades[[math]::Min($g, 2)] -Border -NoPosition -Align $align
+            }
+            $cells += "<TablixCell><CellContents>$tb</CellContents></TablixCell>"
+        }
+        $rowsXml += "<TablixRow><Height>0.25in</Height><TablixCells>$cells</TablixCells></TablixRow>"
+    }
+    if ($details) {
+        $cells = ''
+        foreach ($c in $cols) {
+            $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
+            $align = if ($fmt -and $fmt -notmatch '^[gGdDtTfF]$') { 'Right' } else { '' }
+            $action = if ($c.ContainsKey('Drill')) { New-Drill $c.Drill } else { '' }
+            $color = if ($action) { '#1565C0' } else { '#222222' }
+            $v = if ($c.ContainsKey('Detail')) { $c.Detail } else { "=Fields!$($c.Field).Value" }
+            if ($c -eq $cols[0]) { $v = "=`"$('    ' * $groups.Count)`" & " + $v.Substring(1) }
+            $cells += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_$(& $id $c)" -Value $v -Format $fmt -Border -NoPosition -Align $align -Action $action -Color $color) + '</CellContents></TablixCell>'
+        }
+        $rowsXml += "<TablixRow><Height>0.25in</Height><TablixCells>$cells</TablixCells></TablixRow>"
+    }
+    $total = $DataSet.ContainsKey('Total') -and $DataSet.Total
+    if ($total) {
+        $cells = ''
+        for ($i = 0; $i -lt $cols.Count; $i++) {
+            $c = $cols[$i]
+            $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
+            $align = if ($fmt -and $fmt -notmatch '^[gGdDtTfF]$') { 'Right' } else { '' }
+            $v = if ($i -eq 0) { 'All devices' } else { & $agg $c '' }
+            $cells += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_t_$(& $id $c)" -Value $v -Format $fmt -Weight 'Bold' -Back '#E8F5E9' -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
+        }
+        $rowsXml += "<TablixRow><Height>0.25in</Height><TablixCells>$cells</TablixCells></TablixRow>"
+    }
+
+    # Row hierarchy, built inside out: details, then each group around what's below it.
+    $first = & $id $cols[0]
+    $inner = if ($details) {
+        $vis = if ($collapsed) { "<Visibility><Hidden>true</Hidden><ToggleItem>$($name)_g$($groups.Count - 1)_$first</ToggleItem></Visibility>" } else { '' }
+        $ds = if ($DataSet.ContainsKey('DetailSort')) { "<SortExpressions><SortExpression><Value>$(X $DataSet.DetailSort)</Value></SortExpression></SortExpressions>" } else { '' }
+        "<TablixMember><Group Name=`"$($name)_Details`" />$ds$vis</TablixMember>"
+    } else { '' }
+    for ($g = $groups.Count - 1; $g -ge 0; $g--) {
+        $gf = $groups[$g]
+        $sortExpr = if ($gf.ContainsKey('Sort')) { $gf.Sort } else { "=Fields!$($gf.Field).Value" }
+        $dir = if ($gf.ContainsKey('Descending') -and $gf.Descending) { '<Direction>Descending</Direction>' } else { '' }
+        $vis = if ($collapsed -and $g -gt 0) { "<Visibility><Hidden>true</Hidden><ToggleItem>$($name)_g$($g - 1)_$first</ToggleItem></Visibility>" } else { '' }
+        $inner = "<TablixMember><Group Name=`"$($name)_G$g`"><GroupExpressions><GroupExpression>=Fields!$($gf.Field).Value</GroupExpression></GroupExpressions></Group><SortExpressions><SortExpression><Value>$(X $sortExpr)</Value>$dir</SortExpression></SortExpressions><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup></TablixMember>$inner</TablixMembers>$vis</TablixMember>"
+    }
+    $totalMember = if ($total) { '<TablixMember><KeepWithGroup>Before</KeepWithGroup></TablixMember>' } else { '' }
+    $empty = if ($DataSet.ContainsKey('EmptyText')) { $DataSet.EmptyText } else { 'No rows for this collection.' }
+    # Filter: an expression; only rows where it equals 1 show (a view of a shared dataset, e.g. =Fields!Replaced.Value).
+    $filter = if ($DataSet.ContainsKey('Filter')) { "<Filters><Filter><FilterExpression>$(X $DataSet.Filter)</FilterExpression><Operator>Equal</Operator><FilterValues><FilterValue>=1</FilterValue></FilterValues></Filter></Filters>" } else { '' }
+    $xml = @"
+<Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows>$rowsXml</TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember>$inner$totalMember</TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$src</DataSetName>$filter<Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border></Style></Tablix>
+"@
+    $fields = @($groups | ForEach-Object { $_.Field }) + @($cols | Where-Object { $_.ContainsKey('Field') } | ForEach-Object { $_.Field })
+    $fields += @([regex]::Matches($xml, 'Fields!(\w+)\.Value') | ForEach-Object { $_.Groups[1].Value })
+    [pscustomobject]@{ Xml = $xml; Width = $width; Height = 0.25 * (2 + $groups.Count + [int]$total) + 0.1; Fields = @($fields | Select-Object -Unique) }
+}
+
 function New-Tiles {
     # A row of big numbers from a one-row dataset. Colour: green at or past Target, amber up to Amber, red
     # beyond; grey when the value is empty (the NoData text shows instead). No Target: plain slate.
@@ -111,8 +229,10 @@ function New-Tiles {
     $w = [math]::Round(($bodyWidth - $gap * ($tiles.Count - 1)) / $tiles.Count, 3)
     $xml = ''; $fields = @(); $i = 0
     foreach ($t in $tiles) {
-        $v = "First(Fields!$($t.Field).Value, `"$name`")"
-        $fields += $t.Field
+        # A tile shows a field of a one-row dataset, or Expr: an aggregate over a dataset of many rows
+        # (Sum(Fields!IsBehind.Value, "Devices")), named by Name.
+        if ($t.ContainsKey('Expr')) { $v = "($($t.Expr))"; $tileName = $t.Name; $fields += @([regex]::Matches($t.Expr, 'Fields!(\w+)\.Value') | ForEach-Object { $_.Groups[1].Value }) }
+        else { $v = "First(Fields!$($t.Field).Value, `"$name`")"; $tileName = $t.Field; $fields += $t.Field }
         $fmt = if ($t.ContainsKey('Format')) { $t.Format } else { 'N0' }
         $suffix = if ($t.ContainsKey('Suffix')) { $t.Suffix } else { '' }
         $noData = if ($t.ContainsKey('NoData')) { $t.NoData } else { 'no data' }
@@ -129,8 +249,8 @@ function New-Tiles {
         }
         $action = if ($t.ContainsKey('Drill')) { New-Drill $t.Drill } else { '' }
         $left = [math]::Round($i * ($w + $gap), 3)
-        $xml += New-Textbox -Name "tile_$($t.Field)" -Value $valueExpr -Top $Top -Left $left -Width $w -Height 0.6 -Size '22pt' -Weight 'Bold' -Color '#FFFFFF' -Back $back -Align 'Center' -VAlign 'Middle' -Action $action -NoGrow
-        $xml += New-Textbox -Name "tile_$($t.Field)_caption" -Value $caption -Top ($Top + 0.6) -Left $left -Width $w -Height 0.4 -Size '8pt' -Color '#FFFFFF' -Back $back -Align 'Center' -Action $action -NoGrow
+        $xml += New-Textbox -Name "tile_$tileName" -Value $valueExpr -Top $Top -Left $left -Width $w -Height 0.6 -Size '22pt' -Weight 'Bold' -Color '#FFFFFF' -Back $back -Align 'Center' -VAlign 'Middle' -Action $action -NoGrow
+        $xml += New-Textbox -Name "tile_$($tileName)_caption" -Value $caption -Top ($Top + 0.6) -Left $left -Width $w -Height 0.4 -Size '8pt' -Color '#FFFFFF' -Back $back -Align 'Center' -Action $action -NoGrow
         $i++
     }
     [pscustomobject]@{ Xml = $xml; Width = $bodyWidth; Height = 1.1; Fields = $fields }
@@ -246,8 +366,12 @@ function Build-Report {
 
     $maxWidth = $bodyWidth
     $chartLeft = $null; $chartHeight = 0   # bar charts sit two to a row
+    $setOrder = @(); $setFields = @{}; $setSql = @{}; $noteRefs = @()
     foreach ($d in $def.DataSets) {
-        $sql = Read-Layer8Query (Join-Path $root ('Queries\' + $d.Query))
+        if ($d.ContainsKey('Source')) {
+            if (-not $setFields.ContainsKey($d.Source)) { throw "$($def.Name): dataset $($d.Name) has Source '$($d.Source)', which isn't an earlier dataset." }
+            $sql = $null
+        } else { $sql = Read-Layer8Query (Join-Path $root ('Queries\' + $d.Query)) }
         $show = if ($d.ContainsKey('Show')) { $d.Show } else { 'Table' }
         if ($show -ne 'Bar' -and $null -ne $chartLeft) { $top += $chartHeight; $chartLeft = $null }
         $hasHeading = $d.ContainsKey('Heading') -and $show -ne 'Bar'
@@ -255,7 +379,22 @@ function Build-Report {
             $body += New-Textbox -Name "head_$($d.Name)" -Value $d.Heading -Top $top -Left 0 -Width $bodyWidth -Height 0.3 -Size '11pt' -Weight 'Bold'
             $top += 0.32
         }
+        if ($d.ContainsKey('Note')) {
+            $noteRefs += @([regex]::Matches($d.Note, 'Fields!(\w+)\.Value,\s*"(\w+)"'))
+            $body += New-Textbox -Name "note_$($d.Name)" -Value $d.Note -Top $top -Left 0 -Width $bodyWidth -Height 0.3 -Size '8pt' -Color '#555555'
+            $top += 0.35
+        }
         switch ($show) {
+            'Grouped'    {
+                if ($d.ContainsKey('Tiles')) {
+                    $tilePart = New-Tiles -DataSet $d -Top $top
+                    $body += $tilePart.Xml
+                    $top += $tilePart.Height + 0.15
+                    $tileFields = $tilePart.Fields
+                } else { $tileFields = @() }
+                $part = New-GroupedTablix -DataSet $d -Top $top
+                $part.Fields = @($part.Fields) + @($tileFields)
+            }
             'Table'      { $part = New-Tablix -DataSet $d -Top $top }
             'Tiles'      { $part = New-Tiles -DataSet $d -Top $top }
             'Properties' { $part = New-Properties -DataSet $d -Top $top }
@@ -268,18 +407,30 @@ function Build-Report {
         }
         $fields = @($part.Fields)
         if ($d.ContainsKey('ExtraFields')) { $fields += @($d.ExtraFields) }
+        if ($d.ContainsKey('Source')) {
+            # Another view of an earlier dataset: no query of its own, its fields join that dataset's.
+            $setFields[$d.Source] = @($setFields[$d.Source]) + $fields
+            $body += $part.Xml
+            if ($part.Width -gt $maxWidth) { $maxWidth = $part.Width }
+            if ($show -ne 'Bar') { $top += $part.Height + 0.15 }
+            continue
+        }
         # A field the header uses (DataAsOf) must be declared too, even if nothing else shows it.
         if ($def.ContainsKey('DataAsOf') -and $def.DataAsOf.DataSet -eq $d.Name) { $fields += $def.DataAsOf.Field }
-        $fields = @($fields | Select-Object -Unique)
-        # Each dataset gets UserSIDs plus every picked parameter its SQL uses.
-        $params = @('UserSIDs')
-        foreach ($n in @('CollID') + @($picked | ForEach-Object { $_.Name })) { if ($sql -match "@$n\b" -and $params -notcontains $n) { $params += $n } }
-        $sets += New-DataSet -Name $d.Name -Sql $sql -Params $params -Fields $fields
+        $setOrder += $d.Name; $setFields[$d.Name] = @($fields); $setSql[$d.Name] = $sql
         $body += $part.Xml
         if ($part.Width -gt $maxWidth) { $maxWidth = $part.Width }
         if ($show -ne 'Bar') { $top += $part.Height + 0.15 }
     }
     if ($null -ne $chartLeft) { $top += $chartHeight }
+    foreach ($m in $noteRefs) { $setFields[$m.Groups[2].Value] = @($setFields[$m.Groups[2].Value]) + $m.Groups[1].Value }
+    foreach ($n in $setOrder) {
+        $sql = $setSql[$n]
+        # Each dataset gets UserSIDs plus every picked parameter its SQL uses.
+        $params = @('UserSIDs')
+        foreach ($pn in @('CollID') + @($picked | ForEach-Object { $_.Name })) { if ($sql -match "@$pn\b" -and $params -notcontains $pn) { $params += $pn } }
+        $sets += New-DataSet -Name $n -Sql $sql -Params $params -Fields @($setFields[$n] | Select-Object -Unique)
+    }
 
     $footer = New-Textbox -Name 'Footer' -Value ('="Layer8 ' + $version + '  |  free and open source: github.com/JBoogieman/layer8  |  run " & Format(Globals!ExecutionTime, "g") & "  |  page " & Globals!PageNumber & " of " & Globals!TotalPages') -Top 0.05 -Left 0 -Width $bodyWidth -Color '#666666' -Size '8pt'
 

@@ -98,7 +98,17 @@ $counters = @{
 foreach ($n in 'Software updates', 'Application deployments', 'Installed software', 'Users and devices', 'BitLocker and TPM') {
     $counters[$n] = { param($x) @(Get-DeviceNames $x).Count }
 }
-function Get-DeviceNames($Xml) { @($Xml.SelectNodes('//*[@Devices_Device]') | ForEach-Object { $_.GetAttribute('Devices_Device') } | Where-Object { $_ } | Select-Object -Unique) }
+# The M3b reports (ported from layer8-reports) all have a Devices tile.
+foreach ($n in 'Windows releases', 'Fleet by model', 'Hardware lifecycle', 'BIOS versions', 'Disk space', 'Boot times and crashes') {
+    $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+}
+# Reports that may have no data in a site that hasn't added something optional (the boot and crash collector).
+$optionalData = @('Boot times and crashes')
+# Device names anywhere a report lists devices: Devices_Device, or <table>_Device in the M3b reports' second tables.
+function Get-DeviceNames($Xml) {
+    @($Xml.SelectNodes("//@*[local-name()='Devices_Device' or local-name()='ByModel_Device' or local-name()='Behind_Device' or local-name()='Crashes_Device']") |
+        ForEach-Object { $_.Value } | Where-Object { $_ } | Select-Object -Unique)
+}
 function Get-DeviceCount([string]$Report, [string]$XmlText) { & $counters[$Report] ([xml]$XmlText) }
 
 # Devices for the one-pager: one in the limited user's collection, one outside it.
@@ -154,6 +164,7 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
     $mine = Get-Render -ReportPath $item.Path -Format XML -Query ('CollID=' + (Get-CollFor $rn 'SMS00001') + $x)
     $all = if ($mine.Ok) { Get-DeviceCount $rn $mine.Text } else { -1 }
     Add-Result INFO "$rn, you, $(Get-CollFor $rn 'All Systems')" "$all device(s)"
+    if ($all -eq 0 -and $optionalData -contains $rn) { Add-Result INFO "$rn, no data" 'none in this site (optional collector not added); role-based checks skipped'; continue }
 
     $ownColl = Get-CollFor $rn $coll.CollectionID
     $own = Get-Render -ReportPath $item.Path -Format XML -Query ("CollID=$ownColl" + $x) -Credential $AnalystCredential

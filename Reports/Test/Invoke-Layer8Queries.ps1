@@ -92,6 +92,10 @@ function Invoke-Timed([string]$Sql) {
     }
     if ($Sql -match '@UserName\b') { $null = $cmd.Parameters.Add('@UserName', [System.Data.SqlDbType]::NVarChar, 200); $cmd.Parameters['@UserName'].Value = $UserName }
     if ($Sql -match '@AssignmentID\b') { $null = $cmd.Parameters.Add('@AssignmentID', [System.Data.SqlDbType]::NVarChar, 20); $cmd.Parameters['@AssignmentID'].Value = $script:AssignmentID }
+    # M3b's number choices, at the reports' defaults (text, as the report sends them).
+    foreach ($kv in @(@('TargetBuild', '0'), @('IdleDays', '30'), @('WindowDays', '90'), @('LowGB', '10'), @('Days', '30'))) {
+        if ($Sql -match "@$($kv[0])\b") { $null = $cmd.Parameters.Add("@$($kv[0])", [System.Data.SqlDbType]::NVarChar, 10); $cmd.Parameters["@$($kv[0])"].Value = $kv[1] }
+    }
     if ($Sql -match '@DeviceName\b') { $null = $cmd.Parameters.Add('@DeviceName', [System.Data.SqlDbType]::NVarChar, 256); $cmd.Parameters['@DeviceName'].Value = $script:DeviceName }
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
     $reader = $cmd.ExecuteReader()
@@ -125,7 +129,7 @@ try {
     Write-Host "SQL Server $sqlVersion, $Database at compatibility level $compat, collection $CollID, UserSIDs '$UserSIDs', $Repeat run(s) each." -ForegroundColor Cyan
     foreach ($f in Get-ChildItem -LiteralPath $queryRoot -Recurse -Filter '*.sql' | Sort-Object FullName) {
         $rel = $f.FullName.Substring($queryRoot.Length + 1) -replace '/', '\'
-        if ($rel -eq '_Shared\AdminID.sql') { continue }
+        if ($rel -eq '_Shared\AdminID.sql' -or $rel -like '*.cte.sql') { continue }   # shared CTEs run inside the reports' queries
         $sql = Read-Layer8Query $f.FullName
         $runs = @()
         try { for ($i = 0; $i -lt $Repeat; $i++) { $runs += Invoke-Timed $sql } }

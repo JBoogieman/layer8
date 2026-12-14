@@ -9,14 +9,22 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Executive summary | One page for management: devices, client health, patched, Windows 11 and BitLocker against targets, devices not seen in 30 days, Windows builds and client status. Click a tile for the detail. | default (BitLocker shows "no data" until ConfigMgr BitLocker management or the Encryptable Volume inventory class has data) |
 | Client health | Every client in a collection with its status and last contact times, worst first; filter to inactive, failing or not seen in 30 days. Click a name for its one-pager. | default |
 | Device one-pager | Everything about one device: model, serial, Windows, users, client, firmware, TPM, BitLocker, disks, collections and programs. | default |
-| Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds | default |
 | Software updates | How patched a collection is: patched percent, the updates missing on the most devices, and each device worst first with its last scan and pending restart. Says "no ConfigMgr update data" where updates come from WSUS alone or Intune. | default (needs ConfigMgr software updates) |
 | Application deployments | Pick an application deployment to the collection: installed, in progress, failed, requirements not met, and each device's error in plain words for the common codes. | default |
 | Installed software | Type part of a program name: its versions, the devices that have it, or the devices that don't. Blank lists the 200 programs on the most devices. | default |
 | Users and devices | Primary users, last signed-in user and top console user per device; type part of a user name to find their computers. | default |
 | BitLocker and TPM | BitLocker on the Windows drive (method, encryption state, policy compliance), TPM version and state, Secure Boot and firmware. Never shows recovery keys. | default for TPM and firmware; BitLocker needs ConfigMgr BitLocker management or the Encryptable Volume class |
+| Windows releases | The Windows release each device runs against a target (by default the one Windows offers most of them): which are behind and why, from Windows' own upgrade check. By release, and by model family and generation. | default |
+| Fleet by model | Devices by model family and generation: in use, unused (to reclaim) or not seen, with Windows release, RAM, C: free and BIOS. | default |
+| Hardware lifecycle | Age by model family and generation, how many went quiet over the last few months and how fast that is per year, and what likely replaced them. | default |
+| BIOS versions | How many BIOS versions each model runs, how old the firmware is, and the devices behind the newest seen on their model. | default |
+| Disk space | Free space on C:, which way it's heading from inventory history, and the devices low or running out. | default |
+| Boot times and crashes | How long devices take to start, blue screens and other unexpected stops, by model and BIOS version. | extra: the Layer8 boot and crash collector ([Collector](Collector/README.md)) |
+| Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds. | default |
 
 Tier **default** works on any site. **extra** needs something a stock site doesn't collect, named in the report's entry.
+
+Six of these came from the separate layer8-reports project, which they replace: installing these over it replaces its reports of the same names in the Layer8 folder.
 
 ## Install
 
@@ -31,7 +39,7 @@ It finds your reporting point and its `ConfigMgr_<site>` folder from the site, u
 
 ## Use the queries in SSMS
 
-Every dataset is a plain `.sql` file in `Queries`. Paste the `DECLARE` line from its header, then the file, and run it against your site database. `'disabled'` in that line turns role-based filtering off; it's for SSMS only.
+Every dataset is a plain `.sql` file in `Queries`. Paste the `DECLARE` line from its header, then the file, and run it against your site database. A file with a `--#include` line shares a part with other reports (model names, the Windows release list): `.\Reports\Show-Layer8Query.ps1 <file> -Copy` puts the whole query, `DECLARE` line included, on the clipboard. `'disabled'` in that line turns role-based filtering off; it's for SSMS only.
 
 ## For contributors
 

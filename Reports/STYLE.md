@@ -4,7 +4,9 @@ Every rule here is about one thing: a Layer8 report has to work at any ConfigMgr
 
 ## Query files (`Queries\<Report>\<DataSet>.sql`)
 
-- One `SELECT` (CTEs are fine). The report's parameters are used, never declared, so the same text goes into the report unchanged. `Build-Layer8Reports.ps1` copies it in, minus the header comment.
+- One `SELECT` (CTEs are fine). The report's parameters are used, never declared, so the same text goes into the report unchanged. `Build-Layer8Reports.ps1` copies it in, minus the header comment. The one exception: a query that reads an optional class (the boot and crash collector's) wraps it in `IF OBJECT_ID(N'dbo.v_GS_...') IS NOT NULL ... ELSE` a `SELECT TOP (0)` with the same columns, so a site without it gets an empty report, not an error.
+- **Shared parts (L13):** model names (maker, model, family, generation) and the Windows release list are written once, in `Queries\_Shared\ModelNames.cte.sql` and `ReleaseNames.cte.sql`. A query pulls one in with a line `--#include ModelNames` where the CTE goes, so every report names models and releases the same way. `Show-Layer8Query.ps1` prints a query with them filled in, for SSMS.
+- **Number choices** (days, GB) are text parameters with a fixed list in the definition; the query reads them with `TRY_CAST` and a default, so a blank or odd value can't break it.
 - **Header comment (L11)** with `Purpose:`, `Parameters:`, `SSMS:` (a `DECLARE` line to paste), `Times:` and `Tier:`.
 - **Role-based access (L05):** read through `dbo.fn_rbac_*(@UserSIDs)`, never a `v_` view, so each person sees only what their ConfigMgr role and scope allow. A query that truly has no `fn_rbac_` version needs a line in `Test\lint-allow.txt` saying why.
 - **In SSMS:** run the same file after `DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001';`. `'disabled'` turns role-based filtering off. It lives only in the header comment (L08), and a report must never contain it (R08).
@@ -39,12 +41,17 @@ Each date column a report shows is listed here with whether it's UTC or the site
 | `AppDeploymentAssetDetails.StartTime` | to check | Lab check pending: compare with DEV02's AppEnforce.log |
 | `UpdateCIs.DatePosted` | Microsoft's release date | shown as a date only |
 | `SYSTEM_CONSOLE_USER.LastConsoleUse0` | the device's own local time | labelled "(device time)" on the report |
+| `R_System.Creation_Date0` | UTC (layer8-reports, lab Nov 2026) | Hardware lifecycle compares it with `GETUTCDATE()` |
+| `OPERATING_SYSTEM.InstallDate0` | the device's own local time | shown as a date only |
+| `PC_BIOS.ReleaseDate0` | the firmware's date | shown as a date only |
+| `LOGICAL_DISK.TimeStamp` and its history | the site server's local time | Disk space compares it with `GETDATE()` |
+| `Layer8_Boot.BootStart0`, `Layer8_Crash.DetectedAt0` | UTC (the collector writes them so) | compared with `GETUTCDATE()`, shown in the database server's time zone |
 
 ## Reports (`Definitions\<Report>.psd1` builds `Rdl\<Report>.rdl`)
 
 - Never edit an `.rdl` by hand; edit the definition or the query and run `Build-Layer8Reports.ps1`. The linter fails a report that doesn't match (R07).
 - Every `Fields!X.Value` in a report must be a field its dataset declares (R10), in any expression (values, chart groups, colours, visibility); the report server refuses the upload otherwise. Found on the first lab deploy, Dec 11, 2026.
-- A dataset shows as a table (default), `Show = 'Tiles'` (big numbers coloured against `Target`/`Amber`), `'Properties'` (label and value pairs from one row) or `'Bar'` (bar chart, two to a row). `Scope = 'Device'` makes a one-device report with a `DeviceName` parameter instead of the collection picker. `Parameters` adds choices such as a filter; each dataset gets every parameter its SQL uses.
+- A dataset shows as a table (default), `Show = 'Tiles'` (big numbers coloured against `Target`/`Amber`), `'Properties'` (label and value pairs from one row) `'Bar'` (bar chart, two to a row) or `'Grouped'` (rows grouped by `Groups`, outer first, each group row showing its columns' `Agg`: Count, Sum, Max, Min, Distinct, One, First or an expression; inner rows start closed, click a group to open it; `Details = $false` for group rows only, `Total = $true` for an all-devices row, `Filter` to show only rows where an expression is 1). A Grouped dataset can carry `Tiles` whose `Expr` aggregates it. `Source = '<earlier dataset>'` shows that dataset again in another layout without running its query twice. `Note` adds a line of small text under the heading. `Scope = 'Device'` makes a one-device report with a `DeviceName` parameter instead of the collection picker. `Parameters` adds choices such as a filter; each dataset gets every parameter its SQL uses.
 - **Drillthroughs (R11):** a tile or column can open another Layer8 report (`Drill = @{ Report; Params }`). The target must be a report built here, every passed parameter must exist on it, and `UserSIDs`/`UserTokenSIDs` are never passed.
 - Every report gets, from the build: the ConfigMgr shared data source (R05), `UserTokenSIDs` then `UserSIDs` as the first two parameters, both internal so no URL can set them (R02), the `SrsResources` code module (R03), a 300-second timeout on every dataset (R04), the collection picker, a header with the collection and the data's newest time, and a footer with the Layer8 version (R06).
 - Tier: **default** needs only what a stock site collects. **extra** needs an inventory class or collector a stock site doesn't have; its name and README entry say so.

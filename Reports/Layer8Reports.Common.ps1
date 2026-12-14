@@ -12,10 +12,20 @@ function Get-Layer8Version {
 
 function Read-Layer8Query {
     # A query file's SQL without its leading /* header */ comment. The header holds the SSMS test line
-    # (@UserSIDs = 'disabled'), which must never reach a report.
+    # (@UserSIDs = 'disabled'), which must never reach a report. A line "--#include Name" becomes the shared CTE in
+    # Queries\_Shared\Name.cte.sql (minus its header), so one list of model names or Windows releases serves every
+    # report that needs it.
     param([string]$Path)
     $text = [System.IO.File]::ReadAllText($Path) -replace "`r?`n", "`r`n"
     $text = $text -replace '^\s*/\*[\s\S]*?\*/\s*', ''
+    $shared = Join-Path (Split-Path (Split-Path $Path -Parent) -Parent) '_Shared'
+    if ((Split-Path (Split-Path $Path -Parent) -Leaf) -eq '_Shared') { $shared = Split-Path $Path -Parent }
+    $text = [regex]::Replace($text, '(?m)^[ \t]*--#include[ \t]+(\w+)[ \t]*\r?$', {
+        param($m)
+        $inc = Join-Path $shared ($m.Groups[1].Value + '.cte.sql')
+        if (-not (Test-Path -LiteralPath $inc)) { throw "$Path includes $($m.Groups[1].Value), but there's no $inc" }
+        Read-Layer8Query $inc
+    })
     $text.TrimEnd()
 }
 

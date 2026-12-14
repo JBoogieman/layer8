@@ -16,7 +16,7 @@
                 @{ Field = 'PatchPercent'; Caption = 'Patched (target 95%)'; OfField = 'PatchReporting'; Format = '0.0'; Suffix = '%'; Target = 95; Amber = 85; NoData = 'no ConfigMgr update data'
                    Drill = @{ Report = 'Software updates'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'All' } } }
                 @{ Field = 'Windows11Percent'; Caption = 'Windows 11 (target 100%)'; OfField = 'Workstations'; Format = '0.0'; Suffix = '%'; Target = 100; Amber = 90; NoData = 'no workstations'
-                   Drill = @{ Report = 'Fleet at a glance'; Params = @{ CollID = '=Parameters!CollID.Value' } } }
+                   Drill = @{ Report = 'Windows releases'; Params = @{ CollID = '=Parameters!CollID.Value' } } }
                 @{ Field = 'BitLockerPercent'; Caption = 'BitLocker on (target 100%)'; OfField = 'BitLockerReporting'; Format = '0.0'; Suffix = '%'; Target = 100; Amber = 90
                    Drill = @{ Report = 'BitLocker and TPM'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'All' } } }
                 @{ Field = 'NotSeen30Days'; Caption = 'Not seen in 30 days'; Target = 0; Amber = 10; LowerIsBetter = $true

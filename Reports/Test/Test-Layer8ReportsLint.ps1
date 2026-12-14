@@ -71,6 +71,8 @@ $sqlRules = @(
     @{ Id = 'L08'; Name = "no 'disabled' outside the header"; Test = { param($c, $k) if ($k -match "(?i)'disabled'") { $Matches[0] } } }
     @{ Id = 'L09'; Name = 'Add/Remove Programs: one view only'; Test = { param($c, $k) if ($c -match '(?i)ADD_REMOVE_PROGRAMS' -and $c -match '(?i)Add_Remove_Programs\b(?!_)' -and $c -match '(?i)GS_ADD_REMOVE_PROGRAMS') { 'combined view joined to a _GS_ view' } } }
     @{ Id = 'L10'; Name = 'no NOLOCK hints'; Test = { param($c, $k) if ($c -match '(?i)\bNOLOCK\b|READUNCOMMITTED') { $Matches[0] } } }
+    @{ Id = 'L13'; Name = 'model names and Windows releases come from the shared includes'; Test = { param($c, $k, $f)
+        if ($f -notmatch '^_Shared\\' -and ($k -match "(?i)PATINDEX\s*\(\s*N?'% Gen \[0-9\]%'|PATINDEX\s*\(\s*N?'% G\[0-9\]%'" -or $k -match "(?i)\(\s*\d{5}\s*,\s*\d\s*,\s*N?'Windows 1[01] ")) { 'use --#include ModelNames or --#include ReleaseNames' } } }
     @{ Id = 'L12'; Name = 'never recovery keys or LAPS passwords'; Test = { param($c, $k) if ($c -match '(?i)\b\w*(?:Recovery|AdmPwd|Password)\w*\b|(?:\b|_)LAPS(?:\b|_)\w*') { $Matches[0] } } }
 )
 
@@ -82,10 +84,12 @@ function Test-QueryFile([string]$Path, [string]$Rel) {
     $missing = @('Purpose:', 'Parameters:', 'Times:', 'Tier:') | Where-Object { -not $head.Success -or $head.Value -notmatch [regex]::Escape($_) }
     if ($missing) { $failed += [pscustomobject]@{ Rule = 'L11'; Detail = 'header missing ' + ($missing -join ', ') } }
     $body = $raw -replace '^\s*/\*[\s\S]*?\*/', ''
+    $own = Remove-SqlNoise $body -KeepStrings
+    try { $body = Read-Layer8Query $Path } catch { $failed += [pscustomobject]@{ Rule = 'L13'; Detail = $_.Exception.Message } }
     $code = Remove-SqlNoise $body
     $keep = Remove-SqlNoise $body -KeepStrings
     foreach ($r in $sqlRules) {
-        $hit = & $r.Test $code $keep $Rel
+        $hit = if ($r.Id -eq 'L13') { & $r.Test $code $own $Rel } else { & $r.Test $code $keep $Rel }
         if ($hit) { $failed += [pscustomobject]@{ Rule = $r.Id; Detail = "$($r.Name): $hit" } }
     }
     ,$failed
@@ -122,7 +126,7 @@ function Test-RdlFile([string]$Path) {
         $sqlFailed = @()
         $c = Remove-SqlNoise $q.SelectSingleNode('r:CommandText', $ns).InnerText
         $k = Remove-SqlNoise $q.SelectSingleNode('r:CommandText', $ns).InnerText -KeepStrings
-        foreach ($r in $sqlRules) { if ($r.Id -ne 'L05') { $hit = & $r.Test $c $k ''; if ($hit) { $sqlFailed += "$($r.Id) in dataset $($setName): $hit" } } }
+        foreach ($r in $sqlRules) { if ($r.Id -notin 'L05', 'L13') { $hit = & $r.Test $c $k ''; if ($hit) { $sqlFailed += "$($r.Id) in dataset $($setName): $hit" } } }
         $bad += $sqlFailed
     }
     foreach ($d in $x.SelectNodes('//r:DataSources/r:DataSource', $ns)) {
