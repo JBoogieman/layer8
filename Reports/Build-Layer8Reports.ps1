@@ -58,11 +58,11 @@ function New-Textbox {
     param([string]$Name, [string]$Value, [double]$Top, [double]$Left, [double]$Width, [double]$Height = 0.25,
           [string]$Size = '9pt', [string]$Weight = 'Normal', [string]$Color = '#222222', [string]$Format = '',
           [string]$Back = '', [switch]$Border, [switch]$NoPosition, [string]$Align = '', [string]$Action = '',
-          [string]$Hidden = '', [string]$VAlign = '', [switch]$NoGrow)
+          [string]$Hidden = '', [string]$VAlign = '', [switch]$NoGrow, [int]$Indent = 0)
     $style = "<FontFamily>Segoe UI</FontFamily><FontSize>$Size</FontSize><FontWeight>$Weight</FontWeight><Color>$(X $Color)</Color>"
     if ($Format) { $style += "<Format>$(X $Format)</Format>" }
     if ($Action) { $style += '<TextDecoration>Underline</TextDecoration>' }
-    $boxStyle = '<PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom>'
+    $boxStyle = "<PaddingLeft>$(3 + 12 * $Indent)pt</PaddingLeft>" + '<PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom>'
     if ($Back) { $boxStyle += "<BackgroundColor>$(X $Back)</BackgroundColor>" }
     if ($Border) { $boxStyle += '<Border><Color>#C8D3C8</Color><Style>Solid</Style></Border>' }
     if ($Align) { $boxStyle += "<TextAlign>$Align</TextAlign>" }
@@ -153,10 +153,9 @@ function New-GroupedTablix {
             $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
             $align = if ($fmt -and $fmt -notmatch '^[gGdDtTfF]$') { 'Right' } else { '' }
             if ($i -eq 0) {
-                $indent = ('    ' * $g)
                 $label = if ($gf.ContainsKey('Label')) { $gf.Label } else { "=IIf(Fields!$($gf.Field).Value = `"`", `"(none)`", Fields!$($gf.Field).Value)" }
-                $v = "=`"$indent`" & " + $label.Substring(1)
-                $tb = New-Textbox -Name "$($name)_g$($g)_$(& $id $c)" -Value $v -Weight $(if ($g -eq 0) { 'Bold' } else { 'Normal' }) -Back $shades[[math]::Min($g, 2)] -Border -NoPosition
+                $v = $label
+                $tb = New-Textbox -Name "$($name)_g$($g)_$(& $id $c)" -Indent $g -Value $v -Weight $(if ($g -eq 0) { 'Bold' } else { 'Normal' }) -Back $shades[[math]::Min($g, 2)] -Border -NoPosition
                 $tb = $tb -replace '<KeepTogether>true</KeepTogether>', '<KeepTogether>true</KeepTogether>'
                 if ($collapsed -and ($g -lt $groups.Count - 1 -or $details)) { $tb = $tb -replace '</Paragraphs>', '</Paragraphs><ToggleImage><InitialState>false</InitialState></ToggleImage>' }
             } else {
@@ -175,8 +174,8 @@ function New-GroupedTablix {
             $action = if ($c.ContainsKey('Drill')) { New-Drill $c.Drill } else { '' }
             $color = if ($action) { '#1565C0' } else { '#222222' }
             $v = if ($c.ContainsKey('Detail')) { $c.Detail } else { "=Fields!$($c.Field).Value" }
-            if ($c -eq $cols[0]) { $v = "=`"$('    ' * $groups.Count)`" & " + $v.Substring(1) }
-            $cells += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_$(& $id $c)" -Value $v -Format $fmt -Border -NoPosition -Align $align -Action $action -Color $color) + '</CellContents></TablixCell>'
+            $ind = if ($c -eq $cols[0]) { $groups.Count } else { 0 }
+            $cells += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_$(& $id $c)" -Value $v -Format $fmt -Border -NoPosition -Align $align -Action $action -Color $color -Indent $ind) + '</CellContents></TablixCell>'
         }
         $rowsXml += "<TablixRow><Height>0.25in</Height><TablixCells>$cells</TablixCells></TablixRow>"
     }

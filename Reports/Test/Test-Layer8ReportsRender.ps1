@@ -107,7 +107,7 @@ $optionalData = @('Boot times and crashes')
 # Device names anywhere a report lists devices: Devices_Device, or <table>_Device in the M3b reports' second tables.
 function Get-DeviceNames($Xml) {
     @($Xml.SelectNodes("//@*[local-name()='Devices_Device' or local-name()='ByModel_Device' or local-name()='Behind_Device' or local-name()='Crashes_Device']") |
-        ForEach-Object { $_.Value } | Where-Object { $_ } | Select-Object -Unique)
+        ForEach-Object { $_.Value.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 }
 function Get-DeviceCount([string]$Report, [string]$XmlText) { & $counters[$Report] ([xml]$XmlText) }
 
