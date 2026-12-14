@@ -16,6 +16,8 @@ Every rule here is about one thing: a Layer8 report has to work at any ConfigMgr
 - **SQL Server 2017 and newer (L07):** ConfigMgr 2609 supports SQL Server 2017 and up. Allowed: `STRING_AGG`, `TRIM`, `CONCAT_WS`, window functions. Not allowed: `GREATEST`, `LEAST`, `DATETRUNC`, `GENERATE_SERIES`, `APPROX_COUNT_DISTINCT`, `IS DISTINCT FROM`, the `WINDOW` clause, `JSON_OBJECT`/`JSON_ARRAY`, `STRING_SPLIT` with an ordinal, and anything newer.
 - **No `SELECT *` (L06).**
 - **Filter by collection first:** join `fn_rbac_FullCollectionMembership(@UserSIDs)` on `CollectionID = @CollID`.
+- **Joining a big CTE to itself:** narrow each side first in its own CTE with a `GROUP BY` on the columns it keeps, then join those. Without it the optimizer folds the self-join into the device joins (Hardware lifecycle's "replaced by" match took 94 s at 25,000 devices, and past 10 minutes at SQL Server 2017's level; 1.4 s with it, same rows).
+- **Time it at size:** `Test\Scale\New-Layer8ScaleDb.ps1` builds a fake 25,000 or 100,000-device database that every report's query runs against; `Test\Invoke-Layer8Queries.ps1` times them. Budget: 10 s per query at 25,000 devices.
 
 ## What the data means (from research, checked in the lab where noted)
 

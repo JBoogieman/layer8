@@ -121,19 +121,31 @@ Counted AS (
     FROM Devices AS d
     CROSS JOIN Span AS s
 ),
+Leavers AS (
+    -- Only devices that were here at the start: a loaner that came and went inside the window would otherwise take
+    -- the new device, and the laptop it stood in for would show as not replaced. The GROUP BY here and in Arrivals
+    -- keeps each side whole before the two are matched; without it the optimizer folds the match into the device
+    -- joins and a 25,000-device site takes minutes instead of a second.
+    SELECT c.ResourceID, c.TopUser, c.LastActiveUtc
+    FROM Counted AS c
+    WHERE c.Departed = 1 AND c.TopUser IS NOT NULL
+    GROUP BY c.ResourceID, c.TopUser, c.LastActiveUtc
+),
+Arrivals AS (
+    SELECT c.ResourceID, c.TopUser, c.FirstSeenEver, c.Device, c.Model, c.Family, c.Generation
+    FROM Counted AS c
+    WHERE c.Arrived = 1 AND c.Lifecycle = N'Active' AND c.TopUser IS NOT NULL
+    GROUP BY c.ResourceID, c.TopUser, c.FirstSeenEver, c.Device, c.Model, c.Family, c.Generation
+),
 Candidates AS (
     SELECT
         o.ResourceID AS OldID,
         n.Device, n.Model, n.Family, n.Generation,
         ROW_NUMBER() OVER (PARTITION BY o.ResourceID ORDER BY ABS(DATEDIFF(HOUR, n.FirstSeenEver, o.LastActiveUtc)), n.ResourceID) AS ForOld,
         ROW_NUMBER() OVER (PARTITION BY n.ResourceID ORDER BY ABS(DATEDIFF(HOUR, n.FirstSeenEver, o.LastActiveUtc)), o.ResourceID) AS ForNew
-    FROM Counted AS o
-    INNER JOIN Counted AS n
+    FROM Leavers AS o
+    INNER JOIN Arrivals AS n
         ON n.TopUser = o.TopUser AND n.ResourceID <> o.ResourceID
-    -- Only devices that were here at the start: a loaner that came and went inside the window would otherwise take
-    -- the new device, and the laptop it stood in for would show as not replaced.
-    WHERE o.Departed = 1
-      AND n.Arrived = 1 AND n.Lifecycle = N'Active'
 ),
 Pairs AS (
     SELECT ca.OldID, ca.Device, ca.Model, ca.Family, ca.Generation
