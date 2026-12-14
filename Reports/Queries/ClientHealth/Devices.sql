@@ -4,7 +4,8 @@ Purpose:    One row per valid client device in the collection with its client st
 Parameters: @UserSIDs, @CollID, @Filter (All, Inactive, Failing, NotSeen30)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Filter nvarchar(20) = N'All';
 Times:      CH_ClientSummary times (LastActiveTime, LastPolicyRequest, LastHW, LastSW, LastDDR,
-            LastHealthEvaluation): kind to check, see STYLE.md. NotSeen30 compares with GETUTCDATE().
+            LastHealthEvaluation) are UTC (lab, Dec 14, 2026): shown in the database server's time zone.
+            NotSeen30 and the sort use them as stored, against GETUTCDATE().
 Tier:       default
 Notes:      Client state is the console's own text (ClientStateDescription, e.g. Active/Pass). Failing means
             its health check part is Fail. Inactive includes devices with no health data yet.
@@ -15,12 +16,12 @@ SELECT
          WHEN ch.ClientActiveStatus = 1 THEN N'Active' ELSE N'Inactive' END AS Activity,
     ISNULL(ch.ClientStateDescription, N'') AS ClientState,
     sys.Client_Version0 AS ClientVersion,
-    ch.LastActiveTime AS LastActive,
-    ch.LastPolicyRequest,
-    ch.LastHW AS LastHardwareInventory,
-    ch.LastSW AS LastSoftwareInventory,
-    ch.LastDDR AS LastHeartbeat,
-    ch.LastHealthEvaluation AS LastHealthCheck
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastActiveTime) AS LastActive,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastPolicyRequest) AS LastPolicyRequest,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastHW) AS LastHardwareInventory,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastSW) AS LastSoftwareInventory,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastDDR) AS LastHeartbeat,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastHealthEvaluation) AS LastHealthCheck
 FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
 INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
     ON sys.ResourceID = fcm.ResourceID

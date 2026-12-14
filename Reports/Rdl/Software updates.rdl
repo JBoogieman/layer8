@@ -44,7 +44,7 @@ SELECT
     COUNT(upd.ResourceID) AS PatchReporting,
     SUM(CASE WHEN upd.MissingDeployed &gt; 0 THEN 1 ELSE 0 END) AS MissingDeployedDevices,
     SUM(CASE WHEN upd.ResourceID IS NULL THEN 1 ELSE 0 END) AS NoScanData,
-    MIN(uss.LastScanTime) AS OldestScan
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), MIN(uss.LastScanTime)) AS OldestScan
 FROM dev
 LEFT JOIN upd
     ON upd.ResourceID = dev.ResourceID
@@ -114,7 +114,7 @@ SELECT
          ELSE N&apos;Patched&apos; END AS UpdateState,
     upd.MissingRequired,
     upd.MissingDeployed,
-    uss.LastScanTime AS LastScan,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), uss.LastScanTime) AS LastScan,
     CASE WHEN uss.LastErrorCode IS NULL OR uss.LastErrorCode = 0 THEN N&apos;&apos;
          ELSE CONVERT(nvarchar(10), CAST(uss.LastErrorCode AS varbinary(4)), 1) END AS ScanError,
     CASE WHEN cdr.ClientState IS NULL THEN N&apos;&apos;

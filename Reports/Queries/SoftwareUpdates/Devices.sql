@@ -4,7 +4,7 @@ Purpose:    One row per valid client device in the collection: required updates 
             then most deployed updates missing, then oldest scan.
 Parameters: @UserSIDs, @CollID, @Filter (All, MissingDeployed, NoScan)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Filter nvarchar(20) = N'All';
-Times:      UpdateScanStatus.LastScanTime: kind to check, see STYLE.md.
+Times:      UpdateScanStatus.LastScanTime is UTC (lab, Dec 14, 2026): shown in the database server's time zone.
 Tier:       default (needs ConfigMgr software updates)
 Notes:      Missing = V5. Pending restart = CombinedDeviceResources.ClientState other than 0 (the same flags
             the console's Pending Restart column shows).
@@ -40,7 +40,7 @@ SELECT
          ELSE N'Patched' END AS UpdateState,
     upd.MissingRequired,
     upd.MissingDeployed,
-    uss.LastScanTime AS LastScan,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), uss.LastScanTime) AS LastScan,
     CASE WHEN uss.LastErrorCode IS NULL OR uss.LastErrorCode = 0 THEN N''
          ELSE CONVERT(nvarchar(10), CAST(uss.LastErrorCode AS varbinary(4)), 1) END AS ScanError,
     CASE WHEN cdr.ClientState IS NULL THEN N''

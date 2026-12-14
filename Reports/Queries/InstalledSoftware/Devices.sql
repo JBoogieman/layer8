@@ -5,7 +5,7 @@ Purpose:    With @Software set: the valid client devices in the collection that 
 Parameters: @UserSIDs, @CollID, @Software (part of a program name), @Filter (Has, Missing)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Software nvarchar(200) = N'Edge', @Filter nvarchar(20) = N'Has';
 Times:      Add_Remove_Programs.InstallDate0 is the date the program recorded (text, as the device wrote it).
-            WORKSTATION_STATUS.LastHWScan: kind to check, see STYLE.md.
+            WORKSTATION_STATUS.LastHWScan is the site server's local time (lab, Dec 14, 2026), shown as is.
 Tier:       default
 Notes:      Missing counts only devices with hardware inventory, so a device that never reported isn't
             called missing. @Software is matched as plain text, as in Titles.sql.

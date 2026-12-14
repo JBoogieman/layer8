@@ -33,8 +33,7 @@
                 @{ Field = 'State';          Header = 'State';           Width = 1.1 }
                 @{ Field = 'DeploymentType'; Header = 'Deployment type'; Width = 1.5 }
                 @{ Field = 'ErrorCode';      Header = 'Error';           Width = 1.0 }
-                @{ Field = 'WhatItMeans';    Header = 'What it means';   Width = 2.6 }
-                @{ Field = 'LastChange';     Header = 'Last change';     Format = 'g'; Width = 1.1 }
+                @{ Field = 'WhatItMeans';    Header = 'What it means';   Width = 3.7 }
             )
         }
     )

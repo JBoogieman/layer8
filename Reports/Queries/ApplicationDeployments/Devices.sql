@@ -4,14 +4,15 @@ Purpose:    One row per device (and user, for user-targeted deployments) in the 
             was last set. Failed first, then in progress, requirements not met, unknown, installed.
 Parameters: @UserSIDs, @AssignmentID, @Filter (All, Failed, NotInstalled)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @AssignmentID nvarchar(20) = N'16777217', @Filter nvarchar(20) = N'All';
-Times:      AppDeploymentAssetDetails.StartTime: kind to check, see STYLE.md.
+Times:      none shown. AppDeploymentAssetDetails.StartTime is the deployment's start, the same on every device
+            (lab, Dec 14, 2026), not when the device's state changed, so the report leaves it out.
 Tier:       default
 Notes:      Error codes are stored as numbers; shown as 0x hex (as in the client's AppEnforce.log). Words
             only for codes Microsoft documents; any other code shows as it is. NotInstalled = anything
             but installed.
 */
 WITH ad AS (
-    SELECT ad.MachineID, ad.MachineName, ad.UserName, ad.DTName, ad.AppStatusType, ad.StartTime
+    SELECT ad.MachineID, ad.MachineName, ad.UserName, ad.DTName, ad.AppStatusType
     FROM dbo.fn_rbac_AppDeploymentAssetDetails(1033, @UserSIDs) AS ad
     WHERE ad.AssignmentID = TRY_CAST(@AssignmentID AS int)
 ),
@@ -42,8 +43,7 @@ SELECT
     ISNULL(ad.DTName, N'') AS DeploymentType,
     CASE WHEN err.Code IS NULL OR err.Code = 0 OR ad.AppStatusType <> 5 THEN N''
          ELSE N'0x' + RIGHT(CONVERT(nvarchar(18), CAST(err.Code AS binary(8)), 1), 8) END AS ErrorCode,
-    CASE WHEN ad.AppStatusType = 5 THEN ISNULL(words.Words, N'') ELSE N'' END AS WhatItMeans,
-    ad.StartTime AS LastChange
+    CASE WHEN ad.AppStatusType = 5 THEN ISNULL(words.Words, N'') ELSE N'' END AS WhatItMeans
 FROM ad
 LEFT JOIN err
     ON err.MachineID = ad.MachineID

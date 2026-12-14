@@ -3,7 +3,7 @@ Purpose:    One row: valid client devices in the collection, how many are active
             health data yet, and the newest hardware inventory seen.
 Parameters: @UserSIDs, @CollID
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001';
-Times:      NewestHardwareInventory = WORKSTATION_STATUS.LastHWScan (kind: see STYLE.md)
+Times:      NewestHardwareInventory = WORKSTATION_STATUS.LastHWScan, the site server's local time (lab)
 Tier:       default
 Notes:      Valid = a client record that isn't obsolete or decommissioned (STYLE.md, rule V1).
             Active/inactive comes from client health; the site's own thresholds decide it (v_CH_Settings).

@@ -4,7 +4,7 @@ Purpose:    One row about one device, picked by name: who and what it is, its cl
             user's role can't see it (the report then says so).
 Parameters: @UserSIDs, @DeviceName
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @DeviceName nvarchar(256) = N'DEV02';
-Times:      CH_ClientSummary times: kind to check, see STYLE.md. LastBoot and WindowsInstalled come from
+Times:      CH_ClientSummary times are UTC (lab, Dec 14, 2026): shown in the database server's time zone. LastBoot and WindowsInstalled come from
             hardware inventory as the device reported them.
 Tier:       default (BitLocker needs BitLocker management data or the Encryptable Volume class, V7;
             without either it says no data)
@@ -38,11 +38,11 @@ SELECT
     CASE WHEN sys.Client0 = 1 THEN N'Yes' ELSE N'No' END AS Client,
     sys.Client_Version0 AS ClientVersion,
     ISNULL(ch.ClientStateDescription, N'No health data') AS ClientState,
-    ch.LastActiveTime AS LastActive,
-    ch.LastPolicyRequest,
-    ch.LastHW AS LastHardwareInventory,
-    ch.LastSW AS LastSoftwareInventory,
-    ch.LastDDR AS LastHeartbeat,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastActiveTime) AS LastActive,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastPolicyRequest) AS LastPolicyRequest,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastHW) AS LastHardwareInventory,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastSW) AS LastSoftwareInventory,
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastDDR) AS LastHeartbeat,
     CASE fw.UEFI0 WHEN 1 THEN N'UEFI' WHEN 0 THEN N'Legacy BIOS' END AS Firmware,
     CASE fw.SecureBoot0 WHEN 1 THEN N'On' WHEN 0 THEN N'Off' END AS SecureBoot,
     LEFT(tpm.SpecVersion0, CHARINDEX(N',', tpm.SpecVersion0 + N',') - 1) AS TpmVersion,

@@ -36,11 +36,11 @@ Each date column a report shows is listed here with whether it's UTC or the site
 
 | Column | Kind | Checked |
 |---|---|---|
-| `GS_WORKSTATION_STATUS.LastHWScan` | to check | Lab check pending: compare DEV02's last inventory in InventoryAgent.log |
-| `CH_ClientSummary` times (LastActiveTime, LastPolicyRequest, LastHW, LastSW, LastDDR, LastHealthEvaluation) | to check | 30-day counts use `GETUTCDATE()`; hours either way don't matter there |
+| `GS_WORKSTATION_STATUS.LastHWScan` | the site server's local time | lab, Dec 14, 2026: matched DEV02's InventoryAgent.log in local time. Shown as is; compare with `GETDATE()` |
+| `CH_ClientSummary` times (LastActiveTime, LastPolicyRequest, LastHW, LastSW, LastDDR, LastHealthEvaluation) | UTC | lab, Dec 14, 2026: LastPolicyRequest, LastDDR and LastHW matched DEV02's logs 6 hours apart. Compared with `GETUTCDATE()`, shown converted to the server's time zone. LastHW describes the same inventory as LastHWScan, 6 hours apart, and lags it |
 | Status message times | UTC (research) | not yet |
-| `UpdateScanStatus.LastScanTime` | to check | Lab check pending: compare with DEV02's WUAHandler.log / ScanAgent.log |
-| `AppDeploymentAssetDetails.StartTime` | to check | Lab check pending: compare with DEV02's AppEnforce.log |
+| `UpdateScanStatus.LastScanTime` | UTC | lab, Dec 14, 2026: matched DEV02's ScanAgent.log to the second. Shown converted to the server's time zone |
+| `AppDeploymentAssetDetails.StartTime` | not a device time | lab, Dec 14, 2026: the deployment's start, the same on every device and unchanged by enforcement. Not shown |
 | `UpdateCIs.DatePosted` | Microsoft's release date | shown as a date only |
 | `SYSTEM_CONSOLE_USER.LastConsoleUse0` | the device's own local time | labelled "(device time)" on the report |
 | `R_System.Creation_Date0` | UTC (layer8-reports, lab Nov 2026) | Hardware lifecycle compares it with `GETUTCDATE()` |

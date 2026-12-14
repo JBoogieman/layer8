@@ -3,7 +3,7 @@ Purpose:    One row for the Executive summary's tiles: valid client devices in t
             measure the percent and how many devices it is counted over.
 Parameters: @UserSIDs, @CollID
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001';
-Times:      NewestHardwareInventory = WORKSTATION_STATUS.LastHWScan (kind: see STYLE.md).
+Times:      NewestHardwareInventory = WORKSTATION_STATUS.LastHWScan, the site server's local time (lab).
             NotSeen30Days compares CH_ClientSummary.LastActiveTime with GETUTCDATE(); a few hours either way
             can't move a 30-day count much.
 Tier:       default (BitLocker needs BitLocker management data or the Encryptable Volume class, V7;

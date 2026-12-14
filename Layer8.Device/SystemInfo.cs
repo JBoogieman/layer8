@@ -845,7 +845,7 @@ namespace Layer8.Device
             tab.Error = null;
             tab.List.Items.Clear();
             tab.List.Columns.Clear();
-            Load(tab);
+            LoadTab(tab);
         }
 
         /// <summary>An empty window titled "title: host"; AddTab fills it.</summary>
@@ -874,7 +874,7 @@ namespace Layer8.Device
 
             tabs.SelectedIndexChanged += (s, e) => { ShowButtons(); LoadIfNeeded(Current); ShowTab(Current); };
             filter.TextChanged += (s, e) => ShowTab(Current);
-            refresh.Click += (s, e) => { Current.ActionResult = null; Load(Current); };
+            refresh.Click += (s, e) => { Current.ActionResult = null; LoadTab(Current); };
             copy.Click += (s, e) => CopyRows(Current, false);
             export.Click += (s, e) => Export(Current);
             Shown += (s, e) => { ShowButtons(); LoadIfNeeded(Current); };
@@ -950,7 +950,7 @@ namespace Layer8.Device
         {
             tab.ActionResult = null;
             if (tab.Loading) tab.ReadAgain = true;
-            else Load(tab);
+            else LoadTab(tab);
         }
 
         /// <summary>
@@ -1022,7 +1022,7 @@ namespace Layer8.Device
                         foreach (Button button in tab.Buttons) button.Enabled = true;
                         log.InfoFormat("{0} {1} on {2}: {3}", windowTitle, name, host, task.Result);
                         tab.ActionResult = task.Result;
-                        Load(tab);
+                        LoadTab(tab);
                     }));
                 }
                 catch (InvalidOperationException)
@@ -1058,11 +1058,11 @@ namespace Layer8.Device
 
         private void LoadIfNeeded(Tab tab)
         {
-            if (tab.Table == null && tab.Error == null) Load(tab);
+            if (tab.Table == null && tab.Error == null) LoadTab(tab);
         }
 
         /// <summary>Reads the tab in the background; the window stays usable meanwhile.</summary>
-        private void Load(Tab tab)
+        private void LoadTab(Tab tab)
         {
             if (tab.Loading) return;
             tab.Loading = true;
@@ -1098,7 +1098,7 @@ namespace Layer8.Device
             {
                 // An option changed while this read ran, so what it read is already out of date.
                 tab.ReadAgain = false;
-                Load(tab);
+                LoadTab(tab);
                 return;
             }
             tab.Error = error;

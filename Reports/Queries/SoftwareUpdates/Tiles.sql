@@ -4,7 +4,7 @@ Purpose:    One row for the Software updates tiles: valid client devices in the 
             deployed update, how many have no scan data, and the oldest last scan.
 Parameters: @UserSIDs, @CollID
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001';
-Times:      UpdateScanStatus.LastScanTime: kind to check, see STYLE.md.
+Times:      UpdateScanStatus.LastScanTime is UTC (lab, Dec 14, 2026): shown in the database server's time zone.
 Tier:       default (needs ConfigMgr software updates; where updates come from WSUS alone or Intune there is
             no scan data and PatchPercent is NULL, which the tile shows as "no ConfigMgr update data")
 Notes:      Patched = V5 in STYLE.md, so this tile and the Executive summary's never disagree.
@@ -37,7 +37,7 @@ SELECT
     COUNT(upd.ResourceID) AS PatchReporting,
     SUM(CASE WHEN upd.MissingDeployed > 0 THEN 1 ELSE 0 END) AS MissingDeployedDevices,
     SUM(CASE WHEN upd.ResourceID IS NULL THEN 1 ELSE 0 END) AS NoScanData,
-    MIN(uss.LastScanTime) AS OldestScan
+    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), MIN(uss.LastScanTime)) AS OldestScan
 FROM dev
 LEFT JOIN upd
     ON upd.ResourceID = dev.ResourceID
