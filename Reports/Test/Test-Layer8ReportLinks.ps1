@@ -93,7 +93,14 @@ foreach ($name in $reportUrl.GetField('Reports').GetValue($null)) {
     } else { Add-Result PASS "$name for $value" $url }
 }
 # All Layer8 reports...: the folder in the web portal (or the server's own listing when the site has no portal address).
-$browseUrl = $reportUrl.GetMethod('Browse').Invoke($null, [object[]]@($point.PortalUri, $point.ReportServerUri, $point.RootFolder))
+$portal = $point.PortalUri
+if (-not $portal) {
+    # As the console does: the site left ReportManagerUri empty, so try the usual address beside the report server.
+    $guess = $reportUrl.GetMethod('PortalFromServer').Invoke($null, [object[]]@($point.ReportServerUri))
+    if ($guess -and (Get-Text $reportUrl.GetMethod('Browse').Invoke($null, [object[]]@($guess, $point.ReportServerUri, $point.RootFolder))).Ok) { $portal = $guess }
+    Add-Result INFO 'Portal address' $(if ($portal) { "not published by the site; $portal answers" } else { 'not published, and none answers beside the report server: the folder listing opens instead' })
+}
+$browseUrl = $reportUrl.GetMethod('Browse').Invoke($null, [object[]]@($portal, $point.ReportServerUri, $point.RootFolder))
 $b = Get-Text $browseUrl
 if ($b.Ok) { Add-Result PASS 'All Layer8 reports opens' $browseUrl } else { Add-Result FAIL 'All Layer8 reports opens' "$browseUrl`: $($b.Error)" }
 if ($listing.Ok -and $listing.Text.IndexOf('>Not a Layer8 report<', [StringComparison]::OrdinalIgnoreCase) -lt 0) { Add-Result PASS 'Listing leaves out a report that isn''t there' 'the menu would explain instead of opening' }

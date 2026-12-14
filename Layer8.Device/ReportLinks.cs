@@ -57,6 +57,24 @@ namespace Layer8.Device
             return ListFolder(reportServerUri, rootFolder);
         }
 
+        /// <summary>
+        /// The web portal's address worked out from the report server's, for sites that leave ReportManagerUri empty (the
+        /// lab does): http://cm01/ReportServer is served beside http://cm01/Reports, and a named instance's
+        /// ReportServer_SSRS beside Reports_SSRS. Null when the address doesn't end that way.
+        /// </summary>
+        public static string PortalFromServer(string reportServerUri)
+        {
+            if (string.IsNullOrWhiteSpace(reportServerUri)) return null;
+            string uri = reportServerUri.Trim().TrimEnd('/');
+            int slash = uri.LastIndexOf('/');
+            if (slash < 0) return null;
+            string last = uri.Substring(slash + 1);
+            if (!last.StartsWith("ReportServer", StringComparison.OrdinalIgnoreCase)) return null;
+            string rest = last.Substring("ReportServer".Length);
+            if (rest.Length > 0 && rest[0] != '_') return null;
+            return uri.Substring(0, slash + 1) + "Reports" + rest;
+        }
+
         /// <summary>The URL-access address that lists the Layer8 folder, to check a report is there before opening it.</summary>
         public static string ListFolder(string reportServerUri, string rootFolder)
         {
@@ -160,13 +178,41 @@ namespace Layer8.Device
                     MessageBox.Show(problem, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-                url = ReportUrl.Browse(server.PortalUri, server.Uri, server.RootFolder);
+                string portal = server.PortalUri;
+                if (string.IsNullOrWhiteSpace(portal))
+                {
+                    // The site doesn't publish the portal: try the usual address beside the report server.
+                    string guess = ReportUrl.PortalFromServer(server.Uri);
+                    if (guess != null && Answers(ReportUrl.Browse(guess, server.Uri, server.RootFolder))) portal = guess;
+                }
+                url = ReportUrl.Browse(portal, server.Uri, server.RootFolder);
             }
             finally
             {
                 Cursor.Current = previous;
             }
             Launch(title, url);
+        }
+
+        /// <summary>Whether an address answers 200 with the admin's own sign-in, within 10 seconds.</summary>
+        private static bool Answers(string address)
+        {
+            try
+            {
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(address);
+                request.UseDefaultCredentials = true;
+                request.Timeout = 10000;
+                request.ReadWriteTimeout = 10000;
+                using (HttpWebResponse response = (HttpWebResponse)request.GetResponse())
+                {
+                    return response.StatusCode == HttpStatusCode.OK;
+                }
+            }
+            catch (WebException ex)
+            {
+                log.Debug("Layer8 Reports: " + address + " didn't answer", ex);
+                return false;
+            }
         }
 
         private static void Launch(string title, string url)

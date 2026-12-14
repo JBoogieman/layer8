@@ -2615,6 +2615,8 @@ $libraryChecks = {
         $browse = Get-Method $reportUrl 'Browse'
         Test-Same 'Reports: All Layer8 reports opens the portal folder' 'http://cm01/Reports/browse/ConfigMgr_LAB/Layer8' $browse.Invoke($null, [object[]]@('http://cm01/Reports/', 'http://cm01/ReportServer', 'ConfigMgr_LAB'))
         Test-Same 'Reports: All Layer8 reports without a portal address lists the folder' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8&rs:Command=ListChildren' $browse.Invoke($null, [object[]]@($null, 'http://cm01/ReportServer', 'ConfigMgr_LAB'))
+        $portalFrom = Get-Method $reportUrl 'PortalFromServer'
+        Test-Same 'Reports: portal address worked out from the report server' 'http://cm01/Reports|https://rs.contoso.com/Reports_SSRS|' ((@('http://cm01/ReportServer/', 'https://rs.contoso.com/ReportServer_SSRS', 'http://cm01/ReportServerX') | ForEach-Object { $portalFrom.Invoke($null, [object[]]@([string]$_)) }) -join '|')
         $isUrl = Get-Method ($layer8.GetType('Layer8.Layer8Settings', $true)) 'IsReportServerUrl'
         Test-Same 'Reports setting: takes an http or https address' 'True|True|False|False|False' ((@('http://cm01/ReportServer', 'https://rs.contoso.com/ReportServer', 'cm01', 'file://cm01/x', 'http://cm01/ReportServer?x=1') | ForEach-Object { $isUrl.Invoke($null, [object[]]@([string]$_)) }) -join '|')
     }
