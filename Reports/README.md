@@ -22,6 +22,14 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Boot times and crashes | How long devices take to start, blue screens and other unexpected stops, by model and BIOS version. | extra: the Layer8 boot and crash collector ([Collector](Collector/README.md)) |
 | Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds. | default |
 
+![Executive summary](../docs/images/reports-executive-summary.png)
+
+![Windows releases: devices by release against the target, and why the ones behind are behind](../docs/images/reports-windows-releases.png)
+
+![Client health: every client with its status and last contact times, worst first](../docs/images/reports-client-health.png)
+
+![Hardware lifecycle: age by model family and generation, how many went quiet, and what likely replaced them](../docs/images/reports-hardware-lifecycle.png)
+
 Tier **default** works on any site. **extra** needs something a stock site doesn't collect, named in the report's entry.
 
 Six of these came from the separate layer8-reports project, which they replace: installing these over it replaces its reports of the same names in the Layer8 folder.

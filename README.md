@@ -48,6 +48,8 @@ Each item links to [the tour](docs/TOUR.md), which has a screenshot and the deta
 
 ![Right-click All Systems, Layer8, Health Dashboard: tiles count what needs attention; click BitLocker off to see just those two devices, then open Windows Security for one to see why](docs/images/readme-health-dashboard.gif)
 
+![The Executive summary report: tiles for client health, patched, Windows 11 and BitLocker against their targets, devices not seen in 30 days, and charts of Windows builds and client status](docs/images/reports-executive-summary.png)
+
 ## More
 
 | | |
