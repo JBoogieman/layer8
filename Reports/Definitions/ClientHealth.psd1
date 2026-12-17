@@ -13,11 +13,11 @@
             Heading   = 'Devices'
             EmptyText = 'No devices match this filter in this collection.'
             Columns   = @(
-                @{ Field = 'Device'; Header = 'Device'; Width = 1.4
+                @{ Field = 'Device'; Header = 'Device'; Width = 1.25
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Field = 'Activity';              Header = 'Activity';        Width = 0.9 }
                 @{ Field = 'ClientState';           Header = 'Client state';    Width = 1.0 }
-                @{ Field = 'ClientVersion';         Header = 'Client version';  Width = 0.9 }
+                @{ Field = 'ClientVersion';         Header = 'Client version';  Width = 1.05 }
                 @{ Field = 'LastActive';            Header = 'Last active';     Format = 'g'; Width = 0.95 }
                 @{ Field = 'LastPolicyRequest';     Header = 'Last policy';     Format = 'g'; Width = 0.95 }
                 @{ Field = 'LastHardwareInventory'; Header = 'Last hardware inv.'; Format = 'g'; Width = 0.95 }
