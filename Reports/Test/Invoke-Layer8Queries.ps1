@@ -69,7 +69,7 @@ $builder = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
 $builder['Data Source'] = $SqlServer
 $builder['Initial Catalog'] = $Database
 $builder['Integrated Security'] = $true
-$builder['Application Name'] = 'Layer8 query timing'
+$builder['Application Name'] = $ReportsBrand.AppName
 $builder['ApplicationIntent'] = 'ReadOnly'
 $conn = New-Object System.Data.SqlClient.SqlConnection $builder.ConnectionString
 $script:messages = New-Object System.Collections.Generic.List[string]
@@ -145,7 +145,7 @@ try {
 $resultsDir = Join-Path $PSScriptRoot 'Results'
 if (-not (Test-Path -LiteralPath $resultsDir)) { $null = New-Item -ItemType Directory -Path $resultsDir }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$md = @("# Layer8 query timings, $stamp", '', "SQL Server $sqlVersion, database compatibility level $compat, collection $CollID, UserSIDs '$UserSIDs', $Repeat run(s) each. Numbers only; no data.", '',
+$md = @("# $($ReportsBrand.PackName) query timings, $stamp", '', "SQL Server $sqlVersion, database compatibility level $compat, collection $CollID, UserSIDs '$UserSIDs', $Repeat run(s) each. Numbers only; no data.", '',
         '| Query | Rows | Fastest ms | Slowest ms | CPU ms | Logical reads | Note |', '|---|---:|---:|---:|---:|---:|---|')
 $md += $lines | ForEach-Object { "| $($_.Query) | $($_.Rows) | $($_.FastestMs) | $($_.SlowestMs) | $($_.CpuMs) | $($_.LogicalReads) | $($_.Note) |" }
 $out = Join-Path $resultsDir "Timings-$Database-$stamp.md"

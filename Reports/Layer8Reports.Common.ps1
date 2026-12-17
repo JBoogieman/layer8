@@ -73,9 +73,24 @@ function New-Layer8SsrsProxy {
     $proxy
 }
 
+function Get-Layer8Brand {
+    # The names the reports and the deploy show: report footer and description, the report folder, the deploy's
+    # messages and log. From brand.psd1 beside this file, or from -Path (the unbranded pack's tools\Unbranded\brand.psd1).
+    # Nothing else in the scripts names the product, so one small file decides how a build looks.
+    param([string]$Path = (Join-Path $PSScriptRoot 'brand.psd1'))
+    $b = Import-PowerShellDataFile -LiteralPath $Path
+    foreach ($k in 'Name', 'PackName', 'FooterNote', 'FolderName', 'FolderDescription', 'AccentColor', 'LogName', 'AppName') {
+        if (-not $b.ContainsKey($k)) { throw "$Path has no $k." }
+    }
+    if ($b.AccentColor -notmatch '^#[0-9A-Fa-f]{6}$') { throw "$Path`: AccentColor must look like #1F4E79." }
+    if ($b.FolderName -match '[/\\?;@&=+$,:*"<>|]' -or -not $b.FolderName.Trim()) { throw "$Path`: FolderName '$($b.FolderName)' isn't a valid report folder name." }
+    $b
+}
+
 function Get-Layer8ReportFolder {
-    param([Parameter(Mandatory)][string]$RootFolder)
-    "/$RootFolder/Layer8"
+    param([Parameter(Mandatory)][string]$RootFolder, [string]$FolderName = $ReportsBrand.FolderName)
+    "/$RootFolder/$FolderName"
 }
 
 $Layer8DataSourceGuid = '{5C6358F2-4BB6-4a1b-A16E-8D96795D8602}'
+$ReportsBrand = Get-Layer8Brand
