@@ -243,9 +243,15 @@ if ($onePager) {
     } else { Add-Result FAIL 'Device one-pager, outside device' 'no client outside the limited collection to test with' }
 }
 
-$proof = $items | Where-Object { $_.Name -eq 'Fleet at a glance' } | Select-Object -First 1
-if (-not $proof) { Add-Result FAIL 'Collection picker' 'Fleet at a glance is not deployed' }
+# Any report with the collection picker will do: Fleet at a glance in the Layer8 folder; the unbranded pack leaves it
+# out, so Executive summary or Client health there.
+$proof = $null
+foreach ($n in 'Fleet at a glance', 'Executive summary', 'Client health') {
+    if (-not $proof) { $proof = $items | Where-Object { $_.Name -eq $n } | Select-Object -First 1 }
+}
+if (-not $proof) { Add-Result FAIL 'Collection picker' 'none of Fleet at a glance, Executive summary or Client health is deployed' }
 else {
+    Add-Result INFO 'Collection picker' "checked through $($proof.Name)"
     # The collection picker, as each user sees it.
     $picker = {
         param($Proxy)
@@ -275,7 +281,7 @@ $passes = @($results | Where-Object Result -eq 'PASS').Count
 $resultsDir = Join-Path $PSScriptRoot 'Results'
 if (-not (Test-Path -LiteralPath $resultsDir)) { $null = New-Item -ItemType Directory -Path $resultsDir }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$md = @("# Layer8 reports render test, $stamp", '', "$passes PASS, $fails FAIL. Site $($site.SiteCode), $($point.ReportServerUri), limited user on '$AnalystCollection'.", '', '| Result | Check | Detail |', '|---|---|---|')
+$md = @("# Layer8 reports render test, $stamp", '', "$passes PASS, $fails FAIL. Site $($site.SiteCode), $($point.ReportServerUri), folder $folder, limited user on '$AnalystCollection'.", '', '| Result | Check | Detail |', '|---|---|---|')
 $md += $results | ForEach-Object { "| $($_.Result) | $($_.Check) | $($_.Detail -replace '\|', '/') |" }
 $out = Join-Path $resultsDir "Render-$stamp.md"
 Set-Content -LiteralPath $out -Value $md -Encoding UTF8
