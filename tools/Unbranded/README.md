@@ -1,0 +1,58 @@
+# {PackName} {Version}
+
+{Count} SQL Server Reporting Services reports for Configuration Manager. They read the site's own data through
+the same role-based views the built-in reports use, so each person sees only the devices and collections their
+ConfigMgr security scopes allow. Nothing is installed on the site database and nothing extra is inventoried:
+default hardware inventory is enough.
+
+## Install
+
+From any machine that can reach the site, in **Windows PowerShell 5.1** (not PowerShell 7), as an admin who can
+manage reports on the reporting services point (Full Administrator can):
+
+```powershell
+cd <where you unzipped this>
+.\Reports\Deploy-Reports.ps1 -SiteServer <site server> -WhatIf   # shows the plan, changes nothing
+.\Reports\Deploy-Reports.ps1 -SiteServer <site server>           # asks y/n, then uploads
+```
+
+The script finds the site code, the reporting services point and the site's shared data source by itself,
+creates `ConfigMgr_<site>/{FolderName}`, uploads the reports and points each at the site's data source. Run it
+again after an update; it replaces the reports in place. `-FolderName <name>` puts them in another folder.
+Log: `%TEMP%\{LogName}`.
+
+It never touches the site database, the built-in reports, other folders or permissions. The folder inherits
+ConfigMgr's report roles.
+
+Open them in the console under **Monitoring > Reporting > Reports > {FolderName}**, or in the report portal.
+
+## Remove
+
+```powershell
+.\Reports\Deploy-Reports.ps1 -SiteServer <site server> -Uninstall
+```
+
+Removes only these reports, and the folder if nothing else is in it.
+
+## Check the timings first (optional)
+
+Runs every report query against the site database with your own Windows sign-in and writes only query names,
+row counts and timings (no device names or other data) to `Reports\Tools\Results`:
+
+```powershell
+.\Reports\Tools\Test-QueryTimings.ps1 -SqlServer <site SQL server> -Database CM_<site>
+```
+
+Read-only: every query is a single SELECT.
+
+## The reports
+
+{Reports}
+
+Times: inventory times are the site server's local time; status and health times are converted from UTC to the
+report server's time zone. Each report says which.
+
+## Run a query in SSMS
+
+`.\Reports\Show-Query.ps1 .\Reports\Queries\<Report>\<Dataset>.sql -Copy` puts a query on the clipboard with a
+test line at the top (`@UserSIDs = 'disabled'` means no role-based filter, which only works in SSMS).
