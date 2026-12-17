@@ -1,0 +1,55 @@
+# Software updates: patch state of a collection. Build-Layer8Reports.ps1 turns this into Rdl\Software updates.rdl.
+@{
+    Name        = 'Software updates'
+    Description = 'How patched the devices in a collection are: the updates missing on the most devices, and each device worst first. Patched means no deployed update is still required. Where updates come from WSUS alone or Intune there is no ConfigMgr scan data, and the report says so.'
+    DataAsOf    = @{ DataSet = 'Tiles'; Field = 'OldestScan'; Label = 'Oldest last update scan' }
+    Parameters  = @(
+        @{ Name = 'Filter'; Prompt = 'Show'; Default = 'All'
+           Values = @(@('All', 'All devices'), @('MissingDeployed', 'Missing deployed updates'), @('NoScan', 'No scan data')) }
+    )
+    DataSets    = @(
+        @{
+            Name  = 'Tiles'
+            Query = 'SoftwareUpdates\Tiles.sql'
+            Show  = 'Tiles'
+            Tiles = @(
+                @{ Field = 'Devices'; Caption = 'Devices' }
+                @{ Field = 'PatchPercent'; Caption = 'Patched (target 95%)'; OfField = 'PatchReporting'; Format = '0.0'; Suffix = '%'; Target = 95; Amber = 85; NoData = 'no ConfigMgr update data' }
+                @{ Field = 'MissingDeployedDevices'; Caption = 'Missing deployed updates'; Target = 0; Amber = 5; LowerIsBetter = $true
+                   Drill = @{ Report = 'Software updates'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'MissingDeployed' } } }
+                @{ Field = 'NoScanData'; Caption = 'No scan data'; Target = 0; Amber = 5; LowerIsBetter = $true
+                   Drill = @{ Report = 'Software updates'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'NoScan' } } }
+            )
+        }
+        @{
+            Name      = 'TopMissing'
+            Query     = 'SoftwareUpdates\TopMissing.sql'
+            Heading   = 'Updates missing on the most devices'
+            EmptyText = 'No required updates are missing on these devices, or there is no ConfigMgr update data.'
+            Columns   = @(
+                @{ Field = 'UpdateTitle'; Header = 'Update';   Width = 4.6 }
+                @{ Field = 'KB';          Header = 'KB';       Width = 1.0 }
+                @{ Field = 'Severity';    Header = 'Severity'; Width = 1.0 }
+                @{ Field = 'Released';    Header = 'Released'; Format = 'd'; Width = 1.0 }
+                @{ Field = 'Devices';     Header = 'Devices missing it'; Format = 'N0'; Width = 1.2 }
+                @{ Field = 'Deployed';    Header = 'Deployed'; Width = 0.9 }
+            )
+        }
+        @{
+            Name      = 'Devices'
+            Query     = 'SoftwareUpdates\Devices.sql'
+            Heading   = 'Devices'
+            EmptyText = 'No devices match this filter in this collection.'
+            Columns   = @(
+                @{ Field = 'Device'; Header = 'Device'; Width = 1.6
+                   Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
+                @{ Field = 'UpdateState';     Header = 'State';                 Width = 2.0 }
+                @{ Field = 'MissingRequired'; Header = 'Required missing';      Format = 'N0'; Width = 1.1 }
+                @{ Field = 'MissingDeployed'; Header = 'Deployed missing';      Format = 'N0'; Width = 1.1 }
+                @{ Field = 'LastScan';        Header = 'Last scan';             Format = 'g';  Width = 1.4 }
+                @{ Field = 'ScanError';       Header = 'Scan error';            Width = 1.1 }
+                @{ Field = 'PendingRestart';  Header = 'Restart pending';       Width = 1.1 }
+            )
+        }
+    )
+}

@@ -91,6 +91,7 @@ namespace Layer8
         private const string OldProfileDaysValue = "OldProfileDays";
         private const string ADNotSeenDaysValue = "ADNotSeenDays";
         private const string ADMoveToValue = "ADMoveTo";
+        private const string ReportServerUrlValue = "ReportServerUrl";
 
         /// <summary>How many devices an action on many devices contacts at the same time.</summary>
         public static int DevicesAtOnce
@@ -211,6 +212,37 @@ namespace Layer8
         }
 
         /// <summary>
+        /// Layer8 > Reports: the report server to open the Layer8 reports on (http://cm01/ReportServer). Null, the
+        /// default, means the site's own reporting services point. Only an http or https address is kept.
+        /// </summary>
+        public static string ReportServerUrl
+        {
+            get
+            {
+                string text = (ReadValue(ReportServerUrlValue) as string)?.Trim();
+                return IsReportServerUrl(text) ? text.TrimEnd('/') : null;
+            }
+            set
+            {
+                if (!string.IsNullOrWhiteSpace(value) && !IsReportServerUrl(value.Trim())) throw new ArgumentException("Not an http or https address: " + value, nameof(value));
+                using (RegistryKey key = Registry.CurrentUser.CreateSubKey(Layer8Log.RegistryKeyPath))
+                {
+                    if (string.IsNullOrWhiteSpace(value)) key.DeleteValue(ReportServerUrlValue, false);
+                    else key.SetValue(ReportServerUrlValue, value.Trim().TrimEnd('/'), RegistryValueKind.String);
+                }
+            }
+        }
+
+        /// <summary>An absolute http or https address with a host, and nothing after it (no ?query or #part).</summary>
+        public static bool IsReportServerUrl(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return false;
+            return Uri.TryCreate(text.Trim(), UriKind.Absolute, out Uri uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps)
+                && !string.IsNullOrEmpty(uri.Host) && string.IsNullOrEmpty(uri.Query) && string.IsNullOrEmpty(uri.Fragment);
+        }
+
+        /// <summary>
         /// Health Dashboard: a workstation on a Windows build older than this counts as behind. Written the way
         /// winver shows it: a build ("26100") or a build and update revision ("26100.4652"). One that doesn't read
         /// as a build gives the default.
@@ -282,6 +314,7 @@ namespace Layer8
             Pair(OldProfileDaysValue, () => OldProfileDays.ToString(CultureInfo.InvariantCulture)),
             Pair(ADNotSeenDaysValue, () => ADNotSeenDays.ToString(CultureInfo.InvariantCulture)),
             Pair(ADMoveToValue, () => ADMoveTo ?? string.Empty),
+            Pair(ReportServerUrlValue, () => ReportServerUrl ?? string.Empty),
         };
 
         private static KeyValuePair<string, Func<string>> Pair(string name, Func<string> read) => new KeyValuePair<string, Func<string>>(name, read);
@@ -342,6 +375,10 @@ namespace Layer8
                     return null;
                 case ADMoveToValue:
                     ADMoveTo = text;
+                    return null;
+                case ReportServerUrlValue:
+                    if (text.Length > 0 && !IsReportServerUrl(text)) return "\"" + text + "\" isn't an http or https address";
+                    ReportServerUrl = text;
                     return null;
             }
             if (!int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int number)) return "\"" + text + "\" isn't a whole number";

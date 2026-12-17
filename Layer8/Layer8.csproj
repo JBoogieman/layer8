@@ -115,6 +115,9 @@
     <Compile Include="ADCleanupOptionsControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
+    <Compile Include="ReportsOptionsControl.cs">
+      <SubType>UserControl</SubType>
+    </Compile>
     <Compile Include="OptionsControl.cs">
       <SubType>UserControl</SubType>
     </Compile>

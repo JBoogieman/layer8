@@ -1,0 +1,7 @@
+# Exceptions to lint rule L05 (a v_ view or a non-rbac function in a report query).
+# One per line: <file under Queries>|<view or function name>|<why there's no fn_rbac_ version>
+# A line without a reason is ignored.
+DiskSpace\Devices.sql|v_HS_LOGICAL_DISK|no fn_rbac_HS_ version returns history when tested with disabled; read only for members of the collection, which fn_rbac_FullCollectionMembership already scopes
+BootTimes\Devices.sql|v_GS_LAYER8_BOOT|the collector's own class; read only for devices in the collection, which fn_rbac_FullCollectionMembership already scopes
+BootTimes\Devices.sql|v_GS_LAYER8_CRASH|the collector's own class; read only for devices in the collection, which fn_rbac_FullCollectionMembership already scopes
+BootTimes\Crashes.sql|v_GS_LAYER8_CRASH|the collector's own class; read only for devices in the collection, which fn_rbac_FullCollectionMembership already scopes

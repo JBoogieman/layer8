@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Layer8's regression checks that don't need the console. docs\REGRESSION.md is the checklist around it: install
     the test build, run this, do the console steps, then run it again with -Since.
@@ -795,6 +795,8 @@ Remote Tools > ----
 Remote Tools > Computer Management
 Remote Tools > Event Viewer
 Remote Tools > Services
+Reports
+Reports > Device one-pager
 ----
 Copy Device Info
 Copy Names
@@ -845,6 +847,14 @@ Power and Users
 Power and Users > Cancel Restart
 Power and Users > Restart Computer
 Power and Users > Send Message...
+Reports
+Reports > Executive summary
+Reports > Client health
+Reports > Software updates
+Reports > Application deployments
+Reports > Installed software
+Reports > Windows releases
+Reports > All Layer8 reports...
 ----
 AD Cleanup Report
 Add Devices from a List...
@@ -856,8 +866,8 @@ Remove Devices from a List...
 Layer8 Settings...
 '@
 }
-# On one of the two menus only, by design. Every other item in a group both menus have is on both, in the same order.
-$oneMenuOnly = 'Retry All Failed Deployments'
+# On one of the two menus only, by design (a device report on devices, collection reports on collections). Every other item in a group both menus have is on both, in the same order.
+$oneMenuOnly = 'Retry All Failed Deployments', 'Device one-pager', 'Executive summary', 'Client health', 'Software updates', 'Application deployments', 'Installed software', 'Windows releases', 'All Layer8 reports...'
 
 # Layer8's deployment menu: on Monitoring > Deployments for applications and packages, and on the Deployments tab of
 # task sequences, baselines, software update groups and software updates. Monitoring > Deployments shows updates, task
@@ -2592,6 +2602,23 @@ $libraryChecks = {
         $describeFailure = Get-Method ($device.GetType('Layer8.Device.DeviceProgressDialog', $true)) 'DescribeFailure'
         [object[]]$failure = @('DEV02', [Exception]::new(''), $false)
         Test-Same 'Progress dialog: a failure with no message names what failed' 'Error: Exception' $describeFailure.Invoke($null, $failure)
+
+        # Layer8 > Reports (1.6.0): the address each menu entry opens. Only the device name or collection ID goes on
+        # it, escaped; the role-based parameters never do (the report server applies the admin's own access).
+        $reportUrl = $device.GetType('Layer8.Device.ReportUrl', $true)
+        $buildUrl = Get-Method $reportUrl 'Build'
+        Test-Same 'Reports: device address' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8/Device%20one-pager&rs:Command=Render&DeviceName=DEV%2002' $buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer/', 'ConfigMgr_LAB', 'Device one-pager', 'DEV 02'))
+        Test-Same 'Reports: collection address' 'https://rs.contoso.com/ReportServer?/ConfigMgr_ABC/Layer8/Executive%20summary&rs:Command=Render&CollID=SMS00001' $buildUrl.Invoke($null, [object[]]@('https://rs.contoso.com/ReportServer', 'ConfigMgr_ABC', 'Executive summary', 'SMS00001'))
+        Test-Same 'Reports: a value with & or = stays one value' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8/Client%20health&rs:Command=Render&CollID=A%26UserSIDs%3Ddisabled' $buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Client health', 'A&UserSIDs=disabled'))
+        $refused = try { [void]$buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Some other report', 'X')); 'opened' } catch { 'refused' }
+        Test-Same 'Reports: only Layer8 reports' 'refused' $refused
+        $browse = Get-Method $reportUrl 'Browse'
+        Test-Same 'Reports: All Layer8 reports opens the portal folder' 'http://cm01/Reports/browse/ConfigMgr_LAB/Layer8' $browse.Invoke($null, [object[]]@('http://cm01/Reports/', 'http://cm01/ReportServer', 'ConfigMgr_LAB'))
+        Test-Same 'Reports: All Layer8 reports without a portal address lists the folder' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8&rs:Command=ListChildren' $browse.Invoke($null, [object[]]@($null, 'http://cm01/ReportServer', 'ConfigMgr_LAB'))
+        $portalFrom = Get-Method $reportUrl 'PortalFromServer'
+        Test-Same 'Reports: portal address worked out from the report server' 'http://cm01/Reports|https://rs.contoso.com/Reports_SSRS|' ((@('http://cm01/ReportServer/', 'https://rs.contoso.com/ReportServer_SSRS', 'http://cm01/ReportServerX') | ForEach-Object { $portalFrom.Invoke($null, [object[]]@([string]$_)) }) -join '|')
+        $isUrl = Get-Method ($layer8.GetType('Layer8.Layer8Settings', $true)) 'IsReportServerUrl'
+        Test-Same 'Reports setting: takes an http or https address' 'True|True|False|False|False' ((@('http://cm01/ReportServer', 'https://rs.contoso.com/ReportServer', 'cm01', 'file://cm01/x', 'http://cm01/ReportServer?x=1') | ForEach-Object { $isUrl.Invoke($null, [object[]]@([string]$_)) }) -join '|')
     }
     catch {
         Add-Check FAIL 'The library checks stopped' "script error: $(Get-Message $_.Exception)"
@@ -2679,6 +2706,11 @@ function Test-Settings {
     $reachable = 'off'
     if ($settings.CheckReachable) { $reachable = "on, $($settings.ReachableSeconds) s" }
     Add-Result INFO 'General' "$($settings.DevicesAtOnce) devices at once, ask above $($settings.ConfirmAbove), offline check $reachable, log level $($settings.LogLevel)"
+    $reportServer = $null
+    $layer8Key = Get-ItemProperty -LiteralPath 'HKCU:\SOFTWARE\Layer8' -ErrorAction SilentlyContinue
+    if ($layer8Key) { $reportServer = $layer8Key.ReportServerUrl }
+    if ($reportServer) { Add-Result WARN 'Reports: report server' "$reportServer, not the default (the site's own): clear it if a test set it" }
+    else { Add-Result PASS 'Reports: report server' "the site's own (the default)" }
 }
 
 # --- Devices -----------------------------------------------------------------------------------------------------------
@@ -4700,10 +4732,11 @@ function Test-Tools {
             if ($call.State -eq 'Skipped') { Add-Result FAIL $check 'skipped as not a computer name'; continue }
             # Warranty reads only the site, so an offline device answers like any other.
             if ($tool -eq 'Warranty') { Test-WarrantyColumns $check $row.Device $call; continue }
-            if (($tool -eq 'RecentSignIns' -or $tool -eq 'WhyNotPatched') -and $row.State -eq 'Offline') {
-                # An offline device gets the site's answer, labelled as the site's, not just "Offline".
+            if (($tool -eq 'RecentSignIns' -or $tool -eq 'WhyNotPatched' -or $tool -eq 'CheckPendingRestart') -and $row.State -eq 'Offline') {
+                # An offline device gets the site's answer, labelled as the site's, not just "Offline" (Check Pending
+                # Restart since 1.5.0: the site's restart flags from ClientState).
                 $source = "$(@($call.Cells | Where-Object Column -eq 'Source' | ForEach-Object Text) -join '')"
-                if ($call.State -eq 'Completed' -and $call.Text -ne 'Online' -and $source -like 'Site*') { Add-Result PASS $check "$($call.Text); $source" }
+                if ($call.State -in 'Completed', 'Offline' -and $call.Text -ne 'Online' -and $source -like 'Site*') { Add-Result PASS $check "$($call.Text); $source" }
                 else { Add-Result FAIL $check "expected why it's offline and the site's answer, got '$($call.Text)', Source '$source'" }
                 continue
             }
@@ -6013,6 +6046,14 @@ function Test-InstallMany {
     $deviceId = 0
     if ($record.Count -eq 1) { $deviceId = [int]$record[0].ResourceID } else { Add-Result WARN "Install many: $InstallDevice" "not one site record ($($record.Count)): the device checks are skipped" }
     $device = $(if ($deviceId) { $InstallDevice } else { '' })
+    # An offline device would cost minutes of DCOM timeouts (about 9 in the 1.5.0 run with DEV02 off): look first, and
+    # skip the checks that read the device itself. The site-side checks still run.
+    $reachable = $false
+    if ($deviceId) {
+        $tcp = New-Object System.Net.Sockets.TcpClient
+        try { $reachable = $tcp.BeginConnect($InstallDevice, 135, $null, $null).AsyncWaitHandle.WaitOne(3000) -and $tcp.Connected } catch { $reachable = $false } finally { $tcp.Close() }
+        if (-not $reachable) { Add-Result SKIP "Install many: $InstallDevice" 'offline (port 135 doesn''t answer): the checks that read the device are skipped'; $device = '' }
+    }
 
     # Security: ExecuteProgram, which starts a task sequence on a device, is only called from the run, and the run
     # only after the questions; a wiping one's question is the typed name (read from the code, nothing run).
@@ -6040,7 +6081,7 @@ function Test-InstallMany {
     $myApps = @{}
     $myPrograms = @{}
     $programSource = ''
-    if ($deviceId) {
+    if ($deviceId -and $reachable) {
         $session = $null
         try {
             $session = New-CimSession -ComputerName $InstallDevice -SessionOption (New-CimSessionOption -Protocol Dcom) -OperationTimeoutSec 60
@@ -6423,11 +6464,12 @@ function Test-Changes {
     Add-Result INFO 'Changed files' "$($changed.Count) since $base, the last commit that changed docs/STATUS.md (uncommitted work included)"
     if (-not $changed) { Add-Result INFO 'Checklist sections' 'nothing changed: the every-build steps only'; return }
 
-    # Sections are "### X. Title" headings with a "Files:" line of backquoted patterns (* matches across folders).
+    # Sections are "### X. Title" (or "### AD. Title", "### X1. Title") headings with a "Files:" line of backquoted
+    # patterns (* matches across folders). Before 1.6.0 a two-letter heading didn't count, so AD's Files line replaced W's.
     $sections = New-Object System.Collections.Generic.List[object]
     $current = $null
     foreach ($line in Get-Content -LiteralPath $checklist) {
-        if ($line -match '^### ([A-Z][0-9]*)\. (.+)$') {
+        if ($line -match '^### ([A-Z]{1,2}[0-9]*)\. (.+)$') {
             $current = [pscustomobject]@{ Id = $Matches[1]; Title = $Matches[2]; Patterns = @(); Files = New-Object System.Collections.Generic.List[string] }
             $sections.Add($current)
         }

@@ -1,0 +1,61 @@
+﻿# Layer8 reports
+
+Free SSRS reports for Configuration Manager, built only on the site database's own views, with ConfigMgr's role-based access. They install into your site's existing reporting services point, next to the built-in reports, in a folder called **Layer8**. Nothing is installed on the site database and nothing changes there. The Layer8 console extension works the same with or without them.
+
+## Reports
+
+| Report | What it shows | Tier |
+|---|---|---|
+| Executive summary | One page for management: devices, client health, patched, Windows 11 and BitLocker against targets, devices not seen in 30 days, Windows builds and client status. Click a tile for the detail. | default (BitLocker shows "no data" until ConfigMgr BitLocker management or the Encryptable Volume inventory class has data) |
+| Client health | Every client in a collection with its status and last contact times, worst first; filter to inactive, failing or not seen in 30 days. Click a name for its one-pager. | default |
+| Device one-pager | Everything about one device: model, serial, Windows, users, client, firmware, TPM, BitLocker, disks, collections and programs. | default |
+| Software updates | How patched a collection is: patched percent, the updates missing on the most devices, and each device worst first with its last scan and pending restart. Says "no ConfigMgr update data" where updates come from WSUS alone or Intune. | default (needs ConfigMgr software updates) |
+| Application deployments | Pick an application deployment to the collection: installed, in progress, failed, requirements not met, and each device's error in plain words for the common codes. | default |
+| Installed software | Type part of a program name: its versions, the devices that have it, or the devices that don't. Blank lists the 200 programs on the most devices. | default |
+| Users and devices | Primary users, last signed-in user and top console user per device; type part of a user name to find their computers. | default |
+| BitLocker and TPM | BitLocker on the Windows drive (method, encryption state, policy compliance), TPM version and state, Secure Boot and firmware. Never shows recovery keys. | default for TPM and firmware; BitLocker needs ConfigMgr BitLocker management or the Encryptable Volume class |
+| Windows releases | The Windows release each device runs against a target (by default the one Windows offers most of them): which are behind and why, from Windows' own upgrade check. By release, and by model family and generation. | default |
+| Fleet by model | Devices by model family and generation: in use, unused (to reclaim) or not seen, with Windows release, RAM, C: free and BIOS. | default |
+| Hardware lifecycle | Age by model family and generation, how many went quiet over the last few months and how fast that is per year, and what likely replaced them. | default |
+| BIOS versions | How many BIOS versions each model runs, how old the firmware is, and the devices behind the newest seen on their model. | default |
+| Disk space | Free space on C:, which way it's heading from inventory history, and the devices low or running out. | default |
+| Boot times and crashes | How long devices take to start, blue screens and other unexpected stops, by model and BIOS version. | extra: the Layer8 boot and crash collector ([Collector](Collector/README.md)) |
+| Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds. | default |
+
+![Executive summary](../docs/images/reports-executive-summary.png)
+
+![Windows releases: devices by release against the target, and why the ones behind are behind](../docs/images/reports-windows-releases.png)
+
+![Client health: every client with its status and last contact times, worst first](../docs/images/reports-client-health.png)
+
+![Hardware lifecycle: age by model family and generation, how many went quiet, and what likely replaced them](../docs/images/reports-hardware-lifecycle.png)
+
+Tier **default** works on any site. **extra** needs something a stock site doesn't collect, named in the report's entry.
+
+Six of these came from the separate layer8-reports project, which they replace: installing these over it replaces its reports of the same names in the Layer8 folder.
+
+## Install
+
+Download `Layer8-Reports-<version>.zip` from [Layer8's releases](https://github.com/JBoogieman/layer8/releases) and unzip it. Then, from any Windows computer that can reach your site (Windows PowerShell 5.1, nothing to install), as a ConfigMgr admin who may manage reports, in the unzipped folder:
+
+```powershell
+Get-ChildItem -Recurse | Unblock-File                                       # files from the internet are blocked until you do
+.\Reports\Deploy-Layer8Reports.ps1 -SiteServer <your site server> -WhatIf   # shows what it would do
+.\Reports\Deploy-Layer8Reports.ps1 -SiteServer <your site server>           # asks y/n, then uploads
+```
+
+It finds your reporting point and its `ConfigMgr_<site>` folder from the site, uploads the reports into `ConfigMgr_<site>/Layer8`, and points them at the site's own data source. Run it again after an update. `-Uninstall` removes only the reports it installed; other reports in the Layer8 folder stay.
+
+Once they're deployed, the Layer8 console extension's **Layer8 > Reports** menu (on a device, its collection members, or a device collection) opens them in your browser, already on what you right-clicked. **All Layer8 reports...** opens the Layer8 folder in your report portal. Without the reports, the menu says how to get them.
+
+## How fast
+
+Every report's queries are timed on a made-up 25,000-device site before a release: each takes under 10 seconds there, most under 2. At 100,000 devices the slowest are Boot times and crashes (with the collector on most devices) and Installed software's device list for a word as broad as "Microsoft", which returns every match on every device; type a product name instead.
+
+## Use the queries in SSMS
+
+Every dataset is a plain `.sql` file in `Queries`. Paste the `DECLARE` line from its header, then the file, and run it against your site database. A file with a `--#include` line shares a part with other reports (model names, the Windows release list): `.\Reports\Show-Layer8Query.ps1 <file> -Copy` puts the whole query, `DECLARE` line included, on the clipboard. `'disabled'` in that line turns role-based filtering off; it's for SSMS only.
+
+## For contributors
+
+`STYLE.md` has the rules. `Build-Layer8Reports.ps1` builds the reports from `Definitions` and `Queries`; `Test\Test-Layer8ReportsLint.ps1 -SelfTest` must pass before a commit.

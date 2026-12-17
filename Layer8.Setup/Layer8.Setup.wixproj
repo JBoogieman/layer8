@@ -13,6 +13,12 @@
     -->
     <AcceptEula>wix7</AcceptEula>
 
+    <!--
+      ICE61 warns that MajorUpgrade's AllowSameVersionUpgrades lets an MSI replace its own version. That is on
+      purpose (Package.wxs: reinstalling a rebuilt MSI with the same version), so the warning is turned off.
+    -->
+    <SuppressIces>ICE61</SuppressIces>
+
     <OutputName>Layer8</OutputName>
     <OutputPath>$(MSBuildThisFileDirectory)..\Build\Installer\$(Configuration)\</OutputPath>
 
