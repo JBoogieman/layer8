@@ -157,7 +157,10 @@ foreach ($f in $files) {
             $ds
         }
         if ($fixed) { $rs.SetItemDataSources($path, @($fixed)) }
-        $note = if ($warnings) { " ($(@($warnings).Count) server warning(s): $((@($warnings) | ForEach-Object Message) -join '; '))" } else { '' }
+        # Two warnings come with every upload and mean nothing here: the report's own data source isn't on the server
+        # (it's repointed to the site's just below), and the one-pager's "no such device" box sits over its fields on purpose.
+        $shown = @(@($warnings) | Where-Object { $_ -and $_.Code -notin 'rsDataSourceReferenceNotPublished', 'rsOverlappingReportItems' })
+        $note = if ($shown) { " ($($shown.Count) server warning(s): $(($shown | ForEach-Object Message) -join '; '))" } else { '' }
         Say "Uploaded $path$note" 'Green'
     } catch {
         $failed++

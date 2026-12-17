@@ -40,9 +40,9 @@
                 @{ Field = 'Arrived';    Header = 'Arrived';   Agg = 'Sum'; Detail = '=IIf(Fields!Arrived.Value = 1, "Yes", "")'; Width = 0.6 }
                 @{ Field = 'Rebuilt';    Header = 'Rebuilt';   Agg = 'Sum'; Detail = '=IIf(Fields!Rebuilt.Value = 1, "Yes", "")'; Width = 0.6 }
                 @{ Field = 'Lifecycle';  Header = 'State';     Width = 0.7 }
-                @{ Field = 'LastActive'; Header = 'Last active'; Agg = 'Max'; Format = 'd'; Width = 0.7 }
+                @{ Field = 'LastActive'; Header = 'Last active'; Agg = 'Max'; Format = 'd'; Width = 0.8 }
                 @{ Field = 'TopUser';    Header = 'Top user';  Width = 0.9 }
-                @{ Field = 'ReplacedBy'; Header = 'Likely replaced by'; Agg = '=IIf(Sum(Fields!Replaced.Value) = 0, "", Sum(Fields!Replaced.Value) & " replaced")'; Detail = '=IIf(IsNothing(Fields!ReplacedBy.Value), "", Fields!ReplacedBy.Value & " (" & Fields!ReplacedByModel.Value & ")")'; Width = 1.5 }
+                @{ Field = 'ReplacedBy'; Header = 'Likely replaced by'; Agg = '=IIf(Sum(Fields!Replaced.Value) = 0, "", Sum(Fields!Replaced.Value) & " replaced")'; Detail = '=IIf(IsNothing(Fields!ReplacedBy.Value), "", Fields!ReplacedBy.Value & " (" & Fields!ReplacedByModel.Value & ")")'; Width = 1.4 }
             )
             ExtraFields = @('Status', 'Serial', 'Manufacturer', 'FirstSeenEver', 'OSInstalled', 'BiosVersion', 'Records', 'WindowDaysUsed', 'GenDepartedPerYear')
         }

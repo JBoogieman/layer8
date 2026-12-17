@@ -31,10 +31,10 @@
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Field = 'WindowsDrive';     Header = 'Drive';        Width = 0.5 }
                 @{ Field = 'BitLocker';        Header = 'BitLocker';    Width = 0.8 }
-                @{ Field = 'EncryptionMethod'; Header = 'Method';       Width = 1.2 }
+                @{ Field = 'EncryptionMethod'; Header = 'Method';       Width = 1.1 }
                 @{ Field = 'Conversion';       Header = 'Encryption';   Width = 1.0 }
                 @{ Field = 'PolicyCompliant';  Header = 'Meets policy'; Width = 0.8 }
-                @{ Field = 'Source';           Header = 'From';         Width = 1.4 }
+                @{ Field = 'Source';           Header = 'From';         Width = 1.2 }
                 @{ Field = 'Tpm';              Header = 'TPM';          Width = 0.8 }
                 @{ Field = 'TpmState';         Header = 'TPM state';    Width = 0.8 }
                 @{ Field = 'SecureBoot';       Header = 'Secure Boot';  Width = 0.7 }
