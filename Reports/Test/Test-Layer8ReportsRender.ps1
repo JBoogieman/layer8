@@ -29,6 +29,10 @@
 .PARAMETER AnalystCredential
     The limited user. Asked for if left out.
 
+.PARAMETER FolderName
+    The report folder under ConfigMgr_<site>. Default from Reports\brand.psd1 (Layer8). The unbranded pack's folder
+    (Custom Reports) tests the pack after its deploy: the same report names, built from the same queries.
+
 .EXAMPLE
     .\Reports\Test\Test-Layer8ReportsRender.ps1 -SiteServer cm01.lab.internal
 #>
@@ -36,7 +40,8 @@
 param(
     [Parameter(Mandatory)][string]$SiteServer,
     [string]$AnalystCollection = 'Layer8 RBAC Test',
-    [System.Management.Automation.PSCredential]$AnalystCredential
+    [System.Management.Automation.PSCredential]$AnalystCredential,
+    [string]$FolderName
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,7 +58,7 @@ function Add-Result([string]$Result, [string]$Check, [string]$Detail) {
 
 $site = Get-Layer8Site -SiteServer $SiteServer
 $point = @(Get-Layer8ReportingPoint -Site $site)[0]
-$folder = Get-Layer8ReportFolder -RootFolder $point.RootFolder
+$folder = if ($FolderName) { Get-Layer8ReportFolder -RootFolder $point.RootFolder -FolderName $FolderName } else { Get-Layer8ReportFolder -RootFolder $point.RootFolder }
 $coll = Get-WmiObject -ComputerName $site.Provider -Namespace $site.Namespace -Class SMS_Collection -Filter "Name = '$($AnalystCollection -replace "'", "''")'" | Select-Object -First 1
 if (-not $coll) { throw "No collection named '$AnalystCollection'. Run the lab setup first." }
 if (-not $AnalystCredential) {

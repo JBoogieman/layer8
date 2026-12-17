@@ -23,6 +23,9 @@
 .PARAMETER ReportServerUri
     Only if the site has several reporting points: which one, e.g. http://cm01/ReportServer.
 
+.PARAMETER FolderName
+    The folder under ConfigMgr_<site>. Default: FolderName in brand.psd1 (Layer8; the console's Reports menu looks there).
+
 .PARAMETER Uninstall
     Removes the reports this package installs from ConfigMgr_<site>/Layer8, after y/n. Other reports in that
     folder stay; the folder goes only if it ends up empty.
@@ -41,6 +44,7 @@
 param(
     [string]$SiteServer,
     [string]$ReportServerUri,
+    [string]$FolderName,
     [switch]$Uninstall,
     [switch]$Yes
 )
@@ -50,7 +54,10 @@ Set-StrictMode -Version 2.0
 $root = $PSScriptRoot
 . (Join-Path $root 'Layer8Reports.Common.ps1')
 
-$log = Join-Path ([System.IO.Path]::GetTempPath()) 'Layer8-Reports-Deploy.log'
+$brand = $ReportsBrand
+if (-not $FolderName) { $FolderName = $brand.FolderName }
+if ($FolderName -match '[/\\?;@&=+$,:*"<>|]' -or -not $FolderName.Trim()) { throw "'$FolderName' isn't a valid report folder name." }
+$log = Join-Path ([System.IO.Path]::GetTempPath()) $brand.LogName
 function Say([string]$Text, [string]$Color = 'Gray') {
     Write-Host $Text -ForegroundColor $Color
     Add-Content -WhatIf:$false -LiteralPath $log -Value ("{0:yyyy-MM-dd HH:mm:ss}  {1}" -f (Get-Date), $Text)
@@ -64,7 +71,7 @@ if ($PSVersionTable.PSEdition -eq 'Core') { throw 'Run this in Windows PowerShel
 if (-not $SiteServer) { $SiteServer = Read-Host 'Site server (the one with the SMS Provider)' }
 if (-not $SiteServer) { throw 'No site server given.' }
 
-Say "Layer8 reports deploy, $(Get-Date -Format g). Log: $log" 'Cyan'
+Say "$($brand.PackName) deploy, $(Get-Date -Format g). Log: $log" 'Cyan'
 $version = Get-Layer8Version -RepoRoot (Split-Path $root -Parent)
 
 # 1. Site and reporting point
@@ -83,7 +90,7 @@ if ($ReportServerUri) {
     $point = $points[$n - 1]
 } else { $point = $points[0] }
 if (-not $point.ReportServerUri -or -not $point.RootFolder) { throw "The reporting point on $($point.Server) has no report server URL or folder in its settings." }
-$folder = Get-Layer8ReportFolder -RootFolder $point.RootFolder
+$folder = Get-Layer8ReportFolder -RootFolder $point.RootFolder -FolderName $FolderName
 $dataSourcePath = "/$($point.RootFolder)/$Layer8DataSourceGuid"
 Say "Reporting point $($point.Server): $($point.ReportServerUri), folder /$($point.RootFolder)."
 
@@ -102,8 +109,8 @@ if ($Uninstall) {
     $children = @($rs.ListChildren($folder, $false))
     $mine = @($children | Where-Object { $_.TypeName -eq 'Report' -and $ours -contains $_.Name })
     $theirs = @($children | Where-Object { -not ($_.TypeName -eq 'Report' -and $ours -contains $_.Name) })
-    if (-not $mine) { Say "None of Layer8's reports are in $folder. Nothing to remove." 'Green'; return }
-    Say "Will delete $($mine.Count) Layer8 report(s):" 'Yellow'
+    if (-not $mine) { Say "None of the $($brand.PackName) are in $folder. Nothing to remove." 'Green'; return }
+    Say "Will delete $($mine.Count) report(s):" 'Yellow'
     $mine | ForEach-Object { Say "  $($_.Path)" }
     if ($theirs) { Say "Leaving $($theirs.Count) other item(s) in $folder alone: $(($theirs | ForEach-Object Name) -join ', ')" }
     else { Say "Then the empty folder $folder." }
@@ -116,8 +123,8 @@ if ($Uninstall) {
 
 # 3. Plan
 $files = @(Get-ChildItem -LiteralPath (Join-Path $root 'Rdl') -Filter '*.rdl' | Where-Object { $_.Name -notlike 'l8lint-*' } | Sort-Object Name)
-if (-not $files) { throw 'No reports in Reports\Rdl. Run Build-Layer8Reports.ps1.' }
-Say "Plan (Layer8 $version):" 'Yellow'
+if (-not $files) { throw 'No .rdl files in Reports\Rdl.' }
+Say "Plan ($($brand.PackName) $version):" 'Yellow'
 if ($folderType -eq 'Unknown') { Say "  create folder $folder" }
 elseif ($folderType -ne 'Folder') { throw "$folder exists but is a $folderType, not a folder. Rename or remove it first." }
 else { Say "  folder $folder is there" }
@@ -136,8 +143,8 @@ if (-not (Confirm-Step 'Go ahead?')) { Say 'Nothing changed.'; return }
 
 # 4. Do it
 if ($folderType -eq 'Unknown') {
-    $desc = New-Object "$rsNs.Property"; $desc.Name = 'Description'; $desc.Value = "Layer8 reports. Free and open source: github.com/JBoogieman/layer8"
-    $null = $rs.CreateFolder('Layer8', "/$($point.RootFolder)", @($desc))
+    $desc = New-Object "$rsNs.Property"; $desc.Name = 'Description'; $desc.Value = $brand.FolderDescription
+    $null = $rs.CreateFolder($FolderName, "/$($point.RootFolder)", @($desc))
     Say "Created $folder." 'Green'
 }
 $failed = 0
@@ -168,4 +175,4 @@ foreach ($f in $files) {
     }
 }
 if ($failed) { Say "$failed of $($files.Count) report(s) failed; the others are uploaded. Fix the cause and run this again." 'Red'; exit 1 }
-Say "Done. Open them in the console under Monitoring > Reporting > Reports > Layer8, or at $($point.ReportServerUri)?$folder" 'Green'
+Say "Done. Open them in the console under Monitoring > Reporting > Reports > $FolderName, or at $($point.ReportServerUri)?$folder" 'Green'
