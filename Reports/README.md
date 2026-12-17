@@ -40,6 +40,10 @@ It finds your reporting point and its `ConfigMgr_<site>` folder from the site, u
 
 Once they're deployed, the Layer8 console extension's **Layer8 > Reports** menu (on a device, its collection members, or a device collection) opens them in your browser, already on what you right-clicked. **All Layer8 reports...** opens the Layer8 folder in your report portal. Without the reports, the menu says how to get them.
 
+## How fast
+
+Every report's queries are timed on a made-up 25,000-device site before a release: each takes under 10 seconds there, most under 2. At 100,000 devices the slowest are Boot times and crashes (with the collector on most devices) and Installed software's device list for a word as broad as "Microsoft", which returns every match on every device; type a product name instead.
+
 ## Use the queries in SSMS
 
 Every dataset is a plain `.sql` file in `Queries`. Paste the `DECLARE` line from its header, then the file, and run it against your site database. A file with a `--#include` line shares a part with other reports (model names, the Windows release list): `.\Reports\Show-Layer8Query.ps1 <file> -Copy` puts the whole query, `DECLARE` line included, on the clipboard. `'disabled'` in that line turns role-based filtering off; it's for SSMS only.
