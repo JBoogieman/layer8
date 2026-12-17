@@ -1,0 +1,302 @@
+<#
+.SYNOPSIS
+    Builds the unbranded reports pack: Build\Release\<version>\<PackName>-<version>.zip, and checks it.
+
+.DESCRIPTION
+    The same reports and queries as Layer8-Reports-<version>.zip, with nothing in them that names the product, its
+    author or the lab, for a site where the reports should look like the site's own. The names come from
+    tools\Unbranded\brand.psd1 (footer, description, report folder, accent colour, deploy messages).
+
+    What it does:
+      1. builds the reports with that brand file into a temp folder (Build-Layer8Reports.ps1 -Brand -OutDir), leaving
+         out the reports in -Leave,
+      2. copies the kept reports' queries with a short neutral header (the SSMS test line stays),
+      3. copies the deploy, common, show-query and timing scripts without their comments and with neutral names,
+      4. writes brand.psd1, version.txt and a README,
+      5. checks the folder, zips it, unpacks the zip into an empty folder and checks again:
+           - no forbidden word in any file or file name (product, author, GitHub, lab machines and accounts),
+           - every kept report's SQL is the same as in the Layer8 build, dataset by dataset,
+           - every script parses, every report is well-formed RDL with the role-based plumbing, every
+             drill-through goes to a report in the pack, and the pack's own query reader gives the same SQL.
+    -SelfTest also plants a forbidden word in a copy and makes sure the check fails.
+
+    The unbranded .rdl files are never written into Reports\Rdl and never committed. The zip isn't a release asset.
+    Read-only on the repo apart from Build\. Windows PowerShell 5.1 or PowerShell 7.
+
+.PARAMETER Brand
+    The brand file. Default tools\Unbranded\brand.psd1.
+
+.PARAMETER Leave
+    Reports to leave out. Default: Boot times and crashes (needs the collector and two new inventory classes) and
+    Fleet at a glance (the first proof report; Windows releases and Executive summary cover it).
+
+.PARAMETER SelfTest
+    Also prove the word check catches a planted word.
+
+.EXAMPLE
+    .\tools\New-ReportsPackUnbranded.ps1 -SelfTest
+#>
+[CmdletBinding()]
+param(
+    [string]$Brand,
+    [string[]]$Leave = @('Boot times and crashes', 'Fleet at a glance'),
+    [switch]$SelfTest
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version 2.0
+function P { [System.IO.Path]::Combine([string[]]@($args | ForEach-Object { $_ })) }   # path from parts; works on Windows and in the container
+
+$repo = Split-Path $PSScriptRoot -Parent
+$src = P $repo 'Reports'
+. (P $src 'Layer8Reports.Common.ps1')
+if (-not $Brand) { $Brand = P $PSScriptRoot 'Unbranded' 'brand.psd1' }
+$b = Get-Layer8Brand -Path $Brand
+$version = Get-Layer8Version -RepoRoot $repo
+$packFile = ($b.PackName -replace '[^A-Za-z0-9]+', '-').Trim('-') + "-$version"
+$outDir = P $repo 'Build' 'Release' $version
+$zip = P $outDir "$packFile.zip"
+$tmp = [System.IO.Path]::GetTempPath()
+$stage = P $tmp ('rpt-pack-' + [guid]::NewGuid().ToString('N'))
+$pack = P $stage 'Reports'
+
+# Words that must not be anywhere in the pack: product, author, where it's published, lab machines, accounts,
+# domain and site. Case-insensitive, file contents and file names.
+$forbidden = @('layer8', 'layer 8', 'jboogieman', 'boogieman', 'github', 'justin', 'brueggemann', 'cm01', 'dev01', 'dev02',
+    'dc01', 'lab.internal', 'l8analyst', 'l8lint', 'cm_lab', 'configmgr_lab', 'svc-cmreports', 'administrator\source')
+
+$fails = 0
+$lines = New-Object System.Collections.Generic.List[string]
+function Result([bool]$Ok, [string]$Text) {
+    $line = $(if ($Ok) { 'PASS' } else { 'FAIL' }) + " $Text"
+    $lines.Add("- $line")
+    Write-Host $line -ForegroundColor $(if ($Ok) { 'Green' } else { 'Red' })
+    if (-not $Ok) { $script:fails++ }
+}
+
+function Remove-Comments([string]$Text) {
+    # Drops every comment (help blocks included) using PowerShell's own tokenizer, so strings that look like
+    # comments stay. A line left with only spaces goes; lines that were blank stay blank (one at most).
+    $tokens = $null; $errs = $null
+    $null = [System.Management.Automation.Language.Parser]::ParseInput($Text, [ref]$tokens, [ref]$errs)
+    if ($errs) { throw "Doesn't parse: $($errs[0].Message)" }
+    $sb = New-Object System.Text.StringBuilder $Text
+    foreach ($t in @($tokens | Where-Object { $_.Kind -eq 'Comment' } | Sort-Object { $_.Extent.StartOffset } -Descending)) {
+        $len = $t.Extent.EndOffset - $t.Extent.StartOffset
+        $keep = "`n" * ([regex]::Matches($t.Extent.Text, "`n").Count)   # same line count, so lines can be matched up
+        $null = $sb.Remove($t.Extent.StartOffset, $len).Insert($t.Extent.StartOffset, $keep)
+    }
+    $out = New-Object System.Collections.Generic.List[string]
+    $orig = $Text -split "`r?`n"
+    $new = $sb.ToString() -split "`r?`n"
+    if ($orig.Count -ne $new.Count) { throw 'Lines got out of step while removing comments.' }
+    for ($i = 0; $i -lt $new.Count; $i++) {
+        $line = $new[$i].TrimEnd()
+        if (-not $line) {
+            if ($orig[$i].Trim()) { continue }                       # was only a comment
+            if ($out.Count -and -not $out[$out.Count - 1]) { continue }   # one blank line at most
+        }
+        $out.Add($line)
+    }
+    ($out -join "`r`n").Trim() + "`r`n"
+}
+
+# What each script says at the top of the pack (its own help is a comment and goes).
+$scripts = [ordered]@{
+    'Deploy-Layer8Reports.ps1'     = @{ To = 'Deploy-Reports.ps1'; Help = @(
+        'Installs (or with -Uninstall removes) the reports on the site''s reporting services point.',
+        'Finds the site, the reporting point and the site''s data source from -SiteServer (the SMS Provider), shows the plan',
+        'and asks y/n before any change. Writes only to the report server folder ConfigMgr_<site>/<folder>; never to the',
+        'site database, built-in reports or permissions. Windows PowerShell 5.1, nothing to install.',
+        'Parameters: -SiteServer, -ReportServerUri (only with several reporting points), -FolderName, -Uninstall, -WhatIf, -Yes.',
+        'Example: .\Reports\Deploy-Reports.ps1 -SiteServer siteserver.contoso.com -WhatIf') }
+    'Layer8Reports.Common.ps1'     = @{ To = 'Reports.Common.ps1'; Help = @(
+        'Shared helpers for the other scripts (dot-sourced). Read-only: defines functions and reads brand.psd1.') }
+    'Show-Layer8Query.ps1'         = @{ To = 'Show-Query.ps1'; Help = @(
+        'Prints a report query ready for SSMS: its DECLARE test line, then the SQL with shared parts filled in.',
+        'Example: .\Reports\Show-Query.ps1 .\Reports\Queries\WindowsReleases\Devices.sql -Copy') }
+    'Test\Invoke-Layer8Queries.ps1' = @{ To = 'Tools\Test-QueryTimings.ps1'; Help = @(
+        'Times every report query against the site database with your Windows sign-in. Writes only query names, row',
+        'counts and timings to Reports\Tools\Results; no device names or other data. Read-only (single SELECTs).',
+        'Parameters: -SqlServer, -Database (CM_<site>), -CollID (default SMS00001), -Repeat (default 3).',
+        'Example: .\Reports\Tools\Test-QueryTimings.ps1 -SqlServer sql01 -Database CM_ABC') }
+}
+
+function Convert-Script([string]$Text) {
+    $t = Remove-Comments $Text
+    $t = $t.Replace('Layer8Reports.Common.ps1', 'Reports.Common.ps1')
+    $t = $t.Replace(" | Where-Object { `$_.Name -notlike 'l8lint-*' }", '')   # the linter's scratch reports; none in the pack
+    $t -creplace 'Layer8', 'Rpt'
+}
+
+function Test-Words([string]$Root) {
+    $hits = @()
+    foreach ($f in Get-ChildItem -LiteralPath $Root -Recurse -File) {
+        $rel = $f.FullName.Substring($Root.Length + 1)
+        foreach ($w in $forbidden) { if ($rel.ToLowerInvariant().Contains($w)) { $hits += "$rel (file name): $w" } }
+        $n = 0
+        foreach ($line in [System.IO.File]::ReadAllLines($f.FullName)) {
+            $n++
+            $low = $line.ToLowerInvariant()
+            foreach ($w in $forbidden) { if ($low.Contains($w)) { $hits += "$($rel):$($n): $w" } }
+        }
+    }
+    , $hits
+}
+
+function Get-CommandTexts([string]$RdlPath) {
+    $x = [xml][System.IO.File]::ReadAllText($RdlPath)
+    $ns = New-Object System.Xml.XmlNamespaceManager $x.NameTable
+    $ns.AddNamespace('r', $x.DocumentElement.NamespaceURI)
+    , @($x.SelectNodes('//r:DataSet', $ns) | ForEach-Object { $_.Name + "`n" + ($_.SelectSingleNode('r:Query/r:CommandText', $ns).InnerText -replace "`r`n", "`n") })
+}
+
+function Test-Pack([string]$Root, [string]$Label) {
+    # Root = the folder that holds README.md and Reports\.
+    $r = P $Root 'Reports'
+    $hits = Test-Words $Root
+    Result (-not $hits) "$($Label): no product, author or lab names ($(@(Get-ChildItem -LiteralPath $Root -Recurse -File).Count) files)"
+    $hits | Select-Object -First 20 | ForEach-Object { Write-Host "    $_" -ForegroundColor Red; $lines.Add("    - $_") }
+
+    $rdls = @(Get-ChildItem -LiteralPath (P $r 'Rdl') -Filter '*.rdl')
+    $names = @($rdls | ForEach-Object BaseName)
+    Result ($rdls.Count -eq $kept.Count) "$($Label): $($rdls.Count) reports ($($kept.Count) expected)"
+    $bad = @()
+    foreach ($f in $rdls) {
+        $text = [System.IO.File]::ReadAllText($f.FullName)
+        try { $x = [xml]$text } catch { $bad += "$($f.Name): not XML"; continue }
+        $ns = New-Object System.Xml.XmlNamespaceManager $x.NameTable
+        $ns.AddNamespace('r', $x.DocumentElement.NamespaceURI)
+        $p = @($x.SelectNodes('//r:ReportParameter', $ns) | ForEach-Object Name)
+        if ($p.Count -lt 2 -or $p[0] -ne 'UserTokenSIDs' -or $p[1] -ne 'UserSIDs') { $bad += "$($f.Name): role-based parameters not first" }
+        if ($text -notmatch '<CodeModule>SrsResources, culture=neutral</CodeModule>') { $bad += "$($f.Name): no SrsResources" }
+        if ($text -match "'disabled'") { $bad += "$($f.Name): 'disabled' in a report" }
+        $sets = @($x.SelectNodes('//r:DataSet', $ns)).Count
+        if (@($x.SelectNodes('//r:Query/r:Timeout', $ns)).Count -ne $sets) { $bad += "$($f.Name): a dataset without a timeout" }
+        foreach ($d in @($x.SelectNodes('//r:Drillthrough/r:ReportName', $ns))) {
+            if ($names -notcontains $d.InnerText) { $bad += "$($f.Name): drills to '$($d.InnerText)', not in the pack" }
+        }
+        if ($text -notmatch [regex]::Escape("$($b.Name) $version")) { $bad += "$($f.Name): footer or description without '$($b.Name) $version'" }
+        if ($text -notmatch [regex]::Escape("<Color>$($b.AccentColor)</Color>")) { $bad += "$($f.Name): title not in $($b.AccentColor)" }
+    }
+    Result (-not $bad) "$($Label): every report well-formed, role-based parameters first, SrsResources, timeouts, drill-throughs inside the pack, new footer, title in the accent colour"
+    $bad | ForEach-Object { Write-Host "    $_" -ForegroundColor Red; $lines.Add("    - $_") }
+
+    $diff = @()
+    foreach ($f in $rdls) {
+        $mine = Get-CommandTexts $f.FullName
+        $theirs = Get-CommandTexts $publicRdl[$f.BaseName]
+        if (($mine -join "`n--`n") -cne ($theirs -join "`n--`n")) { $diff += $f.Name }
+    }
+    $count = 0; foreach ($f in $rdls) { $count += (Get-CommandTexts $f.FullName).Count }
+    Result (-not $diff) "$($Label): every dataset's SQL is the same as in the Layer8 build ($count datasets)$(if ($diff) { ': ' + ($diff -join ', ') })"
+
+    $perr = @()
+    foreach ($s in Get-ChildItem -LiteralPath $r -Recurse -Filter '*.ps1') {
+        $tk = $null; $er = $null
+        $null = [System.Management.Automation.Language.Parser]::ParseFile($s.FullName, [ref]$tk, [ref]$er)
+        if ($er) { $perr += "$($s.Name): $($er[0].Message)" }
+    }
+    Result (-not $perr) "$($Label): every script parses"
+    $perr | ForEach-Object { Write-Host "    $_" -ForegroundColor Red; $lines.Add("    - $_") }
+
+    # The pack's own query reader (renamed, comments gone) must give the SQL the reports hold.
+    $probe = "& { . '$((P $r 'Reports.Common.ps1').Replace("'", "''"))'; `$ReportsBrand.FolderName; Read-RptQuery '$((P $r 'Queries' 'WindowsReleases' 'Devices.sql').Replace("'", "''"))' }"
+    try {
+        $out = @(Invoke-Expression $probe)
+        $folderOk = $out[0] -eq $b.FolderName
+        $sqlOk = (($out[1] -replace "`r`n", "`n") -ceq ((Get-CommandTexts (P $r 'Rdl' 'Windows releases.rdl')) | Where-Object { $_ -like "Devices`n*" } | ForEach-Object { $_.Substring(8) }))
+        Result ($folderOk -and $sqlOk) "$($Label): the pack's common script loads its brand.psd1 (folder '$($out[0])') and reads a query with a shared part exactly as the report holds it"
+    } catch { Result $false "$($Label): the pack's common script didn't load: $($_.Exception.Message)" }
+}
+
+# --- Build ---------------------------------------------------------------------------------------------------
+& (P $src 'Build-Layer8Reports.ps1') -Check *> $null
+if ($LASTEXITCODE) { throw 'Reports\Rdl is out of date: run Reports\Build-Layer8Reports.ps1 and commit first, so both packs come from the same queries.' }
+
+$defs = @{}
+foreach ($d in Get-ChildItem -LiteralPath (P $src 'Definitions') -Filter '*.psd1') { $defs[(Import-PowerShellDataFile -LiteralPath $d.FullName).Name] = $d }
+foreach ($l in $Leave) { if (-not $defs.ContainsKey($l)) { throw "-Leave '$l': there's no such report." } }
+$kept = @($defs.Keys | Where-Object { $Leave -notcontains $_ } | Sort-Object)
+$publicRdl = @{}
+foreach ($k in $kept) { $publicRdl[$k] = P $src 'Rdl' "$k.rdl" }
+
+try {
+    $null = New-Item -ItemType Directory -Path (P $pack 'Rdl') -Force
+    & (P $src 'Build-Layer8Reports.ps1') -Brand $Brand -OutDir (P $pack 'Rdl') -Leave $Leave *> $null
+
+    # Queries: kept reports and the shared parts, header replaced, SQL untouched.
+    $qSrc = P $src 'Queries'
+    $keptFolders = @($kept | ForEach-Object { $defs[$_].BaseName }) + '_Shared'
+    foreach ($f in Get-ChildItem -LiteralPath $qSrc -Recurse -Filter '*.sql') {
+        $folder = Split-Path (Split-Path $f.FullName -Parent) -Leaf
+        if ($keptFolders -notcontains $folder) { continue }
+        $text = [System.IO.File]::ReadAllText($f.FullName) -replace "`r?`n", "`r`n"
+        $m = [regex]::Match($text, '^\s*/\*[\s\S]*?\*/\s*')
+        $declare = [regex]::Match($m.Value, '(?m)^SSMS:\s*(DECLARE .*?)\s*$').Groups[1].Value
+        $declare = $declare -replace "N'DEV0\d'", "N'PC001'"
+        $title = if ($folder -eq '_Shared') { "Shared part: $($f.BaseName -replace '\.cte$', '')" } else { "$(($defs.GetEnumerator() | Where-Object { $_.Value.BaseName -eq $folder }).Name) / $($f.BaseName)" }
+        $head = "/*`r`n$title`r`n" + $(if ($declare) { "SSMS:       $declare`r`n" } else { '' }) + "*/`r`n"
+        $to = P $pack 'Queries' $folder $f.Name
+        $null = New-Item -ItemType Directory -Path (Split-Path $to -Parent) -Force
+        [System.IO.File]::WriteAllText($to, $head + $text.Substring($m.Length), (New-Object System.Text.UTF8Encoding($false)))
+    }
+
+    foreach ($s in $scripts.Keys) {
+        $from = P $src ($s -split '\\')
+        $to = P $pack ($scripts[$s].To -split '\\')
+        $null = New-Item -ItemType Directory -Path (Split-Path $to -Parent) -Force
+        $help = "<#`r`n" + (($scripts[$s].Help | ForEach-Object { "    $_" }) -join "`r`n") + "`r`n#>`r`n"
+        # UTF-8 with a byte order mark, so Windows PowerShell 5.1 reads it right.
+        [System.IO.File]::WriteAllText($to, $help + (Convert-Script ([System.IO.File]::ReadAllText($from))), (New-Object System.Text.UTF8Encoding($true)))
+    }
+
+    $bl = @('@{') + @('Name', 'PackName', 'FooterNote', 'FolderName', 'FolderDescription', 'AccentColor', 'LogName', 'AppName' | ForEach-Object { "    $_ = '$(([string]$b[$_]).Replace("'", "''"))'" }) + '}'
+    [System.IO.File]::WriteAllText((P $pack 'brand.psd1'), ($bl -join "`r`n") + "`r`n")
+    [System.IO.File]::WriteAllText((P $pack 'version.txt'), $version)
+
+    $list = @($kept | ForEach-Object { "- **$_**: $((Import-PowerShellDataFile -LiteralPath $defs[$_].FullName).Description)" }) -join "`r`n"
+    $readme = [System.IO.File]::ReadAllText((P $PSScriptRoot 'Unbranded' 'README.md'))
+    $readme = $readme.Replace('{PackName}', $b.PackName).Replace('{Version}', $version).Replace('{FolderName}', $b.FolderName).Replace('{LogName}', $b.LogName).Replace('{Count}', [string]$kept.Count).Replace('{Reports}', $list)
+    [System.IO.File]::WriteAllText((P $stage 'README.md'), ($readme -replace "`r?`n", "`r`n"))
+
+    # --- Check, zip, check again --------------------------------------------------------------------------------
+    $lines.Add("# Unbranded pack check, $packFile, $(Get-Date -Format 'yyyy-MM-dd HH:mm')"); $lines.Add('')
+    $lines.Add("Brand: $Brand. Left out: $($Leave -join ', ')."); $lines.Add('')
+    Test-Pack $stage 'staged'
+
+    if ($SelfTest) {
+        $copy = P $tmp ('rpt-pack-self-' + [guid]::NewGuid().ToString('N'))
+        Copy-Item -LiteralPath $stage -Destination $copy -Recurse
+        Add-Content -LiteralPath (P $copy 'Reports' 'Queries' '_Shared' 'AdminID.sql') -Value '-- Layer8'
+        $caught = @(Test-Words $copy).Count -gt 0
+        Remove-Item -LiteralPath $copy -Recurse -Force
+        Result $caught 'self test: a planted product name is caught'
+    }
+
+    $null = New-Item -ItemType Directory -Path $outDir -Force
+    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip }
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+}
+finally { if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force } }
+
+$check = P $tmp ('rpt-pack-check-' + [guid]::NewGuid().ToString('N'))
+try {
+    [System.IO.Compression.ZipFile]::ExtractToDirectory($zip, $check)
+    Test-Pack $check 'unzipped'
+    $zipNames = @([System.IO.Compression.ZipFile]::OpenRead($zip).Entries | ForEach-Object FullName)
+    $badNames = @($zipNames | Where-Object { $n = $_.ToLowerInvariant(); $forbidden | Where-Object { $n.Contains($_) } })
+    Result (-not $badNames) "zip entry names clean ($($zipNames.Count) entries)"
+}
+finally { if (Test-Path -LiteralPath $check) { Remove-Item -LiteralPath $check -Recurse -Force } }
+
+$hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
+Set-Content -LiteralPath "$zip.sha256" -Value "$hash  $(Split-Path $zip -Leaf)" -Encoding ASCII
+$lines.Add(''); $lines.Add("$(Split-Path $zip -Leaf): $([math]::Round((Get-Item -LiteralPath $zip).Length / 1KB)) KB, SHA-256 $hash. $fails FAIL.")
+Set-Content -LiteralPath (P $outDir "$packFile-check.md") -Value $lines -Encoding UTF8
+Write-Host ''
+Write-Host "$zip ($([math]::Round((Get-Item -LiteralPath $zip).Length / 1KB)) KB), SHA-256 $hash"
+Write-Host "Report: $(P $outDir "$packFile-check.md")"
+if ($fails) { Write-Host "$fails check(s) failed." -ForegroundColor Red }
+exit $fails
