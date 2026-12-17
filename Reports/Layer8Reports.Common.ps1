@@ -83,6 +83,9 @@ function Get-Layer8Brand {
         if (-not $b.ContainsKey($k)) { throw "$Path has no $k." }
     }
     if ($b.AccentColor -notmatch '^#[0-9A-Fa-f]{6}$') { throw "$Path`: AccentColor must look like #1F4E79." }
+    if ($b.ContainsKey('Theme')) {
+        foreach ($k in @($b.Theme.Keys)) { if ($b.Theme[$k] -notmatch '^#[0-9A-Fa-f]{6}$') { throw "$Path`: Theme.$k must look like #1F4E79." } }
+    }
     if ($b.FolderName -match '[/\\?;@&=+$,:*"<>|]' -or -not $b.FolderName.Trim()) { throw "$Path`: FolderName '$($b.FolderName)' isn't a valid report folder name." }
     $b
 }

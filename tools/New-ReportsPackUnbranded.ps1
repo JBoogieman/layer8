@@ -176,10 +176,16 @@ function Test-Pack([string]$Root, [string]$Label) {
         foreach ($d in @($x.SelectNodes('//r:Drillthrough/r:ReportName', $ns))) {
             if ($names -notcontains $d.InnerText) { $bad += "$($f.Name): drills to '$($d.InnerText)', not in the pack" }
         }
-        if ($text -notmatch [regex]::Escape("$($b.Name) $version")) { $bad += "$($f.Name): footer or description without '$($b.Name) $version'" }
-        if ($text -notmatch [regex]::Escape("<Color>$($b.AccentColor)</Color>")) { $bad += "$($f.Name): title not in $($b.AccentColor)" }
+        if ($b.Name) {
+            if ($text -notmatch [regex]::Escape("$($b.Name) $version")) { $bad += "$($f.Name): footer or description without '$($b.Name) $version'" }
+        } else {
+            if ($text -notmatch [regex]::Escape('=&quot;Run &quot; &amp;')) { $bad += "$($f.Name): footer isn't the plain 'Run ... Page x of y'" }
+            if ($text.Contains($version)) { $bad += "$($f.Name): still shows the version $version" }
+        }
+        $titleColor = if ($b.ContainsKey('Theme') -and $b.Theme.ContainsKey('Title')) { $b.Theme.Title } else { $b.AccentColor }
+        if ($text -notmatch [regex]::Escape("<Color>$titleColor</Color>")) { $bad += "$($f.Name): title not in $titleColor" }
     }
-    Result (-not $bad) "$($Label): every report well-formed, role-based parameters first, SrsResources, timeouts, drill-throughs inside the pack, new footer, title in the accent colour"
+    Result (-not $bad) "$($Label): every report well-formed, role-based parameters first, SrsResources, timeouts, drill-throughs inside the pack, plain footer and description, title in the theme colour"
     $bad | ForEach-Object { Write-Host "    $_" -ForegroundColor Red; $lines.Add("    - $_") }
 
     $diff = @()
@@ -251,7 +257,9 @@ try {
         [System.IO.File]::WriteAllText($to, $help + (Convert-Script ([System.IO.File]::ReadAllText($from))), (New-Object System.Text.UTF8Encoding($true)))
     }
 
-    $bl = @('@{') + @('Name', 'PackName', 'FooterNote', 'FolderName', 'FolderDescription', 'AccentColor', 'LogName', 'AppName' | ForEach-Object { "    $_ = '$(([string]$b[$_]).Replace("'", "''"))'" }) + '}'
+    $bl = @('@{') + @('Name', 'PackName', 'FooterNote', 'FolderName', 'FolderDescription', 'AccentColor', 'LogName', 'AppName' | ForEach-Object { "    $_ = '$(([string]$b[$_]).Replace("'", "''"))'" })
+    if ($b.ContainsKey('Theme')) { $bl += '    Theme = @{'; foreach ($k in @($b.Theme.Keys | Sort-Object)) { $bl += "        $k = '$($b.Theme[$k])'" }; $bl += '    }' }
+    $bl += '}'
     [System.IO.File]::WriteAllText((P $pack 'brand.psd1'), ($bl -join "`r`n") + "`r`n")
     [System.IO.File]::WriteAllText((P $pack 'version.txt'), $version)
 

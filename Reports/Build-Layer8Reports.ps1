@@ -52,6 +52,12 @@ if ($Brand) {
     $ReportsBrand = Get-Layer8Brand -Path $Brand
 }
 $accent = $ReportsBrand.AccentColor
+# Every colour the reports use. The defaults are Layer8's look; a brand file can override any of them with a
+# Theme table (same keys). Title, table headers and bars default to AccentColor.
+$Theme = @{ Title = $accent; HeaderBack = $accent; HeaderText = '#FFFFFF'; Text = '#222222'; Link = '#1565C0'; Border = '#C8D3C8'
+        Group0 = '#E8F5E9'; Group1 = '#F5F9F5'; Total = '#E8F5E9'; Bar = $accent; Good = '#2E7D32'; Amber = '#F9A825'
+        Bad = '#C62828'; Muted = '#9E9E9E'; Neutral = '#455A64'; Subtle = '#555555'; Footer = '#666666' }
+if ($ReportsBrand.ContainsKey('Theme')) { foreach ($k in @($ReportsBrand.Theme.Keys)) { if (-not $Theme.ContainsKey($k)) { throw "Theme key '$k' isn't one of: $($Theme.Keys -join ', ')." }; $Theme[$k] = $ReportsBrand.Theme[$k] } }
 $ds = 'AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_'
 $timeout = 300
 
@@ -71,7 +77,7 @@ function New-Drill {
 
 function New-Textbox {
     param([string]$Name, [string]$Value, [double]$Top, [double]$Left, [double]$Width, [double]$Height = 0.25,
-          [string]$Size = '9pt', [string]$Weight = 'Normal', [string]$Color = '#222222', [string]$Format = '',
+          [string]$Size = '9pt', [string]$Weight = 'Normal', [string]$Color = $Theme.Text, [string]$Format = '',
           [string]$Back = '', [switch]$Border, [switch]$NoPosition, [string]$Align = '', [string]$Action = '',
           [string]$Hidden = '', [string]$VAlign = '', [switch]$NoGrow, [int]$Indent = 0)
     $style = "<FontFamily>Segoe UI</FontFamily><FontSize>$Size</FontSize><FontWeight>$Weight</FontWeight><Color>$(X $Color)</Color>"
@@ -79,7 +85,7 @@ function New-Textbox {
     if ($Action) { $style += '<TextDecoration>Underline</TextDecoration>' }
     $boxStyle = "<PaddingLeft>$(3 + 12 * $Indent)pt</PaddingLeft>" + '<PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom>'
     if ($Back) { $boxStyle += "<BackgroundColor>$(X $Back)</BackgroundColor>" }
-    if ($Border) { $boxStyle += '<Border><Color>#C8D3C8</Color><Style>Solid</Style></Border>' }
+    if ($Border) { $boxStyle += "<Border><Color>$($Theme.Border)</Color><Style>Solid</Style></Border>" }
     if ($Align) { $boxStyle += "<TextAlign>$Align</TextAlign>" }
     if ($VAlign) { $boxStyle += "<VerticalAlign>$VAlign</VerticalAlign>" }
     $position = if ($NoPosition) { '' } else { "<Top>$($Top)in</Top><Left>$($Left)in</Left><Height>$($Height)in</Height><Width>$($Width)in</Width>" }
@@ -103,15 +109,15 @@ function New-Tablix {
         $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
         $align = if ($fmt -and $fmt -notmatch '^[gGdDtTfF]$') { 'Right' } else { '' }
         $action = if ($c.ContainsKey('Drill')) { New-Drill $c.Drill } else { '' }
-        $color = if ($action) { '#1565C0' } else { '#222222' }
+        $color = if ($action) { $Theme.Link } else { $Theme.Text }
         $colXml += "<TablixColumn><Width>$($w)in</Width></TablixColumn>"
-        $headXml += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_h_$($c.Field)" -Value $c.Header -Weight 'Bold' -Color '#FFFFFF' -Back $accent -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
+        $headXml += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_h_$($c.Field)" -Value $c.Header -Weight 'Bold' -Color $Theme.HeaderText -Back $Theme.HeaderBack -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
         $detailXml += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_$($c.Field)" -Value "=Fields!$($c.Field).Value" -Format $fmt -Border -NoPosition -Align $align -Action $action -Color $color) + '</CellContents></TablixCell>'
         $memberXml += '<TablixMember />'
     }
     $empty = if ($DataSet.ContainsKey('EmptyText')) { $DataSet.EmptyText } else { 'No rows for this collection.' }
     $xml = @"
-<Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells>$detailXml</TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="$($name)_Details" /></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$name</DataSetName><Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>#555555</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
+<Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells>$detailXml</TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="$($name)_Details" /></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$name</DataSetName><Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>$($Theme.Subtle)</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
 "@
     [pscustomobject]@{ Xml = $xml; Width = $width; Height = 0.75; Fields = @($cols | ForEach-Object { $_.Field }) }
 }
@@ -155,11 +161,11 @@ function New-GroupedTablix {
         $colXml += "<TablixColumn><Width>$($w)in</Width></TablixColumn>"
         $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
         $align = if ($fmt -and $fmt -notmatch '^[gGdDtTfF]$') { 'Right' } else { '' }
-        $headXml += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_h_$(& $id $c)" -Value $c.Header -Weight 'Bold' -Color '#FFFFFF' -Back $accent -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
+        $headXml += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_h_$(& $id $c)" -Value $c.Header -Weight 'Bold' -Color $Theme.HeaderText -Back $Theme.HeaderBack -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
         $memberXml += '<TablixMember />'
     }
     $rowsXml = "<TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow>"
-    $shades = @('#E8F5E9', '#F5F9F5', '#FFFFFF')
+    $shades = @($Theme.Group0, $Theme.Group1, '#FFFFFF')
     for ($g = 0; $g -lt $groups.Count; $g++) {
         $gf = $groups[$g]
         $cells = ''
@@ -187,7 +193,7 @@ function New-GroupedTablix {
             $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
             $align = if ($fmt -and $fmt -notmatch '^[gGdDtTfF]$') { 'Right' } else { '' }
             $action = if ($c.ContainsKey('Drill')) { New-Drill $c.Drill } else { '' }
-            $color = if ($action) { '#1565C0' } else { '#222222' }
+            $color = if ($action) { $Theme.Link } else { $Theme.Text }
             $v = if ($c.ContainsKey('Detail')) { $c.Detail } else { "=Fields!$($c.Field).Value" }
             $ind = if ($c -eq $cols[0]) { $groups.Count } else { 0 }
             $cells += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_$(& $id $c)" -Value $v -Format $fmt -Border -NoPosition -Align $align -Action $action -Color $color -Indent $ind) + '</CellContents></TablixCell>'
@@ -202,7 +208,7 @@ function New-GroupedTablix {
             $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
             $align = if ($fmt -and $fmt -notmatch '^[gGdDtTfF]$') { 'Right' } else { '' }
             $v = if ($i -eq 0) { 'All devices' } else { & $agg $c '' }
-            $cells += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_t_$(& $id $c)" -Value $v -Format $fmt -Weight 'Bold' -Back '#E8F5E9' -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
+            $cells += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_t_$(& $id $c)" -Value $v -Format $fmt -Weight 'Bold' -Back $Theme.Total -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
         }
         $rowsXml += "<TablixRow><Height>0.25in</Height><TablixCells>$cells</TablixCells></TablixRow>"
     }
@@ -226,7 +232,7 @@ function New-GroupedTablix {
     # Filter: an expression; only rows where it equals 1 show (a view of a shared dataset, e.g. =Fields!Replaced.Value).
     $filter = if ($DataSet.ContainsKey('Filter')) { "<Filters><Filter><FilterExpression>$(X $DataSet.Filter)</FilterExpression><Operator>Equal</Operator><FilterValues><FilterValue>=1</FilterValue></FilterValues></Filter></Filters>" } else { '' }
     $xml = @"
-<Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows>$rowsXml</TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember>$inner$totalMember</TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$src</DataSetName>$filter<Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>#555555</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
+<Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows>$rowsXml</TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember>$inner$totalMember</TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$src</DataSetName>$filter<Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>$($Theme.Subtle)</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
 "@
     $fields = @($groups | ForEach-Object { $_.Field }) + @($cols | Where-Object { $_.ContainsKey('Field') } | ForEach-Object { $_.Field })
     $fields += @([regex]::Matches($xml, 'Fields!(\w+)\.Value') | ForEach-Object { $_.Groups[1].Value })
@@ -254,8 +260,8 @@ function New-Tiles {
         if ($t.ContainsKey('Target')) {
             $higher = -not ($t.ContainsKey('LowerIsBetter') -and $t.LowerIsBetter)
             $op = if ($higher) { '>=' } else { '<=' }
-            $back = "=IIf(IsNothing($v), `"#9E9E9E`", IIf($v $op $($t.Target), `"#2E7D32`", IIf($v $op $($t.Amber), `"#F9A825`", `"#C62828`")))"
-        } else { $back = '#455A64' }
+            $back = "=IIf(IsNothing($v), `"$($Theme.Muted)`", IIf($v $op $($t.Target), `"$($Theme.Good)`", IIf($v $op $($t.Amber), `"$($Theme.Amber)`", `"$($Theme.Bad)`")))"
+        } else { $back = $Theme.Neutral }
         $caption = $t.Caption
         if ($t.ContainsKey('OfField')) {
             $fields += $t.OfField
@@ -284,12 +290,12 @@ function New-Properties {
         $left = $col * 5.1; $y = [math]::Round($Top + $row * 0.25, 3)
         $fmt = if ($p.ContainsKey('Format')) { $p.Format } else { '' }
         $hide = if ($DataSet.ContainsKey('EmptyText')) { "=CountRows(`"$name`") = 0" } else { '' }
-        $xml += New-Textbox -Name "$($name)_l_$($p.Field)" -Value $p.Label -Top $y -Left $left -Width 1.8 -Color '#555555' -NoGrow -Hidden $hide
+        $xml += New-Textbox -Name "$($name)_l_$($p.Field)" -Value $p.Label -Top $y -Left $left -Width 1.8 -Color $Theme.Subtle -NoGrow -Hidden $hide
         $xml += New-Textbox -Name "$($name)_$($p.Field)" -Value "=First(Fields!$($p.Field).Value, `"$name`")" -Top $y -Left ($left + 1.8) -Width 3.1 -Weight 'Bold' -Format $fmt -NoGrow -Hidden $hide
     }
     $height = $half * 0.25
     if ($DataSet.ContainsKey('EmptyText')) {
-        $xml += New-Textbox -Name "$($name)_empty" -Value $DataSet.EmptyText -Top $Top -Left 0 -Width $bodyWidth -Height 0.3 -Weight 'Bold' -Color '#C62828' -Back '#FFFFFF' -Hidden "=CountRows(`"$name`") > 0"
+        $xml += New-Textbox -Name "$($name)_empty" -Value $DataSet.EmptyText -Top $Top -Left 0 -Width $bodyWidth -Height 0.3 -Weight 'Bold' -Color $Theme.Bad -Back '#FFFFFF' -Hidden "=CountRows(`"$name`") > 0"
     }
     [pscustomobject]@{ Xml = $xml; Width = $bodyWidth; Height = $height + 0.1; Fields = $fields }
 }
@@ -303,7 +309,7 @@ function New-BarChart {
     $height = if ($c.ContainsKey('Height')) { [double]$c.Height } else { 2.4 }
     $axisOff = '<ChartMajorGridLines><Enabled>False</Enabled><Style><Border><Color>Gainsboro</Color></Border></Style></ChartMajorGridLines><ChartMinorGridLines><Style><Border><Color>Gainsboro</Color><Style>Dotted</Style></Border></Style></ChartMinorGridLines><ChartMinorTickMarks><Length>0.5</Length></ChartMinorTickMarks><CrossAt>NaN</CrossAt><Minimum>NaN</Minimum><Maximum>NaN</Maximum><ChartAxisScaleBreak><Style /></ChartAxisScaleBreak>'
     $xml = @"
-<Chart Name="chart_$name"><ChartCategoryHierarchy><ChartMembers><ChartMember><Group Name="$($name)_Category"><GroupExpressions><GroupExpression>$(X $cat)</GroupExpression></GroupExpressions></Group><Label>$(X $cat)</Label></ChartMember></ChartMembers></ChartCategoryHierarchy><ChartSeriesHierarchy><ChartMembers><ChartMember><Label>$(X $c.Title)</Label></ChartMember></ChartMembers></ChartSeriesHierarchy><ChartData><ChartSeriesCollection><ChartSeries Name="$($name)_Series"><ChartDataPoints><ChartDataPoint><ChartDataPointValues><Y>=Sum(Fields!$val.Value)</Y></ChartDataPointValues><ChartDataLabel><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><UseValueAsLabel>true</UseValueAsLabel><Visible>true</Visible></ChartDataLabel><Style><Color>$accent</Color></Style><ChartMarker><Style /></ChartMarker><DataElementOutput>Output</DataElementOutput></ChartDataPoint></ChartDataPoints><Type>Bar</Type><Style /><ChartEmptyPoints><Style /><ChartMarker><Style /></ChartMarker><ChartDataLabel><Style /></ChartDataLabel></ChartEmptyPoints><ValueAxisName>Primary</ValueAxisName><CategoryAxisName>Primary</CategoryAxisName><ChartSmartLabel><CalloutLineColor>Black</CalloutLineColor><MinMovingDistance>0pt</MinMovingDistance></ChartSmartLabel></ChartSeries></ChartSeriesCollection></ChartData><ChartAreas><ChartArea Name="Default"><ChartCategoryAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><ChartAxisTitle><Caption /><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle><Interval>1</Interval>$axisOff<Reverse>true</Reverse></ChartAxis></ChartCategoryAxes><ChartValueAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><ChartAxisTitle><Caption /><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle>$axisOff<Visible>False</Visible></ChartAxis></ChartValueAxes><Style><BackgroundColor>#FFFFFF</BackgroundColor></Style></ChartArea></ChartAreas><ChartLegends><ChartLegend Name="Default"><Hidden>true</Hidden><Style /><ChartLegendTitle><Caption /><Style /></ChartLegendTitle></ChartLegend></ChartLegends><ChartTitles><ChartTitle Name="Default"><Caption>$(X $c.Title)</Caption><Style><FontFamily>Segoe UI</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight></Style></ChartTitle></ChartTitles><Palette>BrightPastel</Palette><ChartBorderSkin><Style><BackgroundColor>Gray</BackgroundColor><BackgroundGradientType>None</BackgroundGradientType><Color>White</Color></Style></ChartBorderSkin><ChartNoDataMessage Name="NoDataMessage"><Caption>No devices</Caption><Style /></ChartNoDataMessage><DataSetName>$name</DataSetName><Top>$($Top)in</Top><Left>$($Left)in</Left><Height>$($height)in</Height><Width>$($Width)in</Width><Style><Border><Style>None</Style></Border></Style></Chart>
+<Chart Name="chart_$name"><ChartCategoryHierarchy><ChartMembers><ChartMember><Group Name="$($name)_Category"><GroupExpressions><GroupExpression>$(X $cat)</GroupExpression></GroupExpressions></Group><Label>$(X $cat)</Label></ChartMember></ChartMembers></ChartCategoryHierarchy><ChartSeriesHierarchy><ChartMembers><ChartMember><Label>$(X $c.Title)</Label></ChartMember></ChartMembers></ChartSeriesHierarchy><ChartData><ChartSeriesCollection><ChartSeries Name="$($name)_Series"><ChartDataPoints><ChartDataPoint><ChartDataPointValues><Y>=Sum(Fields!$val.Value)</Y></ChartDataPointValues><ChartDataLabel><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><UseValueAsLabel>true</UseValueAsLabel><Visible>true</Visible></ChartDataLabel><Style><Color>$($Theme.Bar)</Color></Style><ChartMarker><Style /></ChartMarker><DataElementOutput>Output</DataElementOutput></ChartDataPoint></ChartDataPoints><Type>Bar</Type><Style /><ChartEmptyPoints><Style /><ChartMarker><Style /></ChartMarker><ChartDataLabel><Style /></ChartDataLabel></ChartEmptyPoints><ValueAxisName>Primary</ValueAxisName><CategoryAxisName>Primary</CategoryAxisName><ChartSmartLabel><CalloutLineColor>Black</CalloutLineColor><MinMovingDistance>0pt</MinMovingDistance></ChartSmartLabel></ChartSeries></ChartSeriesCollection></ChartData><ChartAreas><ChartArea Name="Default"><ChartCategoryAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><ChartAxisTitle><Caption /><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle><Interval>1</Interval>$axisOff<Reverse>true</Reverse></ChartAxis></ChartCategoryAxes><ChartValueAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><ChartAxisTitle><Caption /><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle>$axisOff<Visible>False</Visible></ChartAxis></ChartValueAxes><Style><BackgroundColor>#FFFFFF</BackgroundColor></Style></ChartArea></ChartAreas><ChartLegends><ChartLegend Name="Default"><Hidden>true</Hidden><Style /><ChartLegendTitle><Caption /><Style /></ChartLegendTitle></ChartLegend></ChartLegends><ChartTitles><ChartTitle Name="Default"><Caption>$(X $c.Title)</Caption><Style><FontFamily>Segoe UI</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight></Style></ChartTitle></ChartTitles><Palette>BrightPastel</Palette><ChartBorderSkin><Style><BackgroundColor>Gray</BackgroundColor><BackgroundGradientType>None</BackgroundGradientType><Color>White</Color></Style></ChartBorderSkin><ChartNoDataMessage Name="NoDataMessage"><Caption>No devices</Caption><Style /></ChartNoDataMessage><DataSetName>$name</DataSetName><Top>$($Top)in</Top><Left>$($Left)in</Left><Height>$($height)in</Height><Width>$($Width)in</Width><Style><Border><Style>None</Style></Border></Style></Chart>
 "@
     $fields = @([regex]::Matches($cat + ' ' + "Fields!$val.Value", 'Fields!(\w+)\.Value') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
     [pscustomobject]@{ Xml = $xml; Width = $Width; Height = $height + 0.15; Fields = $fields }
@@ -364,7 +370,7 @@ function Build-Report {
 
     $body = ''
     $top = 0.0
-    $body += New-Textbox -Name 'Title' -Value $def.Name -Top $top -Left 0 -Width $bodyWidth -Height 0.4 -Size '16pt' -Weight 'Bold' -Color $accent
+    $body += New-Textbox -Name 'Title' -Value $def.Name -Top $top -Left 0 -Width $bodyWidth -Height 0.4 -Size '16pt' -Weight 'Bold' -Color $Theme.Title
     $top += 0.45
     $scope = if ($byDevice) { '="Device: " & Parameters!DeviceName.Value' }
              else { '="Collection: " & First(Fields!CollectionName.Value, "CollectionInfo") & " (" & Parameters!CollID.Value & "), " & Format(First(Fields!MemberCount.Value, "CollectionInfo"), "N0") & " members"' }
@@ -372,10 +378,10 @@ function Build-Report {
     $top += 0.25
     if ($def.ContainsKey('DataAsOf')) {
         $a = $def.DataAsOf
-        $body += New-Textbox -Name 'DataAsOf' -Value "=`"$($a.Label): `" & Format(First(Fields!$($a.Field).Value, `"$($a.DataSet)`"), `"g`")" -Top $top -Left 0 -Width $bodyWidth -Color '#555555'
+        $body += New-Textbox -Name 'DataAsOf' -Value "=`"$($a.Label): `" & Format(First(Fields!$($a.Field).Value, `"$($a.DataSet)`"), `"g`")" -Top $top -Left 0 -Width $bodyWidth -Color $Theme.Subtle
         $top += 0.25
     }
-    $body += New-Textbox -Name 'About' -Value $def.Description -Top $top -Left 0 -Width $bodyWidth -Color '#555555'
+    $body += New-Textbox -Name 'About' -Value $def.Description -Top $top -Left 0 -Width $bodyWidth -Color $Theme.Subtle
     $top += 0.4
 
     $maxWidth = $bodyWidth
@@ -395,7 +401,7 @@ function Build-Report {
         }
         if ($d.ContainsKey('Note')) {
             $noteRefs += @([regex]::Matches($d.Note, 'Fields!(\w+)\.Value,\s*"(\w+)"'))
-            $body += New-Textbox -Name "note_$($d.Name)" -Value $d.Note -Top $top -Left 0 -Width $bodyWidth -Height 0.3 -Size '8pt' -Color '#555555'
+            $body += New-Textbox -Name "note_$($d.Name)" -Value $d.Note -Top $top -Left 0 -Width $bodyWidth -Height 0.3 -Size '8pt' -Color $Theme.Subtle
             $top += 0.35
         }
         switch ($show) {
@@ -448,7 +454,9 @@ function Build-Report {
         $sets += New-DataSet -Name $n -Sql $sql -Params $params -Fields @($setFields[$n] | Select-Object -Unique)
     }
 
-    $footer = New-Textbox -Name 'Footer' -Value ('="' + $footerLead + '  |  run " & Format(Globals!ExecutionTime, "g") & "  |  page " & Globals!PageNumber & " of " & Globals!TotalPages') -Top 0.05 -Left 0 -Width $bodyWidth -Color '#666666' -Size '8pt'
+    $footerText = if ($footerLead) { '="' + $footerLead + '  |  run " & Format(Globals!ExecutionTime, "g") & "  |  page " & Globals!PageNumber & " of " & Globals!TotalPages' }
+                  else { '="Run " & Format(Globals!ExecutionTime, "g") & "  |  Page " & Globals!PageNumber & " of " & Globals!TotalPages' }
+    $footer = New-Textbox -Name 'Footer' -Value $footerText -Top 0.05 -Left 0 -Width $bodyWidth -Color $Theme.Footer -Size '8pt'
 
     $pickedXml = @($picked | ForEach-Object { New-ReportParameter $_ })
     $names = @('UserTokenSIDs', 'UserSIDs')
@@ -471,7 +479,7 @@ $($pickedXml -join "`r`n")
     $rdl = @"
 <?xml version="1.0" encoding="utf-8"?>
 <Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition" xmlns:rd="http://schemas.microsoft.com/SQLServer/reporting/reportdesigner">
-<Description>$(X "$($ReportsBrand.Name) $version. $($def.Description)")</Description>
+<Description>$(X $(if ($ReportsBrand.Name) { "$($ReportsBrand.Name) $version. $($def.Description)" } else { $def.Description }))</Description>
 <AutoRefresh>0</AutoRefresh>
 <DataSources><DataSource Name="$ds"><DataSourceReference>{5C6358F2-4BB6-4a1b-A16E-8D96795D8602}</DataSourceReference><rd:SecurityType>None</rd:SecurityType><rd:DataSourceID>5c6358f2-4bb6-4a1b-a16e-8d96795d8602</rd:DataSourceID></DataSource></DataSources>
 <DataSets>
@@ -490,7 +498,8 @@ $params
     [pscustomobject]@{ Name = $def.Name; Rdl = ($rdl -replace "`r?`n", "`r`n") }
 }
 
-$footerLead = "$($ReportsBrand.Name) $version" + $(if ($ReportsBrand.FooterNote) { "  |  $($ReportsBrand.FooterNote)" } else { '' })
+$footerLead = @($(if ($ReportsBrand.Name) { "$($ReportsBrand.Name) $version" }), $(if ($ReportsBrand.FooterNote) { $ReportsBrand.FooterNote })) | Where-Object { $_ }
+$footerLead = $footerLead -join '  |  '
 $footerLead = $footerLead.Replace('"', '""')
 $outDir = if ($OutDir) { $OutDir } else { Join-Path $root 'Rdl' }
 if (-not (Test-Path -LiteralPath $outDir)) { $null = New-Item -ItemType Directory -Path $outDir }
