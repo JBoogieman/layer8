@@ -120,8 +120,11 @@ foreach ($n in 'Dashboard', 'Pending restarts') {
 }
 # Device hygiene lists only records with an issue: count the names in its table.
 $counters['Device hygiene'] = { param($x) @(Get-DeviceNames $x).Count }
-# Reports that may have no data in a site that hasn't added something optional (the boot and crash collector).
-$optionalData = @('Boot times and crashes')
+# Battery health counts laptops (tile_Laptops); a site whose devices are all desktops or VMs (the lab) has none.
+$counters['Battery health'] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Laptops'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+# Reports that may have no data in a site that hasn't added something optional (the boot and crash collector), or
+# has no laptops (Battery health).
+$optionalData = @('Boot times and crashes', 'Battery health')
 # Reports whose rows are only problems: the limited user's clean collection may rightly show none.
 $mayBeEmpty = @('Device hygiene')
 # Device names anywhere a report lists devices: Devices_Device, or <table>_Device in the M3b reports' second tables.

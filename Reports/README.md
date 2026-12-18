@@ -23,7 +23,7 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Boot times and crashes | How long devices take to start, blue screens and other unexpected stops, by model and BIOS version. | extra: the Layer8 boot and crash collector ([Collector](Collector/README.md)) |
 | Device hygiene | Records to clean up before other numbers can be trusted: no client, obsolete or decommissioned, a name or serial number on more than one record (across the site), inactive clients, no contact or no AD sign-in in 30 to 180 days. | default (the AD sign-in needs Active Directory System Discovery) |
 | Pending restarts | Devices waiting for a restart, why (ConfigMgr, Windows Update, a file rename, a Windows feature) and how long Windows has been up. | default |
-| Battery health | How much of its design capacity each laptop's battery still holds, by model family and generation; worn batteries worst first, with the battery's maker and serial number for a replacement order. | extra: the Layer8 battery collector ([Collector](Collector/README.md#battery-collector)) |
+| Battery health | How much of its design capacity each laptop's battery still holds, how fast it's losing it and when it'll be worn at that rate; worn and watch batteries worst first with maker and serial for a replacement order; by model, the most worn first. | extra for wear figures: [Battery-Health.mof](#battery-wear) imported once in Client Settings (no collector); without it, lists the laptops |
 | Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds. | default |
 
 ![Executive summary](../docs/images/reports-executive-summary.png)
@@ -37,6 +37,14 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 Tier **default** works on any site. **extra** needs something a stock site doesn't collect, named in the report's entry.
 
 Six of these came from the separate layer8-reports project, which they replace: installing these over it replaces its reports of the same names in the Layer8 folder.
+
+## Battery wear
+
+Battery health's figures (what each battery held new, what it holds now, charge cycles) come from three classes Windows' battery driver keeps in `root\wmi`, the same ones `powercfg /batteryreport` and the Health Dashboard's Battery worn tile read. ConfigMgr doesn't inventory them by default, and the stock Battery class (`Win32_Battery`) leaves its capacity figures empty on most laptops.
+
+[Inventory/Battery-Health.mof](Inventory/Battery-Health.mof) adds them. In the console: **Administration > Client Settings**, Default Client Settings (or a custom client setting deployed to your laptops, if you'd rather not touch the default), **Hardware Inventory > Set Classes > Import**, pick the file, OK. Nothing runs on the devices: the inventory agent reads the classes like any other, and desktops and virtual machines report nothing. Figures arrive with each laptop's next hardware inventory (7 days by default); the trend fills in as history builds up (it needs two readings 30 days apart). To stop, untick the three Battery Health classes.
+
+Until then the report lists your laptops, uses the stock class's figures where a laptop fills them in, and says why the rest have none.
 
 ## Install
 
