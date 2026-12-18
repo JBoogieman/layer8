@@ -57,7 +57,7 @@ function Remove-SqlNoise([string]$Sql, [switch]$KeepStrings) {
 
 # Rules on SQL text. Each: ID, what it means, and a test returning the offending text (or nothing).
 $sqlRules = @(
-    @{ Id = 'L01'; Name = 'no USE'; Test = { param($c, $k) if ($c -match '(?i)\bUSE\s+\[?\w') { $Matches[0] } } }
+    @{ Id = 'L01'; Name = 'no USE'; Test = { param($c, $k) if ($c -match '(?i)\bUSE\s+(?!HINT\s*\()\[?\w') { $Matches[0] } } }
     @{ Id = 'L02'; Name = 'no three or four-part names'; Test = { param($c, $k) if ($c -match '(\[?[A-Za-z_][\w$]*\]?\s*\.\s*){2,}\[?[A-Za-z_][\w$]*\]?') { $Matches[0] } } }
     @{ Id = 'L03'; Name = 'no site codes or database names'; Test = { param($c, $k)
             if ($k -match '(?i)\bCM_[A-Z0-9]{3}\b') { return $Matches[0] }
