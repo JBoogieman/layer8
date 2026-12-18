@@ -17,6 +17,10 @@ Notes:      Ported from layer8-reports' Hardware lifecycle (Nov 2026), same logi
             top console user; paired one to one by the closest dates. Group figures are worked out here because
             the report server has no median. A rebuild can give the same laptop a new record, so the earliest
             record with its serial number is its "first seen".
+Speed:      Everything starts from the collection's valid clients (Members). Only the serial-number check looks
+            past the collection, and only for the members' own serial numbers. At a 25,000-device site the old
+            shape (site-wide sign-in and serial passes) ran past the 5-minute report timeout for a 900-device
+            collection (Dec 2026). Same rows and values as before.
 */
 WITH
 --#include ModelNames
@@ -24,66 +28,70 @@ WITH
     SELECT ISNULL(NULLIF(TRY_CAST(@IdleDays AS int), 0), 30) AS IdleDays,
            ISNULL(NULLIF(TRY_CAST(@WindowDays AS int), 0), 90) AS WindowDays
 ),
-SignIns AS (
-    SELECT scu.ResourceID, MAX(scu.LastConsoleUse0) AS LastSignIn
-    FROM dbo.fn_rbac_GS_SYSTEM_CONSOLE_USER(@UserSIDs) AS scu
-    GROUP BY scu.ResourceID
-),
-SerialRecords AS (
-    SELECT
-        ISNULL(NULLIF(LTRIM(RTRIM(p.IdentifyingNumber0)), N''), bi.SerialNumber0) AS Serial,
-        r.Creation_Date0
-    FROM dbo.fn_rbac_GS_PC_BIOS(@UserSIDs) AS bi
-    INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS r
-        ON r.ResourceID = bi.ResourceID
-    LEFT JOIN dbo.fn_rbac_GS_COMPUTER_SYSTEM_PRODUCT(@UserSIDs) AS p
-        ON p.ResourceID = bi.ResourceID
-),
-SerialHistory AS (
-    SELECT sr.Serial, MIN(sr.Creation_Date0) AS FirstSeenEver, COUNT(*) AS Records
-    FROM SerialRecords AS sr
-    -- Placeholder serials some vendors and hypervisors ship would lump unrelated devices together.
-    WHERE sr.Serial IS NOT NULL
-      AND sr.Serial NOT IN (N'0', N'None', N'Default string', N'To be filled by O.E.M.', N'System Serial Number', N'Not Specified')
-    GROUP BY sr.Serial
+Members AS (
+    -- The collection's valid clients: every other step works from these, not the whole site.
+    SELECT sys.ResourceID, sys.Name0 AS Device, sys.Creation_Date0 AS FirstSeen
+    FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
+    INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
+        ON sys.ResourceID = fcm.ResourceID
+    WHERE fcm.CollectionID = @CollID
+      AND sys.Client0 = 1
+      AND ISNULL(sys.Obsolete0, 0) = 0
+      AND ISNULL(sys.Decommissioned0, 0) = 0
 ),
 Base AS (
     SELECT
-        sys.ResourceID,
-        sys.Name0 AS Device,
+        m.ResourceID,
+        m.Device,
         ISNULL(mn.Manufacturer, N'Unknown') AS Manufacturer,
         ISNULL(mn.Model, N'Unknown') AS Model,
         ISNULL(mn.Family, N'Unknown') AS Family,
         ISNULL(mn.Generation, N'') AS Generation,
         ISNULL(NULLIF(LTRIM(RTRIM(csp.IdentifyingNumber0)), N''), bios.SerialNumber0) AS Serial,
-        sys.Creation_Date0 AS FirstSeen,
+        m.FirstSeen,
         os.InstallDate0 AS OSInstalled,
         bios.SMBIOSBIOSVersion0 AS BiosVersion,
         ch.LastActiveTime AS LastActiveUtc,
         si.LastSignIn,
         NULLIF(LTRIM(RTRIM(cu.TopConsoleUser0)), N'') AS TopUser,
         CASE WHEN cu.ResourceID IS NULL THEN 0 ELSE 1 END AS HasConsoleUsage
-    FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
-    INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
-        ON sys.ResourceID = fcm.ResourceID
+    FROM Members AS m
     LEFT JOIN ModelNames AS mn
-        ON mn.ResourceID = sys.ResourceID
+        ON mn.ResourceID = m.ResourceID
     LEFT JOIN dbo.fn_rbac_GS_COMPUTER_SYSTEM_PRODUCT(@UserSIDs) AS csp
-        ON csp.ResourceID = sys.ResourceID
+        ON csp.ResourceID = m.ResourceID
     LEFT JOIN dbo.fn_rbac_GS_PC_BIOS(@UserSIDs) AS bios
-        ON bios.ResourceID = sys.ResourceID
+        ON bios.ResourceID = m.ResourceID
     LEFT JOIN dbo.fn_rbac_GS_OPERATING_SYSTEM(@UserSIDs) AS os
-        ON os.ResourceID = sys.ResourceID
+        ON os.ResourceID = m.ResourceID
     LEFT JOIN dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS cu
-        ON cu.ResourceID = sys.ResourceID
-    LEFT JOIN SignIns AS si
-        ON si.ResourceID = sys.ResourceID
+        ON cu.ResourceID = m.ResourceID
     LEFT JOIN dbo.fn_rbac_CH_ClientSummary(@UserSIDs) AS ch
-        ON ch.ResourceID = sys.ResourceID
-    WHERE fcm.CollectionID = @CollID
-      AND sys.Client0 = 1
-      AND ISNULL(sys.Obsolete0, 0) = 0
-      AND ISNULL(sys.Decommissioned0, 0) = 0
+        ON ch.ResourceID = m.ResourceID
+    OUTER APPLY (
+        SELECT MAX(scu.LastConsoleUse0) AS LastSignIn
+        FROM dbo.fn_rbac_GS_SYSTEM_CONSOLE_USER(@UserSIDs) AS scu
+        WHERE scu.ResourceID = m.ResourceID
+    ) AS si
+),
+SerialHistory AS (
+    -- Every record in the site with one of the members' serial numbers: a rebuilt laptop's older record may not
+    -- be in the collection. Placeholder serials some vendors and hypervisors ship would lump unrelated devices
+    -- together.
+    SELECT sr.Serial, MIN(sr.Creation_Date0) AS FirstSeenEver, COUNT(*) AS Records
+    FROM (
+        SELECT
+            ISNULL(NULLIF(LTRIM(RTRIM(p.IdentifyingNumber0)), N''), bi.SerialNumber0) AS Serial,
+            r.Creation_Date0
+        FROM dbo.fn_rbac_GS_PC_BIOS(@UserSIDs) AS bi
+        INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS r
+            ON r.ResourceID = bi.ResourceID
+        LEFT JOIN dbo.fn_rbac_GS_COMPUTER_SYSTEM_PRODUCT(@UserSIDs) AS p
+            ON p.ResourceID = bi.ResourceID
+    ) AS sr
+    WHERE sr.Serial IN (SELECT b.Serial FROM Base AS b)
+      AND sr.Serial NOT IN (N'0', N'None', N'Default string', N'To be filled by O.E.M.', N'System Serial Number', N'Not Specified')
+    GROUP BY sr.Serial
 ),
 Devices AS (
     SELECT
@@ -196,3 +204,5 @@ CROSS JOIN Span AS s
 LEFT JOIN Pairs AS p
     ON p.OldID = c.ResourceID
 ORDER BY c.Family, c.Generation, c.Device
+-- A fresh plan for each run: a 900-device collection and All Systems need different ones.
+OPTION (RECOMPILE)

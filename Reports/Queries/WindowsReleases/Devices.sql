@@ -13,52 +13,60 @@ Notes:      Ported from layer8-reports' Windows releases (Nov 27, 2026), same lo
             verdict for the newest release it offers: Red = hardware stops it (codes matched by keyword:
             CpuFms and CpuCores are both the processor), Green = nothing in the way. Yellow and Orange aren't
             documented by Microsoft, so they show as "Check first".
+Speed:      Everything starts from the collection's valid clients (Members); each device's verdict is read with
+            its own ID, and the target is worked out in the same pass as the rows (window functions) instead of
+            three more passes over the devices. At a 25,000-device site the old shape ran past the 5-minute report
+            timeout for a 900-device collection (Dec 2026). Same rows and values as before.
 */
 WITH
 --#include ReleaseNames
 ,
 --#include ModelNames
-, Verdicts AS (
-    -- Each device's verdict for the newest release it was checked against. The UNV key holds no verdict.
-    SELECT uei.ResourceID,
-           LTRIM(RTRIM(uei.UpgExU0)) AS Verdict,
-           uei.Version0 AS CheckedCode,
-           NULLIF(LTRIM(RTRIM(uei.Reason0)), N'') AS ReasonCodes,
-           ROW_NUMBER() OVER (PARTITION BY uei.ResourceID ORDER BY RIGHT(uei.Version0, 4) DESC, uei.Version0 DESC) AS Newest
-    FROM dbo.fn_rbac_GS_UPGRADE_EXPERIENCE_INDICATORS(@UserSIDs) AS uei
-    WHERE uei.Version0 <> N'UNV' AND NULLIF(LTRIM(RTRIM(uei.UpgExU0)), N'') IS NOT NULL
+, Members AS (
+    -- The collection's valid clients: every other step works from these, not the whole site.
+    SELECT sys.ResourceID, sys.Name0 AS Device, ISNULL(sys.OSBranch01, 0) AS Branch
+    FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
+    INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
+        ON sys.ResourceID = fcm.ResourceID
+    WHERE fcm.CollectionID = @CollID
+      AND sys.Client0 = 1
+      AND ISNULL(sys.Obsolete0, 0) = 0
+      AND ISNULL(sys.Decommissioned0, 0) = 0
 ),
 Base AS (
     SELECT
-        sys.ResourceID,
-        sys.Name0 AS Device,
+        m.ResourceID,
+        m.Device,
         ISNULL(mn.Manufacturer, N'Unknown') AS Manufacturer,
         ISNULL(mn.Model, N'Unknown') AS Model,
         ISNULL(mn.Family, N'Unknown') AS Family,
         ISNULL(mn.Generation, N'') AS Generation,
         os.Caption0 AS OSCaption,
         TRY_CAST(os.BuildNumber0 AS int) AS BuildNo,
-        ISNULL(sys.OSBranch01, 0) AS Branch,
+        m.Branch,
         os.InstallDate0 AS OnItSince,
         ch.LastActiveTime AS LastActiveUtc,
         v.Verdict,
         v.CheckedCode,
         v.ReasonCodes
-    FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
-    INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
-        ON sys.ResourceID = fcm.ResourceID
+    FROM Members AS m
     LEFT JOIN ModelNames AS mn
-        ON mn.ResourceID = sys.ResourceID
+        ON mn.ResourceID = m.ResourceID
     LEFT JOIN dbo.fn_rbac_GS_OPERATING_SYSTEM(@UserSIDs) AS os
-        ON os.ResourceID = sys.ResourceID
+        ON os.ResourceID = m.ResourceID
     LEFT JOIN dbo.fn_rbac_CH_ClientSummary(@UserSIDs) AS ch
-        ON ch.ResourceID = sys.ResourceID
-    LEFT JOIN Verdicts AS v
-        ON v.ResourceID = sys.ResourceID AND v.Newest = 1
-    WHERE fcm.CollectionID = @CollID
-      AND sys.Client0 = 1
-      AND ISNULL(sys.Obsolete0, 0) = 0
-      AND ISNULL(sys.Decommissioned0, 0) = 0
+        ON ch.ResourceID = m.ResourceID
+    OUTER APPLY (
+        -- The device's verdict for the newest release it was checked against. The UNV key holds no verdict.
+        SELECT TOP (1)
+               LTRIM(RTRIM(uei.UpgExU0)) AS Verdict,
+               uei.Version0 AS CheckedCode,
+               NULLIF(LTRIM(RTRIM(uei.Reason0)), N'') AS ReasonCodes
+        FROM dbo.fn_rbac_GS_UPGRADE_EXPERIENCE_INDICATORS(@UserSIDs) AS uei
+        WHERE uei.ResourceID = m.ResourceID
+          AND uei.Version0 <> N'UNV' AND NULLIF(LTRIM(RTRIM(uei.UpgExU0)), N'') IS NOT NULL
+        ORDER BY RIGHT(uei.Version0, 4) DESC, uei.Version0 DESC
+    ) AS v
 ),
 Devices AS (
     SELECT
@@ -78,35 +86,48 @@ Devices AS (
     OUTER APPLY (SELECT TOP (1) rn.Release FROM ReleaseNames AS rn WHERE rn.Build = b.BuildNo
                  ORDER BY CASE WHEN rn.Branch = b.Branch THEN 0 ELSE 1 END, rn.Branch) AS n
 ),
-Offered AS (
-    -- The release Windows offers most of the collection's devices.
-    SELECT TOP (1) d.CheckedVersion FROM Devices AS d
-    WHERE d.CheckedVersion IS NOT NULL AND d.IsServer = 0
-    GROUP BY d.CheckedVersion
-    ORDER BY COUNT(*) DESC, d.CheckedVersion DESC
+Counted AS (
+    -- How many of the collection's devices Windows checked against each release, and the newest build in the
+    -- collection, worked out alongside the rows.
+    SELECT d.ResourceID, d.Device, d.Manufacturer, d.Model, d.Family, d.Generation, d.OSCaption, d.BuildNo, d.Branch,
+        d.OnItSince, d.LastActiveUtc, d.Verdict, d.IsServer, d.Release, d.CheckedVersion, d.Reasons,
+        CASE WHEN d.CheckedVersion IS NOT NULL AND d.IsServer = 0 THEN 1 ELSE 0 END AS Offerable,
+        COUNT(*) OVER (PARTITION BY d.CheckedVersion, CASE WHEN d.CheckedVersion IS NOT NULL AND d.IsServer = 0 THEN 1 ELSE 0 END) AS OfferCount,
+        MAX(CASE WHEN d.IsServer = 0 AND d.Branch <> 2 THEN d.BuildNo END) OVER () AS NewestBuild
+    FROM Devices AS d
 ),
-TargetBuild AS (
+Offered AS (
+    -- The release Windows offers most of the collection's devices (ties: the newer release).
+    SELECT ct.ResourceID, ct.Device, ct.Manufacturer, ct.Model, ct.Family, ct.Generation, ct.OSCaption, ct.BuildNo, ct.Branch,
+        ct.OnItSince, ct.LastActiveUtc, ct.Verdict, ct.IsServer, ct.Release, ct.CheckedVersion, ct.Reasons, ct.NewestBuild,
+        FIRST_VALUE(CASE WHEN ct.Offerable = 1 THEN ct.CheckedVersion END)
+            OVER (ORDER BY ct.Offerable DESC, ct.OfferCount DESC, ct.CheckedVersion DESC ROWS UNBOUNDED PRECEDING) AS OfferedVersion
+    FROM Counted AS ct
+),
+Targeted AS (
     -- The reader's target, else what Windows offers most of the devices, else the newest release in the collection.
-    SELECT COALESCE(
-        NULLIF(TRY_CAST(@TargetBuild AS int), 0),
-        (SELECT MAX(rn.Build) FROM ReleaseNames AS rn INNER JOIN Offered AS o ON rn.Release = N'Windows 11 ' + o.CheckedVersion WHERE rn.Branch = 0),
-        (SELECT MAX(d.BuildNo) FROM Devices AS d WHERE d.IsServer = 0 AND d.Branch <> 2)) AS Build
+    SELECT o.ResourceID, o.Device, o.Manufacturer, o.Model, o.Family, o.Generation, o.OSCaption, o.BuildNo, o.Branch,
+        o.OnItSince, o.LastActiveUtc, o.Verdict, o.IsServer, o.Release, o.CheckedVersion, o.Reasons,
+        COALESCE(
+            NULLIF(TRY_CAST(@TargetBuild AS int), 0),
+            (SELECT MAX(rn.Build) FROM ReleaseNames AS rn WHERE rn.Release = N'Windows 11 ' + o.OfferedVersion AND rn.Branch = 0),
+            o.NewestBuild) AS TargetBuildNo
+    FROM Offered AS o
 ),
 Classified AS (
     SELECT
         d.Device, d.Manufacturer, d.Model, d.Family, d.Generation, d.OSCaption, d.BuildNo, d.IsServer, d.OnItSince,
         d.LastActiveUtc, d.Verdict, d.Release, d.CheckedVersion, d.Reasons,
-        t.Build AS TargetBuildNo,
+        d.TargetBuildNo,
         CASE
-            WHEN d.IsServer = 1        THEN N'Server'
-            WHEN d.Branch = 2          THEN N'LTSC'
-            WHEN d.BuildNo IS NULL     THEN N'No data'
-            WHEN d.BuildNo = t.Build   THEN N'On target'
-            WHEN d.BuildNo > t.Build   THEN N'Newer'
+            WHEN d.IsServer = 1                THEN N'Server'
+            WHEN d.Branch = 2                  THEN N'LTSC'
+            WHEN d.BuildNo IS NULL             THEN N'No data'
+            WHEN d.BuildNo = d.TargetBuildNo   THEN N'On target'
+            WHEN d.BuildNo > d.TargetBuildNo   THEN N'Newer'
             ELSE N'Behind'
         END AS Status
-    FROM Devices AS d
-    CROSS JOIN TargetBuild AS t
+    FROM Targeted AS d
 )
 SELECT
     c.Device,
@@ -143,3 +164,5 @@ SELECT
     c.TargetBuildNo
 FROM Classified AS c
 ORDER BY c.Family, c.Generation, c.Device
+-- A fresh plan for each run: a 900-device collection and All Systems need different ones.
+OPTION (RECOMPILE)
