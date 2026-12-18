@@ -123,5 +123,3 @@ SELECT
     CAST(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY c.FreeGB) OVER () AS decimal(9, 1)) AS AllMedianFreeGB
 FROM Classified AS c
 ORDER BY c.Family, c.Generation, c.Device
--- A fresh plan for each run: a 900-device collection and All Systems need different ones.
-OPTION (RECOMPILE)

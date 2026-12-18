@@ -204,5 +204,3 @@ CROSS JOIN Span AS s
 LEFT JOIN Pairs AS p
     ON p.OldID = c.ResourceID
 ORDER BY c.Family, c.Generation, c.Device
--- A fresh plan for each run: a 900-device collection and All Systems need different ones.
-OPTION (RECOMPILE)
