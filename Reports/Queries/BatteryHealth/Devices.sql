@@ -14,6 +14,8 @@ Tier:       extra for wear: the three root\wmi battery classes in Reports\Invent
 Notes:      Collection first (Members), then laptops by chassis type, then the battery rows for just those devices.
             Health, the trend and the statuses are worked out in the shared BatteryVerdict CTE, so the report and
             the Device one-pager say the same thing. A laptop with root\wmi rows never uses Win32_Battery's.
+            No OPTION (RECOMPILE): with the real role-based functions it spent 3.3 s compiling and 0.03 s running
+            (lab, Dec 18), and the work is small at any size, so a cached plan is the better deal.
 */
 IF OBJECT_ID(N'dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0') IS NOT NULL AND OBJECT_ID(N'dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0') IS NOT NULL
     AND OBJECT_ID(N'dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_CYCLES0') IS NOT NULL AND OBJECT_ID(N'dbo.v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0') IS NOT NULL
@@ -49,8 +51,7 @@ BEGIN
         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY r.Health) OVER () AS FleetMedian,
         CAST(1 AS int) AS WearClassesOn
     FROM BatteryRows AS r
-    ORDER BY r.StatusOrder, r.Health, r.Device
-    OPTION (RECOMPILE);
+    ORDER BY r.StatusOrder, r.Health, r.Device;
 END
 ELSE
 BEGIN
@@ -78,6 +79,5 @@ BEGIN
         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY r.Health) OVER () AS FleetMedian,
         CAST(0 AS int) AS WearClassesOn
     FROM BatteryRows AS r
-    ORDER BY r.StatusOrder, r.Health, r.Device
-    OPTION (RECOMPILE);
+    ORDER BY r.StatusOrder, r.Health, r.Device;
 END

@@ -241,8 +241,7 @@ BatteryRows AS (
         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY r.Health) OVER () AS FleetMedian,
         CAST(1 AS int) AS WearClassesOn
     FROM BatteryRows AS r
-    ORDER BY r.StatusOrder, r.Health, r.Device
-    OPTION (RECOMPILE);
+    ORDER BY r.StatusOrder, r.Health, r.Device;
 END
 ELSE
 BEGIN
@@ -423,8 +422,7 @@ BatteryRows AS (
         PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY r.Health) OVER () AS FleetMedian,
         CAST(0 AS int) AS WearClassesOn
     FROM BatteryRows AS r
-    ORDER BY r.StatusOrder, r.Health, r.Device
-    OPTION (RECOMPILE);
+    ORDER BY r.StatusOrder, r.Health, r.Device;
 END</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="Status"><DataField>Status</DataField></Field><Field Name="Device"><DataField>Device</DataField></Field><Field Name="Model"><DataField>Model</DataField></Field><Field Name="Health"><DataField>Health</DataField></Field><Field Name="Lost"><DataField>Lost</DataField></Field><Field Name="CrossBy"><DataField>CrossBy</DataField></Field><Field Name="FullWh"><DataField>FullWh</DataField></Field><Field Name="DesignWh"><DataField>DesignWh</DataField></Field><Field Name="Cycles"><DataField>Cycles</DataField></Field><Field Name="BatteryMaker"><DataField>BatteryMaker</DataField></Field><Field Name="BatterySerial"><DataField>BatterySerial</DataField></Field><Field Name="Note"><DataField>Note</DataField></Field><Field Name="StatusOrder"><DataField>StatusOrder</DataField></Field><Field Name="IsListed"><DataField>IsListed</DataField></Field><Field Name="HasHealth"><DataField>HasHealth</DataField></Field><Field Name="IsWorn"><DataField>IsWorn</DataField></Field><Field Name="IsWatch"><DataField>IsWatch</DataField></Field><Field Name="FleetMedian"><DataField>FleetMedian</DataField></Field><Field Name="IsNoFigure"><DataField>IsNoFigure</DataField></Field><Field Name="LastUser"><DataField>LastUser</DataField></Field><Field Name="Manufacturer"><DataField>Manufacturer</DataField></Field><Field Name="Family"><DataField>Family</DataField></Field><Field Name="Generation"><DataField>Generation</DataField></Field><Field Name="Batteries"><DataField>Batteries</DataField></Field><Field Name="SpanDays"><DataField>SpanDays</DataField></Field><Field Name="Chemistry"><DataField>Chemistry</DataField></Field><Field Name="Inventoried"><DataField>Inventoried</DataField></Field><Field Name="Source"><DataField>Source</DataField></Field><Field Name="IsGood"><DataField>IsGood</DataField></Field><Field Name="IsBadReading"><DataField>IsBadReading</DataField></Field><Field Name="WornBelow"><DataField>WornBelow</DataField></Field><Field Name="DaysUsed"><DataField>DaysUsed</DataField></Field><Field Name="WearClassesOn"><DataField>WearClassesOn</DataField></Field></Fields></DataSet>
 </DataSets>
 <ReportSections><ReportSection><Body><ReportItems>
