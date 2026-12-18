@@ -107,8 +107,8 @@ OUTER APPLY (
 ) AS ev
 WHERE ld.DriveType0 = 3
 ORDER BY ld.DeviceID0</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="Drive"><DataField>Drive</DataField></Field><Field Name="Label"><DataField>Label</DataField></Field><Field Name="FileSystem"><DataField>FileSystem</DataField></Field><Field Name="SizeGB"><DataField>SizeGB</DataField></Field><Field Name="FreeGB"><DataField>FreeGB</DataField></Field><Field Name="FreePercent"><DataField>FreePercent</DataField></Field><Field Name="BitLocker"><DataField>BitLocker</DataField></Field></Fields></DataSet>
-<DataSet Name="Battery"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@DeviceName"><Value>=Parameters!DeviceName.Value</Value></QueryParameter></QueryParameters><CommandText>IF OBJECT_ID(N&apos;dbo.v_GS_BATTERY_HEALTH_STATIC&apos;) IS NOT NULL AND OBJECT_ID(N&apos;dbo.v_GS_BATTERY_HEALTH_FULL_CHARGE&apos;) IS NOT NULL
-    AND OBJECT_ID(N&apos;dbo.v_GS_BATTERY_HEALTH_CYCLES&apos;) IS NOT NULL AND OBJECT_ID(N&apos;dbo.v_HS_BATTERY_HEALTH_FULL_CHARGE&apos;) IS NOT NULL
+<DataSet Name="Battery"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@DeviceName"><Value>=Parameters!DeviceName.Value</Value></QueryParameter></QueryParameters><CommandText>IF OBJECT_ID(N&apos;dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0&apos;) IS NOT NULL AND OBJECT_ID(N&apos;dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0&apos;) IS NOT NULL
+    AND OBJECT_ID(N&apos;dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_CYCLES0&apos;) IS NOT NULL AND OBJECT_ID(N&apos;dbo.v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0&apos;) IS NOT NULL
 BEGIN
     WITH BatterySettings AS (
         SELECT 60 AS WornBelow, 90 AS Days, DATEADD(DAY, -90, GETDATE()) AS Since
@@ -143,16 +143,16 @@ WmiPacks AS (
         th.TimeStamp AS ThenAt,
         N&apos;root\wmi&apos; AS Source
     FROM Members AS m
-    INNER JOIN dbo.v_GS_BATTERY_HEALTH_STATIC AS s
+    INNER JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0(@UserSIDs) AS s
         ON s.ResourceID = m.ResourceID
-    LEFT JOIN dbo.v_GS_BATTERY_HEALTH_FULL_CHARGE AS f
+    LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0(@UserSIDs) AS f
         ON f.ResourceID = s.ResourceID AND f.InstanceName0 = s.InstanceName0
-    LEFT JOIN dbo.v_GS_BATTERY_HEALTH_CYCLES AS c
+    LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_CYCLES0(@UserSIDs) AS c
         ON c.ResourceID = s.ResourceID AND c.InstanceName0 = s.InstanceName0
     CROSS JOIN BatterySettings AS bs
     OUTER APPLY (
         SELECT TOP (1) h.FullChargedCapacity0, h.TimeStamp
-        FROM dbo.v_HS_BATTERY_HEALTH_FULL_CHARGE AS h
+        FROM dbo.v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0 AS h
         WHERE h.ResourceID = s.ResourceID AND h.InstanceName0 = s.InstanceName0
           AND h.FullChargedCapacity0 &gt; 0
         ORDER BY CASE WHEN h.TimeStamp &lt;= bs.Since THEN 0 ELSE 1 END,

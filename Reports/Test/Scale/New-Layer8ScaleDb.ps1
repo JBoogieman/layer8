@@ -118,6 +118,10 @@ $functions = [ordered]@{
     'CombinedDeviceResources'  = 'MachineID, ClientState'
     'GS_SYSTEM_ENCLOSURE'      = 'ResourceID, ChassisTypes0'
     'GS_BATTERY'               = 'ResourceID, DeviceID0, DesignCapacity0, FullChargeCapacity0, Chemistry0, TimeStamp'
+    # The classes Reports\Inventory\Battery-Health.mof adds, named as the lab import made them (Dec 18).
+    'GS_CUSTOM_BATTERY_HEALTH_STATIC0'      = 'ResourceID, InstanceName0, DesignedCapacity0, ManufactureName0, DeviceName0, SerialNumber0, Chemistry0, TimeStamp FROM dbo.BATTERY_HEALTH_STATIC'
+    'GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0' = 'ResourceID, InstanceName0, FullChargedCapacity0, TimeStamp FROM dbo.BATTERY_HEALTH_FULL_CHARGE'
+    'GS_CUSTOM_BATTERY_HEALTH_CYCLES0'      = 'ResourceID, InstanceName0, CycleCount0, TimeStamp FROM dbo.BATTERY_HEALTH_CYCLES'
 }
 # These take a locale first, as ConfigMgr's do: fn_rbac_X(1033, @UserSIDs).
 $localeFunctions = [ordered]@{
@@ -130,11 +134,8 @@ $views = [ordered]@{
     'v_HS_LOGICAL_DISK' = 'ResourceID, DeviceID0, FreeSpace0, Size0, TimeStamp FROM dbo.HS_LOGICAL_DISK'
     'v_GS_LAYER8_BOOT'  = 'ResourceID, BootStart0, BootTimeMs0, TimeStamp FROM dbo.LAYER8_BOOT'
     'v_GS_LAYER8_CRASH' = 'ResourceID, DetectedAt0, Kind0, BugcheckCode0, BugcheckParameters0 FROM dbo.LAYER8_CRASH'
-    # The battery classes Reports\Inventory\Battery-Health.mof adds (names as the lab import made them).
-    'v_GS_BATTERY_HEALTH_STATIC'      = 'ResourceID, InstanceName0, DesignedCapacity0, ManufactureName0, DeviceName0, SerialNumber0, Chemistry0, TimeStamp FROM dbo.BATTERY_HEALTH_STATIC'
-    'v_GS_BATTERY_HEALTH_FULL_CHARGE' = 'ResourceID, InstanceName0, FullChargedCapacity0, TimeStamp FROM dbo.BATTERY_HEALTH_FULL_CHARGE'
-    'v_GS_BATTERY_HEALTH_CYCLES'      = 'ResourceID, InstanceName0, CycleCount0, TimeStamp FROM dbo.BATTERY_HEALTH_CYCLES'
-    'v_HS_BATTERY_HEALTH_FULL_CHARGE' = 'ResourceID, InstanceName0, FullChargedCapacity0, TimeStamp FROM dbo.HS_BATTERY_HEALTH_FULL_CHARGE'
+    # History of a class Reports\Inventory\Battery-Health.mof adds (name as the lab import made it, Dec 18).
+    'v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0' = 'ResourceID, InstanceName0, FullChargedCapacity0, TimeStamp FROM dbo.HS_BATTERY_HEALTH_FULL_CHARGE'
 }
 $batches = @(
     ('DROP VIEW IF EXISTS ' + (($views.Keys | ForEach-Object { "dbo.$_" }) -join ', ') + ';' +
