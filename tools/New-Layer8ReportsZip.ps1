@@ -13,6 +13,10 @@
     Then it checks the zip: unpacks it into an empty folder, makes sure every report is there and nothing that
     shouldn't be, and runs the linter from the unpacked copy. Writes the zip's SHA-256 beside it.
 
+    Last, it builds the public unbranded pack from the same commit (tools\New-ReportsPackUnbranded.ps1 -Public):
+    ConfigMgr-Reports-<version>.zip, for the configmgr-reports repo, never for Layer8's release page. A FAIL there
+    fails this script too, so the two packs always ship together and match.
+
     Read-only on the repo apart from Build\. Runs in Windows PowerShell 5.1 (and PowerShell 7).
 
 .EXAMPLE
@@ -86,5 +90,12 @@ $hash = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash
 Set-Content -LiteralPath "$zip.sha256" -Value "$hash  $(Split-Path $zip -Leaf)" -Encoding ASCII
 Write-Host ''
 Write-Host "$zip ($([math]::Round((Get-Item -LiteralPath $zip).Length / 1KB)) KB), SHA-256 $hash"
+
+# The public unbranded pack, same commit, same queries.
+Write-Host ''
+Write-Host 'Public unbranded pack (for the configmgr-reports repo, not this release page):'
+& (Join-Path $repo 'tools\New-ReportsPackUnbranded.ps1') -Public -SelfTest
+if ($LASTEXITCODE) { Write-Host "FAIL the public unbranded pack: $LASTEXITCODE check(s) failed" -ForegroundColor Red; $fails++ }
+else { Write-Host 'PASS the public unbranded pack' -ForegroundColor Green }
 if ($fails) { Write-Host "$fails check(s) failed." -ForegroundColor Red }
 exit $fails
