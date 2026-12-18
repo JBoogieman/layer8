@@ -5,10 +5,12 @@ Purpose:    Shared CTE, pasted in by "--#include BatteryWmiPacks": one row per b
 Parameters: none of its own. Needs CTEs Members (ResourceID) and BatterySettings (Since) before it.
 SSMS:       Run a report's query, not this file: it's a CTE, not a whole SELECT.
 Times:      TimeStamp and the history's TimeStamp: the site server's local time, compared with GETDATE().
-Tier:       extra (Battery-Health.mof). Only include it inside IF OBJECT_ID(N'dbo.v_GS_BATTERY_HEALTH_STATIC') ...
-Notes:      The three classes are matched on InstanceName, the name Windows gives the same battery in each. The
-            views are read directly, only for the Members rows, which fn_rbac_FullCollectionMembership or
-            fn_rbac_R_System already limit to what the reader may see (lint-allow.txt). Start of the look-back:
+Tier:       extra (Battery-Health.mof). Only include it inside IF OBJECT_ID(N'dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0') ...
+Notes:      The three classes are matched on InstanceName, the name Windows gives the same battery in each. Names
+            as ConfigMgr makes them from the MOF's class IDs (CUSTOM|BATTERY_HEALTH_...|1.0, lab Dec 18, 2026):
+            fn_rbac_GS_CUSTOM_BATTERY_HEALTH_<STATIC|FULL_CHARGE|CYCLES>0. History is read from the plain v_HS_ view
+            (fn_rbac_HS_ returns no history with 'disabled', as with disk history), only for the Members rows,
+            which fn_rbac_FullCollectionMembership or fn_rbac_R_System already scope (lint-allow.txt). Start of the look-back:
             the newest history row at or before it, else the oldest one after it (a battery first seen later).
 */
 WmiPacks AS (
@@ -33,16 +35,16 @@ WmiPacks AS (
         th.TimeStamp AS ThenAt,
         N'root\wmi' AS Source
     FROM Members AS m
-    INNER JOIN dbo.v_GS_BATTERY_HEALTH_STATIC AS s
+    INNER JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0(@UserSIDs) AS s
         ON s.ResourceID = m.ResourceID
-    LEFT JOIN dbo.v_GS_BATTERY_HEALTH_FULL_CHARGE AS f
+    LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0(@UserSIDs) AS f
         ON f.ResourceID = s.ResourceID AND f.InstanceName0 = s.InstanceName0
-    LEFT JOIN dbo.v_GS_BATTERY_HEALTH_CYCLES AS c
+    LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_CYCLES0(@UserSIDs) AS c
         ON c.ResourceID = s.ResourceID AND c.InstanceName0 = s.InstanceName0
     CROSS JOIN BatterySettings AS bs
     OUTER APPLY (
         SELECT TOP (1) h.FullChargedCapacity0, h.TimeStamp
-        FROM dbo.v_HS_BATTERY_HEALTH_FULL_CHARGE AS h
+        FROM dbo.v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0 AS h
         WHERE h.ResourceID = s.ResourceID AND h.InstanceName0 = s.InstanceName0
           AND h.FullChargedCapacity0 > 0
         ORDER BY CASE WHEN h.TimeStamp <= bs.Since THEN 0 ELSE 1 END,

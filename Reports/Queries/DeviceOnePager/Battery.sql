@@ -8,8 +8,8 @@ Tier:       extra for wear (Reports\Inventory\Battery-Health.mof), like Battery 
 Notes:      Same verdict as the Battery health report (shared BatteryVerdict CTE), at its defaults: worn under 60%,
             90-day look-back. Same device pick as Identity.sql: the client record wins, then the newest.
 */
-IF OBJECT_ID(N'dbo.v_GS_BATTERY_HEALTH_STATIC') IS NOT NULL AND OBJECT_ID(N'dbo.v_GS_BATTERY_HEALTH_FULL_CHARGE') IS NOT NULL
-    AND OBJECT_ID(N'dbo.v_GS_BATTERY_HEALTH_CYCLES') IS NOT NULL AND OBJECT_ID(N'dbo.v_HS_BATTERY_HEALTH_FULL_CHARGE') IS NOT NULL
+IF OBJECT_ID(N'dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0') IS NOT NULL AND OBJECT_ID(N'dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0') IS NOT NULL
+    AND OBJECT_ID(N'dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_CYCLES0') IS NOT NULL AND OBJECT_ID(N'dbo.v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0') IS NOT NULL
 BEGIN
     WITH BatterySettings AS (
         SELECT 60 AS WornBelow, 90 AS Days, DATEADD(DAY, -90, GETDATE()) AS Since

@@ -16,8 +16,8 @@ ORDER BY col.Name</CommandText><Timeout>300</Timeout></Query><Fields><Field Name
     col.MemberCount
 FROM dbo.fn_rbac_Collection(@UserSIDs) AS col
 WHERE col.CollectionID = @CollID</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="CollectionName"><DataField>CollectionName</DataField></Field><Field Name="MemberCount"><DataField>MemberCount</DataField></Field></Fields></DataSet>
-<DataSet Name="Devices"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@CollID"><Value>=Parameters!CollID.Value</Value></QueryParameter><QueryParameter Name="@WornBelow"><Value>=Parameters!WornBelow.Value</Value></QueryParameter><QueryParameter Name="@Days"><Value>=Parameters!Days.Value</Value></QueryParameter></QueryParameters><CommandText>IF OBJECT_ID(N&apos;dbo.v_GS_BATTERY_HEALTH_STATIC&apos;) IS NOT NULL AND OBJECT_ID(N&apos;dbo.v_GS_BATTERY_HEALTH_FULL_CHARGE&apos;) IS NOT NULL
-    AND OBJECT_ID(N&apos;dbo.v_GS_BATTERY_HEALTH_CYCLES&apos;) IS NOT NULL AND OBJECT_ID(N&apos;dbo.v_HS_BATTERY_HEALTH_FULL_CHARGE&apos;) IS NOT NULL
+<DataSet Name="Devices"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@CollID"><Value>=Parameters!CollID.Value</Value></QueryParameter><QueryParameter Name="@WornBelow"><Value>=Parameters!WornBelow.Value</Value></QueryParameter><QueryParameter Name="@Days"><Value>=Parameters!Days.Value</Value></QueryParameter></QueryParameters><CommandText>IF OBJECT_ID(N&apos;dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0&apos;) IS NOT NULL AND OBJECT_ID(N&apos;dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0&apos;) IS NOT NULL
+    AND OBJECT_ID(N&apos;dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_CYCLES0&apos;) IS NOT NULL AND OBJECT_ID(N&apos;dbo.v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0&apos;) IS NOT NULL
 BEGIN
     WITH
 ModelNames AS (
@@ -109,16 +109,16 @@ WmiPacks AS (
         th.TimeStamp AS ThenAt,
         N&apos;root\wmi&apos; AS Source
     FROM Members AS m
-    INNER JOIN dbo.v_GS_BATTERY_HEALTH_STATIC AS s
+    INNER JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0(@UserSIDs) AS s
         ON s.ResourceID = m.ResourceID
-    LEFT JOIN dbo.v_GS_BATTERY_HEALTH_FULL_CHARGE AS f
+    LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0(@UserSIDs) AS f
         ON f.ResourceID = s.ResourceID AND f.InstanceName0 = s.InstanceName0
-    LEFT JOIN dbo.v_GS_BATTERY_HEALTH_CYCLES AS c
+    LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_CYCLES0(@UserSIDs) AS c
         ON c.ResourceID = s.ResourceID AND c.InstanceName0 = s.InstanceName0
     CROSS JOIN BatterySettings AS bs
     OUTER APPLY (
         SELECT TOP (1) h.FullChargedCapacity0, h.TimeStamp
-        FROM dbo.v_HS_BATTERY_HEALTH_FULL_CHARGE AS h
+        FROM dbo.v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0 AS h
         WHERE h.ResourceID = s.ResourceID AND h.InstanceName0 = s.InstanceName0
           AND h.FullChargedCapacity0 &gt; 0
         ORDER BY CASE WHEN h.TimeStamp &lt;= bs.Since THEN 0 ELSE 1 END,

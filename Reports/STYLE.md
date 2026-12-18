@@ -52,7 +52,7 @@ Each date column a report shows is listed here with whether it's UTC or the site
 | `PC_BIOS.ReleaseDate0` | the firmware's date | shown as a date only |
 | `LOGICAL_DISK.TimeStamp` and its history | the site server's local time | Disk space compares it with `GETDATE()` |
 | `Layer8_Boot.BootStart0`, `Layer8_Crash.DetectedAt0` | UTC (the collector writes them so) | compared with `GETUTCDATE()`, shown in the database server's time zone |
-| `BATTERY_HEALTH_*.TimeStamp` and `v_HS_BATTERY_HEALTH_FULL_CHARGE` | the site server's local time, like every inventory row's TimeStamp | Battery health compares the history with `GETDATE()` for the look-back and shows Inventoried as is |
+| `CUSTOM_BATTERY_HEALTH_*0.TimeStamp` and `v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0` | the site server's local time, like every inventory row's TimeStamp | Battery health compares the history with `GETDATE()` for the look-back and shows Inventoried as is |
 
 ## Reports (`Definitions\<Report>.psd1` builds `Rdl\<Report>.rdl`)
 

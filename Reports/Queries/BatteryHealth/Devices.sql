@@ -15,8 +15,8 @@ Notes:      Collection first (Members), then laptops by chassis type, then the b
             Health, the trend and the statuses are worked out in the shared BatteryVerdict CTE, so the report and
             the Device one-pager say the same thing. A laptop with root\wmi rows never uses Win32_Battery's.
 */
-IF OBJECT_ID(N'dbo.v_GS_BATTERY_HEALTH_STATIC') IS NOT NULL AND OBJECT_ID(N'dbo.v_GS_BATTERY_HEALTH_FULL_CHARGE') IS NOT NULL
-    AND OBJECT_ID(N'dbo.v_GS_BATTERY_HEALTH_CYCLES') IS NOT NULL AND OBJECT_ID(N'dbo.v_HS_BATTERY_HEALTH_FULL_CHARGE') IS NOT NULL
+IF OBJECT_ID(N'dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0') IS NOT NULL AND OBJECT_ID(N'dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0') IS NOT NULL
+    AND OBJECT_ID(N'dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_CYCLES0') IS NOT NULL AND OBJECT_ID(N'dbo.v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0') IS NOT NULL
 BEGIN
     WITH
     --#include ModelNames
