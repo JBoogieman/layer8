@@ -87,7 +87,7 @@ $tables = 'R_System', 'FullCollectionMembership', 'Collections', 'CH_ClientSumma
     'GS_SYSTEM_CONSOLE_USAGE', 'UserMachineRelationship', 'Add_Remove_Programs', 'GS_LOGICAL_DISK',
     'GS_COMPUTER_SYSTEM_PRODUCT', 'GS_X86_PC_MEMORY', 'GS_BITLOCKER_DETAILS', 'GS_SYSTEM_CONSOLE_USER', 'GS_UPGRADE_EXPERIENCE_INDICATORS',
     'UpdateScanStatus', 'LocalizedCIProperties_SiteLoc', 'CombinedDeviceResources', 'DeploymentSummary', 'AppDeploymentAssetDetails',
-    'AppDeploymentErrorAssetDetails', 'HS_LOGICAL_DISK', 'LAYER8_BOOT', 'LAYER8_CRASH'
+    'AppDeploymentErrorAssetDetails', 'HS_LOGICAL_DISK', 'LAYER8_BOOT', 'LAYER8_CRASH', 'LAYER8_BATTERY'
 # Each fake function: the ConfigMgr name, and the columns the Layer8 queries read from its table.
 $functions = [ordered]@{
     'R_System'                 = 'ResourceID, Name0, Client0, Obsolete0, Decommissioned0, Build01, Operating_System_Name_and0, Client_Version0, Full_Domain_Name0, Resource_Domain_OR_Workgr0, User_Name0, User_Domain0, Creation_Date0, Is_Virtual_Machine0, OSBranch01'
@@ -127,6 +127,7 @@ $views = [ordered]@{
     'v_HS_LOGICAL_DISK' = 'ResourceID, DeviceID0, FreeSpace0, Size0, TimeStamp FROM dbo.HS_LOGICAL_DISK'
     'v_GS_LAYER8_BOOT'  = 'ResourceID, BootStart0, BootTimeMs0, TimeStamp FROM dbo.LAYER8_BOOT'
     'v_GS_LAYER8_CRASH' = 'ResourceID, DetectedAt0, Kind0, BugcheckCode0, BugcheckParameters0 FROM dbo.LAYER8_CRASH'
+    'v_GS_LAYER8_BATTERY' = 'ResourceID, BatteryId0, DeviceName0, Manufacturer0, SerialNumber0, Chemistry0, DesignedCapacity0, FullChargedCapacity0, CycleCount0, HealthPercent0, TimeStamp FROM dbo.LAYER8_BATTERY'
 }
 $batches = @(
     ('DROP VIEW IF EXISTS ' + (($views.Keys | ForEach-Object { "dbo.$_" }) -join ', ') + ';' +
@@ -192,6 +193,9 @@ CREATE TABLE dbo.LAYER8_BOOT (ResourceID int NOT NULL, BootStart0 datetime NOT N
     CONSTRAINT PK_L8B PRIMARY KEY (ResourceID, BootStart0));
 CREATE TABLE dbo.LAYER8_CRASH (ResourceID int NOT NULL, DetectedAt0 datetime NOT NULL, Kind0 nvarchar(40) NULL, BugcheckCode0 nvarchar(20) NULL,
     BugcheckParameters0 nvarchar(256) NULL, CONSTRAINT PK_L8C PRIMARY KEY (ResourceID, DetectedAt0));
+CREATE TABLE dbo.LAYER8_BATTERY (ResourceID int NOT NULL, BatteryId0 nvarchar(255) NOT NULL, DeviceName0 nvarchar(255) NULL, Manufacturer0 nvarchar(255) NULL,
+    SerialNumber0 nvarchar(255) NULL, Chemistry0 nvarchar(255) NULL, DesignedCapacity0 int NULL, FullChargedCapacity0 int NULL, CycleCount0 int NULL,
+    HealthPercent0 int NULL, TimeStamp datetime NULL, CONSTRAINT PK_L8BAT PRIMARY KEY (ResourceID, BatteryId0));
 '@
 )
 foreach ($f in $functions.Keys) {
@@ -409,6 +413,19 @@ SELECT ResourceID, DATEADD(MINUTE, -(ResourceID % 40000), GETUTCDATE()),
        CASE WHEN ResourceID % 3 = 0 THEN NULL WHEN ResourceID % 2 = 0 THEN N'0x0000003B' ELSE N'0x0000009F' END,
        CASE WHEN ResourceID % 3 = 0 THEN NULL ELSE N'0x0000000000000003, 0xFFFFA00000000000, 0x0, 0x0' END
 FROM (SELECT DISTINCT ResourceID FROM dbo.LAYER8_BOOT) AS b WHERE ABS(CHECKSUM(ResourceID * 127)) % 100 < 5;
+
+-- The optional battery collector on 45% of devices (the laptops): one battery each, 2% with a second one; health
+-- spread from 35% to 105%, so some count as worn at every line; 5% give no cycle count.
+INSERT dbo.LAYER8_BATTERY (ResourceID, BatteryId0, DeviceName0, Manufacturer0, SerialNumber0, Chemistry0, DesignedCapacity0, FullChargedCapacity0, CycleCount0, HealthPercent0, TimeStamp)
+SELECT o.ResourceID, N'ACPI\PNP0C0A\1_0', N'5B10W51867', CASE o.ResourceID % 3 WHEN 0 THEN N'SMP' WHEN 1 THEN N'LGC' ELSE N'Celxpert' END,
+       CAST(1000 + o.ResourceID % 90000 AS nvarchar(20)), N'Lithium-polymer', 57000,
+       57000 * (35 + ABS(CHECKSUM(o.ResourceID * 131)) % 71) / 100,
+       CASE WHEN o.ResourceID % 20 = 0 THEN NULL ELSE ABS(CHECKSUM(o.ResourceID * 137)) % 900 END,
+       35 + ABS(CHECKSUM(o.ResourceID * 131)) % 71, DATEADD(HOUR, -(o.ResourceID % 48), GETDATE())
+FROM dbo.GS_OPERATING_SYSTEM AS o WHERE ABS(CHECKSUM(o.ResourceID * 139)) % 100 < 45;
+INSERT dbo.LAYER8_BATTERY (ResourceID, BatteryId0, DeviceName0, Manufacturer0, Chemistry0, DesignedCapacity0, FullChargedCapacity0, CycleCount0, HealthPercent0, TimeStamp)
+SELECT ResourceID, N'ACPI\PNP0C0A\2_0', N'Second', N'SMP', N'Lithium-ion', 23000, 23000 * (50 + ResourceID % 40) / 100, 300, 50 + ResourceID % 40, TimeStamp
+FROM dbo.LAYER8_BATTERY WHERE ResourceID % 50 = 0;
 
 EXEC sys.sp_updatestats;
 

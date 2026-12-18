@@ -23,6 +23,7 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Boot times and crashes | How long devices take to start, blue screens and other unexpected stops, by model and BIOS version. | extra: the Layer8 boot and crash collector ([Collector](Collector/README.md)) |
 | Device hygiene | Records to clean up before other numbers can be trusted: no client, obsolete or decommissioned, a name or serial number on more than one record (across the site), inactive clients, no contact or no AD sign-in in 30 to 180 days. | default (the AD sign-in needs Active Directory System Discovery) |
 | Pending restarts | Devices waiting for a restart, why (ConfigMgr, Windows Update, a file rename, a Windows feature) and how long Windows has been up. | default |
+| Battery health | How much of its design capacity each laptop's battery still holds, by model family and generation; worn batteries worst first, with the battery's maker and serial number for a replacement order. | extra: the Layer8 battery collector ([Collector](Collector/README.md#battery-collector)) |
 | Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds. | default |
 
 ![Executive summary](../docs/images/reports-executive-summary.png)

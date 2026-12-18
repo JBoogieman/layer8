@@ -6,3 +6,5 @@ BootTimes\Devices.sql|v_GS_LAYER8_BOOT|the collector's own class; read only for 
 BootTimes\Devices.sql|v_GS_LAYER8_CRASH|the collector's own class; read only for devices in the collection, which fn_rbac_FullCollectionMembership already scopes
 BootTimes\Crashes.sql|v_GS_LAYER8_CRASH|the collector's own class; read only for devices in the collection, which fn_rbac_FullCollectionMembership already scopes
 Dashboard\Page.sql|v_HS_OPERATING_SYSTEM|no fn_rbac_HS_ version returns history (as Disk space's v_HS_LOGICAL_DISK); read only for the collection's members, which fn_rbac_FullCollectionMembership already scopes
+BatteryHealth\Devices.sql|v_GS_LAYER8_BATTERY|the collector's own class; read only for devices in the collection, which fn_rbac_FullCollectionMembership already scopes
+BatteryHealth\Worn.sql|v_GS_LAYER8_BATTERY|the collector's own class; read only for devices in the collection, which fn_rbac_FullCollectionMembership already scopes
