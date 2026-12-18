@@ -298,6 +298,12 @@ try {
         [System.IO.File]::WriteAllText($to, $head + $text.Substring($m.Length), (New-Object System.Text.UTF8Encoding($false)))
     }
 
+    # Battery health's inventory classes: a plain MOF to import in Client Settings, copied as is.
+    if ($kept -contains 'Battery health') {
+        $null = New-Item -ItemType Directory -Path (P $pack 'Inventory') -Force
+        Copy-Item -LiteralPath (P $src 'Inventory' 'Battery-Health.mof') -Destination (P $pack 'Inventory' 'Battery-Health.mof')
+    }
+
     foreach ($s in $scripts.Keys) {
         $from = P $src ($s -split '\\')
         $to = P $pack ($scripts[$s].To -split '\\')
