@@ -49,8 +49,9 @@ Read-only: every query is a single SELECT.
 
 Windows keeps each battery's design capacity, today's full charge and cycle count in three classes that
 ConfigMgr doesn't inventory by default. `Reports\Inventory\Battery-Health.mof` adds them: in the console, open
-**Administration > Client Settings**, then Default Client Settings (or a custom client setting deployed to your
-laptops), **Hardware Inventory > Set Classes > Import**, pick the file and OK. Nothing runs on the devices; the
+**Administration > Client Settings > Default Client Settings > Hardware Inventory > Set Classes > Import** (only
+the default settings can import), pick the file and OK. To collect from laptops only, untick the three Battery
+Health classes there and tick them in a custom client setting deployed to your laptops. Nothing runs on the devices; the
 inventory agent reads the classes like any other. Figures arrive with each laptop's next hardware inventory (7
 days by default). Until then Battery health lists your laptops and says why it has no figure. To stop, untick
 the three Battery Health classes.
