@@ -19,9 +19,9 @@
             Tiles     = @(
                 @{ Name = 'Laptops';      Expr = 'CountRows("Devices")'; Caption = 'Laptops' }
                 @{ Name = 'WithFigure';   Expr = 'Sum(Fields!HasHealth.Value, "Devices")'; Caption = 'With a health figure' }
-                @{ Name = 'WornShare';    Expr = 'IIf(Sum(Fields!HasHealth.Value, "Devices") = 0, Nothing, 100.0 * Sum(Fields!IsWorn.Value, "Devices") / Sum(Fields!HasHealth.Value, "Devices"))'; Caption = 'Worn, share of those with a figure'; Format = '0'; Suffix = '%'; Target = 10; Amber = 25; LowerIsBetter = $true; NoData = 'no health figures' }
+                @{ Name = 'WornShare';    Expr = 'IIf(Sum(Fields!HasHealth.Value, "Devices") = 0, Nothing, 100.0 * Sum(Fields!IsWorn.Value, "Devices") / Sum(Fields!HasHealth.Value, "Devices"))'; Caption = 'Worn, share of those with a figure'; Format = '0'; Suffix = '%'; Target = 10; Amber = 25; LowerIsBetter = $true; NoData = 'none yet' }
                 @{ Name = 'Watch';        Expr = 'Sum(Fields!IsWatch.Value, "Devices")'; Caption = 'Watch (under 80%)' }
-                @{ Name = 'MedianHealth'; Expr = 'First(Fields!FleetMedian.Value, "Devices")'; Caption = 'Battery health, the median'; Format = '0'; Suffix = '%'; Target = 80; Amber = 60; NoData = 'no health figures' }
+                @{ Name = 'MedianHealth'; Expr = 'First(Fields!FleetMedian.Value, "Devices")'; Caption = 'Battery health, the median'; Format = '0'; Suffix = '%'; Target = 80; Amber = 60; NoData = 'none yet' }
                 @{ Name = 'NoFigure';     Expr = 'Sum(Fields!IsNoFigure.Value, "Devices")'; Caption = 'No health figure (see By model)' }
             )
             Groups    = @(
