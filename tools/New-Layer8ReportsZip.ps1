@@ -6,7 +6,7 @@
     The reports ship apart from the console extension, so people who only want the console tools get exactly what
     they got before. The zip holds:
         Reports\        the built reports (Rdl), their queries and definitions, Deploy-Layer8Reports.ps1,
-                        Show-Layer8Query.ps1, the boot and crash collector, README and STYLE, and the lint, render and
+                        Show-Layer8Query.ps1, the boot and crash and battery collectors, README and STYLE, and the lint, render and
                         timing tests in Test\
         Reports\version.txt   the Layer8 version, which the deploy stamps on each report (no SharedAssemblyInfo.cs here)
         LICENSE
@@ -67,7 +67,7 @@ try {
     $missing = @($want | Where-Object { $got -notcontains $_ })
     if ($missing) { Write-Host "FAIL reports missing from the zip: $($missing -join ', ')" -ForegroundColor Red; $fails++ }
     else { Write-Host "PASS all $($want.Count) reports are in the zip" -ForegroundColor Green }
-    foreach ($must in 'Reports\Deploy-Layer8Reports.ps1', 'Reports\Layer8Reports.Common.ps1', 'Reports\Show-Layer8Query.ps1', 'Reports\brand.psd1', 'Reports\README.md', 'Reports\Collector\Layer8-BootAndCrash.ps1', 'Reports\version.txt', 'LICENSE') {
+    foreach ($must in 'Reports\Deploy-Layer8Reports.ps1', 'Reports\Layer8Reports.Common.ps1', 'Reports\Show-Layer8Query.ps1', 'Reports\brand.psd1', 'Reports\README.md', 'Reports\Collector\Layer8-BootAndCrash.ps1', 'Reports\Collector\Layer8-Battery.ps1', 'Reports\version.txt', 'LICENSE') {
         if (Test-Path -LiteralPath (Join-Path $check $must)) { Write-Host "PASS $must" -ForegroundColor Green } else { Write-Host "FAIL $must is missing" -ForegroundColor Red; $fails++ }
     }
     $bad = @(Get-ChildItem -LiteralPath $check -Recurse -File | Where-Object { ($_.FullName -replace '/', '\') -match '\\Test\\(Results|Scale)\\|\.(cs|csproj|sln|dll|exe|cab|msi)$' })

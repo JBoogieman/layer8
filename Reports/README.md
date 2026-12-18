@@ -20,6 +20,7 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | BIOS versions | How many BIOS versions each model runs, how old the firmware is, and the devices behind the newest seen on their model. | default |
 | Disk space | Free space on C:, which way it's heading from inventory history, and the devices low or running out. | default |
 | Boot times and crashes | How long devices take to start, blue screens and other unexpected stops, by model and BIOS version. | extra: the Layer8 boot and crash collector ([Collector](Collector/README.md)) |
+| Battery health | How much of its design capacity each laptop's battery still holds, by model family and generation; worn batteries worst first, with the battery's maker and serial number for a replacement order. | extra: the Layer8 battery collector ([Collector](Collector/README.md#battery-collector)) |
 | Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds. | default |
 
 ![Executive summary](../docs/images/reports-executive-summary.png)
