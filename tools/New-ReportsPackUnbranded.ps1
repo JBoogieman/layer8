@@ -27,8 +27,9 @@
     The brand file. Default tools\Unbranded\brand.psd1.
 
 .PARAMETER Leave
-    Reports to leave out. Default: Boot times and crashes and Battery health (each needs a Layer8 collector and new
-    inventory classes) and Fleet at a glance (the first proof report; Windows releases and Executive summary cover it).
+    Reports to leave out. Default: Boot times and crashes (needs the collector and two new inventory classes) and
+    Fleet at a glance (the first proof report; Windows releases and Executive summary cover it). Battery health stays:
+    it needs no collector, only Battery-Health.mof imported in Client Settings, which the pack carries.
 
 .PARAMETER SelfTest
     Also prove the word check catches a planted word.
@@ -39,7 +40,7 @@
 [CmdletBinding()]
 param(
     [string]$Brand,
-    [string[]]$Leave = @('Boot times and crashes', 'Battery health', 'Fleet at a glance'),
+    [string[]]$Leave = @('Boot times and crashes', 'Fleet at a glance'),
     [switch]$SelfTest
 )
 
@@ -246,6 +247,12 @@ try {
         $to = P $pack 'Queries' $folder $f.Name
         $null = New-Item -ItemType Directory -Path (Split-Path $to -Parent) -Force
         [System.IO.File]::WriteAllText($to, $head + $text.Substring($m.Length), (New-Object System.Text.UTF8Encoding($false)))
+    }
+
+    # Battery health's inventory classes: a plain MOF to import in Client Settings, copied as is.
+    if ($kept -contains 'Battery health') {
+        $null = New-Item -ItemType Directory -Path (P $pack 'Inventory') -Force
+        Copy-Item -LiteralPath (P $src 'Inventory' 'Battery-Health.mof') -Destination (P $pack 'Inventory' 'Battery-Health.mof')
     }
 
     foreach ($s in $scripts.Keys) {

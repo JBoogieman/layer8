@@ -2,8 +2,8 @@
 
 {Count} SQL Server Reporting Services reports for Configuration Manager. They read the site's own data through
 the same role-based views the built-in reports use, so each person sees only the devices and collections their
-ConfigMgr security scopes allow. Nothing is installed on the site database and nothing extra is inventoried:
-default hardware inventory is enough.
+ConfigMgr security scopes allow. Nothing is installed on the site database. Default hardware inventory is enough
+for every report except Battery health's wear figures (see "Battery wear" below).
 
 ## Install
 
@@ -44,6 +44,16 @@ row counts and timings (no device names or other data) to `Reports\Tools\Results
 ```
 
 Read-only: every query is a single SELECT.
+
+## Battery wear (optional, for Battery health)
+
+Windows keeps each battery's design capacity, today's full charge and cycle count in three classes that
+ConfigMgr doesn't inventory by default. `Reports\Inventory\Battery-Health.mof` adds them: in the console, open
+**Administration > Client Settings**, then Default Client Settings (or a custom client setting deployed to your
+laptops), **Hardware Inventory > Set Classes > Import**, pick the file and OK. Nothing runs on the devices; the
+inventory agent reads the classes like any other. Figures arrive with each laptop's next hardware inventory (7
+days by default). Until then Battery health lists your laptops and says why it has no figure. To stop, untick
+the three Battery Health classes.
 
 ## The reports
 
