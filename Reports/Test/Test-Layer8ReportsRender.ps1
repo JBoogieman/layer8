@@ -172,7 +172,7 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
     $mine = Get-Render -ReportPath $item.Path -Format XML -Query ('CollID=' + (Get-CollFor $rn 'SMS00001') + $x)
     $all = if ($mine.Ok) { Get-DeviceCount $rn $mine.Text } else { -1 }
     Add-Result INFO "$rn, you, $(Get-CollFor $rn 'All Systems')" "$all device(s)"
-    if ($all -eq 0 -and $optionalData -contains $rn) { Add-Result INFO "$rn, no data" 'none in this site (optional collector not added); role-based checks skipped'; continue }
+    if ($all -eq 0 -and $optionalData -contains $rn) { Add-Result INFO "$rn, no data" $(if ($rn -eq 'Battery health') { 'no laptops in this site; role-based checks skipped' } else { 'none in this site (optional collector not added); role-based checks skipped' }); continue }
 
     $ownColl = Get-CollFor $rn $coll.CollectionID
     $own = Get-Render -ReportPath $item.Path -Format XML -Query ("CollID=$ownColl" + $x) -Credential $AnalystCredential
