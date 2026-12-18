@@ -5,7 +5,7 @@ Copy `lab\` to `C:\Users\administrator\source\layer8-battery-health`. The layer8
 
 1. **Lint and build:** query lint with self test, rebuild, check the .rdl files match the commit.
 2. **Battery schema:** the battery views and functions in CM_LAB with columns and row counts. Run once now
-   (expect only BATTERY, the stock class), then again after Justin imports `Reports\Inventory\Battery-Health.mof`
+   (expect only the stock BATTERY and PORTABLE_BATTERY objects, in dbo and SCCM_Ext), then again after Justin imports `Reports\Inventory\Battery-Health.mof`
    (Administration > Client Settings > Default Client Settings > Hardware Inventory > Set Classes > Import). The
    second run must show v_GS_BATTERY_HEALTH_STATIC, _FULL_CHARGE, _CYCLES and v_HS_BATTERY_HEALTH_FULL_CHARGE, or
    the queries need the names it shows.
