@@ -9,26 +9,37 @@
 
     What it does:
       1. builds the reports with that brand file into a temp folder (Build-Layer8Reports.ps1 -Brand -OutDir), leaving
-         out the reports in -Leave,
+         out every report whose definition has a Needs key (it needs something beyond default inventory, like the
+         boot and crash collector) and any named in -Leave. Every other Layer8 report is in the pack, so a new
+         report lands in both without anyone remembering,
       2. copies the kept reports' queries with a short neutral header (the SSMS test line stays),
       3. copies the deploy, common, show-query and timing scripts without their comments and with neutral names,
       4. writes brand.psd1, version.txt and a README,
       5. checks the folder, zips it, unpacks the zip into an empty folder and checks again:
            - no forbidden word in any file or file name (product, author, GitHub, lab machines and accounts),
+           - the pack holds exactly the Layer8 reports without a Needs key (names listed on a mismatch),
            - every kept report's SQL is the same as in the Layer8 build, dataset by dataset,
            - every script parses, every report is well-formed RDL with the role-based plumbing, every
              drill-through goes to a report in the pack, and the pack's own query reader gives the same SQL.
     -SelfTest also plants a forbidden word in a copy and makes sure the check fails.
 
-    The unbranded .rdl files are never written into Reports\Rdl and never committed. The zip isn't a release asset.
+    -Public builds the copy published on its own (the configmgr-reports repo and its releases): the same reports
+    and scripts, plus LICENSE (MIT, under the author's GitHub handle) and one credit line at the end of README.
+    The word check allows the handle and GitHub in exactly those two lines and nowhere else; the reports, queries
+    and scripts stay clean either way. Without -Public the zip is fully anonymous.
+
+    The unbranded .rdl files are never written into Reports\Rdl and never committed. Layer8's own release page
+    never carries this zip; tools\New-Layer8ReportsZip.ps1 builds it (with -Public) beside the Layer8 one.
     Read-only on the repo apart from Build\. Windows PowerShell 5.1 or PowerShell 7.
 
 .PARAMETER Brand
     The brand file. Default tools\Unbranded\brand.psd1.
 
 .PARAMETER Leave
-    Reports to leave out. Default: Boot times and crashes (needs the collector and two new inventory classes) and
-    Fleet at a glance (the first proof report; Windows releases and Executive summary cover it).
+    More reports to leave out, on top of the ones with a Needs key. Default none.
+
+.PARAMETER Public
+    Add LICENSE and the credit line (see above).
 
 .PARAMETER SelfTest
     Also prove the word check catches a planted word.
@@ -39,7 +50,8 @@
 [CmdletBinding()]
 param(
     [string]$Brand,
-    [string[]]$Leave = @('Boot times and crashes', 'Fleet at a glance'),
+    [string[]]$Leave = @(),
+    [switch]$Public,
     [switch]$SelfTest
 )
 
@@ -64,6 +76,14 @@ $pack = P $stage 'Reports'
 # domain and site. Case-insensitive, file contents and file names.
 $forbidden = @('layer8', 'layer 8', 'jboogieman', 'boogieman', 'github', 'justin', 'brueggemann', 'cm01', 'dev01', 'dev02',
     'dc01', 'lab.internal', 'l8analyst', 'l8lint', 'cm_lab', 'configmgr_lab', 'svc-cmreports', 'administrator\source')
+
+# -Public: the only lines that may name the GitHub handle and GitHub, exactly as written (file, line). Every other
+# word (product, real name, lab) is still refused in them.
+$credit = 'Free and open source (MIT, see LICENSE). Source, updates and issues: https://github.com/JBoogieman/configmgr-reports'
+$copyright = "Copyright (c) $((Get-Date).Year) JBoogieman"
+$allowedWords = @('jboogieman', 'boogieman', 'github')
+$allowedLines = @{}
+if ($Public) { $allowedLines['README.md'] = $credit; $allowedLines['LICENSE'] = $copyright }
 
 $fails = 0
 $lines = New-Object System.Collections.Generic.List[string]
@@ -135,10 +155,14 @@ function Test-Words([string]$Root) {
         $rel = $f.FullName.Substring($Root.Length + 1)
         foreach ($w in $forbidden) { if ($rel.ToLowerInvariant().Contains($w)) { $hits += "$rel (file name): $w" } }
         $n = 0
+        $ok = if ($allowedLines.ContainsKey($rel)) { $allowedLines[$rel] } else { $null }
         foreach ($line in [System.IO.File]::ReadAllLines($f.FullName)) {
             $n++
             $low = $line.ToLowerInvariant()
-            foreach ($w in $forbidden) { if ($low.Contains($w)) { $hits += "$($rel):$($n): $w" } }
+            foreach ($w in $forbidden) {
+                if ($ok -and $line -ceq $ok -and $allowedWords -contains $w) { continue }
+                if ($low.Contains($w)) { $hits += "$($rel):$($n): $w" }
+            }
         }
     }
     , $hits
@@ -160,7 +184,18 @@ function Test-Pack([string]$Root, [string]$Label) {
 
     $rdls = @(Get-ChildItem -LiteralPath (P $r 'Rdl') -Filter '*.rdl')
     $names = @($rdls | ForEach-Object BaseName)
-    Result ($rdls.Count -eq $kept.Count) "$($Label): $($rdls.Count) reports ($($kept.Count) expected)"
+    $missing = @($kept | Where-Object { $names -notcontains $_ })
+    $extra = @($names | Where-Object { $kept -notcontains $_ })
+    $note = @(); if ($missing) { $note += "missing: $($missing -join ', ')" }; if ($extra) { $note += "extra: $($extra -join ', ')" }
+    Result (-not $missing -and -not $extra) "$($Label): $($rdls.Count) reports, every Layer8 report except $($left.Count) left out ($($left -join ', '))$(if ($note) { '; ' + ($note -join '; ') })"
+    if ($Public) {
+        $lic = P $Root 'LICENSE'
+        $okLic = (Test-Path -LiteralPath $lic) -and ([System.IO.File]::ReadAllText($lic) -match '(?m)^MIT License') -and @([System.IO.File]::ReadAllLines($lic)) -ccontains $copyright
+        $okCredit = @([System.IO.File]::ReadAllLines((P $Root 'README.md'))) -ccontains $credit
+        Result ($okLic -and $okCredit) "$($Label): public: LICENSE (MIT, $copyright) and the README credit line"
+    } else {
+        Result (-not (Test-Path -LiteralPath (P $Root 'LICENSE'))) "$($Label): anonymous: no LICENSE"
+    }
     $bad = @()
     foreach ($f in $rdls) {
         $text = [System.IO.File]::ReadAllText($f.FullName)
@@ -221,9 +256,18 @@ function Test-Pack([string]$Root, [string]$Label) {
 if ($LASTEXITCODE) { throw 'Reports\Rdl is out of date: run Reports\Build-Layer8Reports.ps1 and commit first, so both packs come from the same queries.' }
 
 $defs = @{}
-foreach ($d in Get-ChildItem -LiteralPath (P $src 'Definitions') -Filter '*.psd1') { $defs[(Import-PowerShellDataFile -LiteralPath $d.FullName).Name] = $d }
+$needs = @{}
+foreach ($d in Get-ChildItem -LiteralPath (P $src 'Definitions') -Filter '*.psd1') {
+    $def = Import-PowerShellDataFile -LiteralPath $d.FullName
+    $defs[$def.Name] = $d
+    if ($def.ContainsKey('Needs') -and $def.Needs) { $needs[$def.Name] = $def.Needs }
+}
 foreach ($l in $Leave) { if (-not $defs.ContainsKey($l)) { throw "-Leave '$l': there's no such report." } }
-$kept = @($defs.Keys | Where-Object { $Leave -notcontains $_ } | Sort-Object)
+$left = @(@($needs.Keys) + $Leave | Sort-Object -Unique)
+$Leave = $left
+$kept = @($defs.Keys | Where-Object { $left -notcontains $_ } | Sort-Object)
+# Every Layer8 report that will be in the public zip must have a .rdl to compare against.
+foreach ($k in $kept) { if (-not (Test-Path -LiteralPath (P $src 'Rdl' "$k.rdl"))) { throw "$k has a definition but no Reports\Rdl\$k.rdl." } }
 $publicRdl = @{}
 foreach ($k in $kept) { $publicRdl[$k] = P $src 'Rdl' "$k.rdl" }
 
@@ -266,20 +310,35 @@ try {
     $list = @($kept | ForEach-Object { "- **$_**: $((Import-PowerShellDataFile -LiteralPath $defs[$_].FullName).Description)" }) -join "`r`n"
     $readme = [System.IO.File]::ReadAllText((P $PSScriptRoot 'Unbranded' 'README.md'))
     $readme = $readme.Replace('{PackName}', $b.PackName).Replace('{Version}', $version).Replace('{FolderName}', $b.FolderName).Replace('{LogName}', $b.LogName).Replace('{Count}', [string]$kept.Count).Replace('{Reports}', $list)
+    if ($Public) {
+        $readme = $readme.TrimEnd() + "`n`n$credit`n"
+        $mit = [System.IO.File]::ReadAllText((P $PSScriptRoot 'Unbranded' 'LICENSE.txt')).Replace('{Copyright}', $copyright)
+        [System.IO.File]::WriteAllText((P $stage 'LICENSE'), ($mit -replace "`r?`n", "`r`n"))
+    }
     [System.IO.File]::WriteAllText((P $stage 'README.md'), ($readme -replace "`r?`n", "`r`n"))
 
     # --- Check, zip, check again --------------------------------------------------------------------------------
     $lines.Add("# Unbranded pack check, $packFile, $(Get-Date -Format 'yyyy-MM-dd HH:mm')"); $lines.Add('')
-    $lines.Add("Brand: $Brand. Left out: $($Leave -join ', ')."); $lines.Add('')
+    $lines.Add("Brand: $Brand. $(if ($Public) { 'Public (LICENSE + credit line).' } else { 'Anonymous.' }) Left out: $(@($left | ForEach-Object { if ($needs.ContainsKey($_)) { "$_ (needs $($needs[$_]))" } else { "$_ (-Leave)" } }) -join ', ')."); $lines.Add('')
     Test-Pack $stage 'staged'
 
     if ($SelfTest) {
         $copy = P $tmp ('rpt-pack-self-' + [guid]::NewGuid().ToString('N'))
         Copy-Item -LiteralPath $stage -Destination $copy -Recurse
         Add-Content -LiteralPath (P $copy 'Reports' 'Queries' '_Shared' 'AdminID.sql') -Value '-- Layer8'
-        $caught = @(Test-Words $copy).Count -gt 0
+        $planted = Test-Words $copy   # one array back (the function returns it with a leading comma), so no @() around it
+        $caught = $planted.Count -gt 0
         Remove-Item -LiteralPath $copy -Recurse -Force
         Result $caught 'self test: a planted product name is caught'
+        if ($Public) {
+            $copy = P $tmp ('rpt-pack-self-' + [guid]::NewGuid().ToString('N'))
+            Copy-Item -LiteralPath $stage -Destination $copy -Recurse
+            Add-Content -LiteralPath (P $copy 'README.md') -Value 'Questions: github.com/JBoogieman'
+            Add-Content -LiteralPath (P $copy 'Reports' 'Deploy-Reports.ps1') -Value '# JBoogieman'
+            $hits = Test-Words $copy
+            Remove-Item -LiteralPath $copy -Recurse -Force
+            Result ($hits.Count -eq 5) "self test: the handle outside the two allowed lines is caught ($($hits.Count) hits, 5 expected)"
+        }
     }
 
     $null = New-Item -ItemType Directory -Path $outDir -Force
