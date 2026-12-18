@@ -107,8 +107,11 @@ foreach ($n in 'Software updates', 'Application deployments', 'Installed softwar
 foreach ($n in 'Windows releases', 'Fleet by model', 'Hardware lifecycle', 'BIOS versions', 'Disk space', 'Boot times and crashes') {
     $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
 }
-# Reports that may have no data in a site that hasn't added something optional (the boot and crash collector).
-$optionalData = @('Boot times and crashes')
+# Battery health counts laptops (tile_Laptops); a site whose devices are all desktops or VMs (the lab) has none.
+$counters['Battery health'] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Laptops'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+# Reports that may have no data in a site that hasn't added something optional (the boot and crash collector), or
+# has no laptops (Battery health).
+$optionalData = @('Boot times and crashes', 'Battery health')
 # Device names anywhere a report lists devices: Devices_Device, or <table>_Device in the M3b reports' second tables.
 function Get-DeviceNames($Xml) {
     @($Xml.SelectNodes("//@*[local-name()='Devices_Device' or local-name()='ByModel_Device' or local-name()='Behind_Device' or local-name()='Crashes_Device']") |

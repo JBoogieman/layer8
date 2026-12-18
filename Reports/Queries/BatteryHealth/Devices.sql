@@ -1,84 +1,83 @@
 /*
-Purpose:    One row per valid client device in the collection that reported a battery: how much of its design
-            capacity it still holds, its cycle count and the battery's maker. The report groups the rows by model
-            family and generation, so a model that wears its batteries out early stands out.
-Parameters: @UserSIDs, @CollID, @WornBelow (text; health under this percent counts as worn, 60 if blank or not a
-            number: the same line as the Health Dashboard's Battery worn tile)
-SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @WornBelow nvarchar(5) = N'60';
-Times:      Inventoried = the inventory row's TimeStamp, the site server's local time. Shown as is.
-Tier:       collector (Reports\Collector\Layer8-Battery.ps1 and its Layer8_Battery class in hardware inventory).
-            Without it the query returns no rows and the report says so.
-Notes:      Health is the device's whole capacity: the sum of its batteries' full charge over the sum of their design
-            capacity, so a laptop with two batteries gets one figure. Capacities are mWh, shown as Wh. A battery
-            that gives no design capacity has no health figure and doesn't count as worn. The collector's view is
-            read directly, joined to the device list, which the reader's scopes already limit (see lint-allow.txt).
+Purpose:    One row per laptop in the collection (and any other device that reported a battery): how much of its
+            design capacity the battery still holds, how many points it lost over the look-back, when it will
+            cross the worn line at that rate, and its status: Worn, Watch (under 80%), Good, Bad reading or No
+            wear data with the reason. The report counts the statuses, lists the worn ones and groups by model.
+Parameters: @UserSIDs, @CollID, @WornBelow (text; health under this percent is worn, 60 if blank: the Health
+            Dashboard's Battery worn line), @Days (text; look-back for the trend, 90 if blank)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @WornBelow nvarchar(5) = N'60', @Days nvarchar(5) = N'90';
+Times:      Inventoried and the history: inventory TimeStamps, the site server's local time, compared with GETDATE()
+            and shown as is. CrossBy: a date projected from them.
+Tier:       extra for wear: the three root\wmi battery classes in Reports\Inventory\Battery-Health.mof (one import in
+            Client Settings, nothing runs on devices). Without them the report still lists the laptops, uses the
+            stock Battery class's figures where a laptop fills them in (most don't), and says how to turn wear on.
+Notes:      Collection first (Members), then laptops by chassis type, then the battery rows for just those devices.
+            Health, the trend and the statuses are worked out in the shared BatteryVerdict CTE, so the report and
+            the Device one-pager say the same thing. A laptop with root\wmi rows never uses Win32_Battery's.
 */
-IF OBJECT_ID(N'dbo.v_GS_LAYER8_BATTERY') IS NOT NULL
+IF OBJECT_ID(N'dbo.v_GS_BATTERY_HEALTH_STATIC') IS NOT NULL AND OBJECT_ID(N'dbo.v_GS_BATTERY_HEALTH_FULL_CHARGE') IS NOT NULL
+    AND OBJECT_ID(N'dbo.v_GS_BATTERY_HEALTH_CYCLES') IS NOT NULL AND OBJECT_ID(N'dbo.v_HS_BATTERY_HEALTH_FULL_CHARGE') IS NOT NULL
 BEGIN
     WITH
     --#include ModelNames
-    , Settings AS (
-        SELECT ISNULL(NULLIF(TRY_CAST(@WornBelow AS int), 0), 60) AS WornBelow
+    ,
+    --#include BatteryCollection
+    ,
+    --#include BatteryWmiPacks
+    ,
+    --#include BatteryStockPacks
+    , Packs AS (
+        SELECT ResourceID, PackID, DesignMWh, FullMWh, Cycles, BatteryMaker, BatterySerial, Chemistry, Inventoried, ThenFullMWh, ThenAt, Source
+        FROM WmiPacks
+        UNION ALL
+        SELECT sp.ResourceID, sp.PackID, sp.DesignMWh, sp.FullMWh, sp.Cycles, sp.BatteryMaker, sp.BatterySerial, sp.Chemistry, sp.Inventoried, sp.ThenFullMWh, sp.ThenAt, sp.Source
+        FROM StockPacks AS sp
+        WHERE NOT EXISTS (SELECT 1 FROM WmiPacks AS w WHERE w.ResourceID = sp.ResourceID)
     ),
-    Devices AS (
-        SELECT sys.ResourceID, sys.Name0 AS Device,
-            ISNULL(mn.Family, N'Unknown') AS Family, ISNULL(mn.Generation, N'') AS Generation, ISNULL(mn.Model, N'Unknown') AS Model
-        FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
-        INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
-            ON sys.ResourceID = fcm.ResourceID
-        LEFT JOIN ModelNames AS mn
-            ON mn.ResourceID = sys.ResourceID
-        WHERE fcm.CollectionID = @CollID
-          AND sys.Client0 = 1
-          AND ISNULL(sys.Obsolete0, 0) = 0
-          AND ISNULL(sys.Decommissioned0, 0) = 0
+    BatteryBranch AS (
+        SELECT N'No battery reported yet: hardware inventory hasn''t run since the battery classes were added, or it has no battery.' AS NoDataWhy,
+               N'A battery is there but doesn''t give both capacity figures.' AS NoFiguresWhy
     ),
-    -- One row per device: its batteries added up.
-    Batteries AS (
-        SELECT b.ResourceID,
-            COUNT(*) AS Batteries,
-            SUM(CAST(b.DesignedCapacity0 AS bigint)) AS DesignedMWh,
-            SUM(CAST(b.FullChargedCapacity0 AS bigint)) AS FullMWh,
-            -- Health only over batteries that give both figures, so one silent battery doesn't drag it down.
-            SUM(CASE WHEN b.DesignedCapacity0 > 0 AND b.FullChargedCapacity0 > 0 THEN CAST(b.DesignedCapacity0 AS bigint) END) AS RatedMWh,
-            SUM(CASE WHEN b.DesignedCapacity0 > 0 AND b.FullChargedCapacity0 > 0 THEN CAST(b.FullChargedCapacity0 AS bigint) END) AS RatedFullMWh,
-            MAX(b.CycleCount0) AS Cycles,
-            MAX(b.Manufacturer0) AS BatteryMaker,
-            MAX(b.Chemistry0) AS Chemistry,
-            MAX(b.SerialNumber0) AS BatterySerial,
-            MAX(b.TimeStamp) AS Inventoried
-        FROM dbo.v_GS_LAYER8_BATTERY AS b
-        WHERE b.ResourceID IN (SELECT ResourceID FROM Devices)
-        GROUP BY b.ResourceID
-    ),
-    DeviceRows AS (
-        SELECT d.Device, d.Family, d.Generation, d.Model,
-            bt.Batteries, bt.Cycles, bt.BatteryMaker, bt.Chemistry, bt.BatterySerial, bt.Inventoried,
-            CAST(bt.DesignedMWh / 1000.0 AS decimal(9, 1)) AS DesignWh,
-            CAST(bt.FullMWh / 1000.0 AS decimal(9, 1)) AS FullWh,
-            CASE WHEN bt.RatedMWh > 0 THEN CAST(ROUND(100.0 * bt.RatedFullMWh / bt.RatedMWh, 0) AS int) END AS Health
-        FROM Devices AS d
-        INNER JOIN Batteries AS bt
-            ON bt.ResourceID = d.ResourceID
-    )
-    SELECT r.Device, r.Family, r.Generation, r.Model, r.Batteries, r.DesignWh, r.FullWh, r.Health, r.Cycles,
-        r.BatteryMaker, r.Chemistry, r.BatterySerial, r.Inventoried,
-        CASE WHEN r.Health < s.WornBelow THEN 1 ELSE 0 END AS IsWorn,
-        CASE WHEN r.Health IS NOT NULL THEN 1 ELSE 0 END AS HasHealth,
-        s.WornBelow,
-        -- The fleet's median health, for the tile: the report server has no median of its own.
-        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY r.Health) OVER () AS FleetMedian
-    FROM DeviceRows AS r
-    CROSS JOIN Settings AS s
-    ORDER BY r.Family, r.Generation, r.Device;
+    --#include BatteryVerdict
+    ,
+    --#include BatteryRows
+    SELECT r.Device, r.LastUser, r.Manufacturer, r.Family, r.Generation, r.Model, r.Status, r.StatusOrder, r.Note,
+        r.Batteries, r.DesignWh, r.FullWh, r.Health, r.Lost, r.SpanDays, r.CrossBy, r.Cycles, r.BatteryMaker, r.BatterySerial,
+        r.Chemistry, r.Inventoried, r.Source, r.IsWorn, r.IsWatch, r.IsGood, r.IsBadReading, r.IsNoFigure, r.HasHealth, r.IsListed,
+        r.WornBelow, r.DaysUsed,
+        -- The median health over the devices with a figure, for the tile: the report server has no median of its own.
+        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY r.Health) OVER () AS FleetMedian,
+        CAST(1 AS int) AS WearClassesOn
+    FROM BatteryRows AS r
+    ORDER BY r.StatusOrder, r.Health, r.Device
+    OPTION (RECOMPILE);
 END
 ELSE
 BEGIN
-    SELECT TOP (0)
-        CAST(NULL AS nvarchar(256)) AS Device, CAST(NULL AS nvarchar(256)) AS Family, CAST(NULL AS nvarchar(64)) AS Generation,
-        CAST(NULL AS nvarchar(256)) AS Model, CAST(NULL AS int) AS Batteries, CAST(NULL AS decimal(9, 1)) AS DesignWh,
-        CAST(NULL AS decimal(9, 1)) AS FullWh, CAST(NULL AS int) AS Health, CAST(NULL AS int) AS Cycles,
-        CAST(NULL AS nvarchar(255)) AS BatteryMaker, CAST(NULL AS nvarchar(255)) AS Chemistry, CAST(NULL AS nvarchar(255)) AS BatterySerial,
-        CAST(NULL AS datetime) AS Inventoried, CAST(NULL AS int) AS IsWorn, CAST(NULL AS int) AS HasHealth,
-        CAST(NULL AS int) AS WornBelow, CAST(NULL AS float) AS FleetMedian;
+    WITH
+    --#include ModelNames
+    ,
+    --#include BatteryCollection
+    ,
+    --#include BatteryStockPacks
+    , Packs AS (
+        SELECT ResourceID, PackID, DesignMWh, FullMWh, Cycles, BatteryMaker, BatterySerial, Chemistry, Inventoried, ThenFullMWh, ThenAt, Source
+        FROM StockPacks
+    ),
+    BatteryBranch AS (
+        SELECT N'Battery wear isn''t collected: import Battery-Health.mof in Client Settings (see the reports'' README).' AS NoDataWhy,
+               N'No capacity figures from the stock Battery class: import Battery-Health.mof for real ones.' AS NoFiguresWhy
+    ),
+    --#include BatteryVerdict
+    ,
+    --#include BatteryRows
+    SELECT r.Device, r.LastUser, r.Manufacturer, r.Family, r.Generation, r.Model, r.Status, r.StatusOrder, r.Note,
+        r.Batteries, r.DesignWh, r.FullWh, r.Health, r.Lost, r.SpanDays, r.CrossBy, r.Cycles, r.BatteryMaker, r.BatterySerial,
+        r.Chemistry, r.Inventoried, r.Source, r.IsWorn, r.IsWatch, r.IsGood, r.IsBadReading, r.IsNoFigure, r.HasHealth, r.IsListed,
+        r.WornBelow, r.DaysUsed,
+        PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY r.Health) OVER () AS FleetMedian,
+        CAST(0 AS int) AS WearClassesOn
+    FROM BatteryRows AS r
+    ORDER BY r.StatusOrder, r.Health, r.Device
+    OPTION (RECOMPILE);
 END

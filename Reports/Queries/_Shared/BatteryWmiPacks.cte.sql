@@ -1,0 +1,52 @@
+/*
+Purpose:    Shared CTE, pasted in by "--#include BatteryWmiPacks": one row per battery from the three root\wmi
+            classes that Reports\Inventory\Battery-Health.mof adds to hardware inventory, for the devices in the
+            query's Members CTE, with its full charge at the start of the look-back (from inventory history).
+Parameters: none of its own. Needs CTEs Members (ResourceID) and BatterySettings (Since) before it.
+SSMS:       Run a report's query, not this file: it's a CTE, not a whole SELECT.
+Times:      TimeStamp and the history's TimeStamp: the site server's local time, compared with GETDATE().
+Tier:       extra (Battery-Health.mof). Only include it inside IF OBJECT_ID(N'dbo.v_GS_BATTERY_HEALTH_STATIC') ...
+Notes:      The three classes are matched on InstanceName, the name Windows gives the same battery in each. The
+            views are read directly, only for the Members rows, which fn_rbac_FullCollectionMembership or
+            fn_rbac_R_System already limit to what the reader may see (lint-allow.txt). Start of the look-back:
+            the newest history row at or before it, else the oldest one after it (a battery first seen later).
+*/
+WmiPacks AS (
+    SELECT s.ResourceID, s.InstanceName0 AS PackID,
+        CAST(s.DesignedCapacity0 AS bigint) AS DesignMWh,
+        CAST(f.FullChargedCapacity0 AS bigint) AS FullMWh,
+        NULLIF(c.CycleCount0, 0) AS Cycles,
+        NULLIF(LTRIM(RTRIM(s.ManufactureName0)), N'') AS BatteryMaker,
+        NULLIF(LTRIM(RTRIM(s.SerialNumber0)), N'') AS BatterySerial,
+        -- Chemistry is four letters packed in a number, lowest byte first: "LION", "LiP ", "PbAc".
+        CASE WHEN s.Chemistry0 > 0 THEN
+            CASE UPPER(RTRIM(CONCAT(
+                CHAR(CAST(s.Chemistry0 AS bigint) % 256), CHAR(CAST(s.Chemistry0 AS bigint) / 256 % 256),
+                CHAR(CAST(s.Chemistry0 AS bigint) / 65536 % 256), CHAR(CAST(s.Chemistry0 AS bigint) / 16777216 % 256))))
+                WHEN 'LION' THEN N'Lithium-ion' WHEN 'LI-I' THEN N'Lithium-ion'
+                WHEN 'LIP' THEN N'Lithium-polymer' WHEN 'LIPO' THEN N'Lithium-polymer'
+                WHEN 'NIMH' THEN N'Nickel-metal hydride' WHEN 'NICD' THEN N'Nickel-cadmium' WHEN 'PBAC' THEN N'Lead-acid'
+                ELSE NULL END
+        END AS Chemistry,
+        ISNULL(f.TimeStamp, s.TimeStamp) AS Inventoried,
+        CAST(th.FullChargedCapacity0 AS bigint) AS ThenFullMWh,
+        th.TimeStamp AS ThenAt,
+        N'root\wmi' AS Source
+    FROM Members AS m
+    INNER JOIN dbo.v_GS_BATTERY_HEALTH_STATIC AS s
+        ON s.ResourceID = m.ResourceID
+    LEFT JOIN dbo.v_GS_BATTERY_HEALTH_FULL_CHARGE AS f
+        ON f.ResourceID = s.ResourceID AND f.InstanceName0 = s.InstanceName0
+    LEFT JOIN dbo.v_GS_BATTERY_HEALTH_CYCLES AS c
+        ON c.ResourceID = s.ResourceID AND c.InstanceName0 = s.InstanceName0
+    CROSS JOIN BatterySettings AS bs
+    OUTER APPLY (
+        SELECT TOP (1) h.FullChargedCapacity0, h.TimeStamp
+        FROM dbo.v_HS_BATTERY_HEALTH_FULL_CHARGE AS h
+        WHERE h.ResourceID = s.ResourceID AND h.InstanceName0 = s.InstanceName0
+          AND h.FullChargedCapacity0 > 0
+        ORDER BY CASE WHEN h.TimeStamp <= bs.Since THEN 0 ELSE 1 END,
+                 CASE WHEN h.TimeStamp <= bs.Since THEN h.TimeStamp END DESC,
+                 h.TimeStamp
+    ) AS th
+)

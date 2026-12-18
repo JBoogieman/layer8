@@ -1,0 +1,43 @@
+// Battery health: three battery classes for ConfigMgr hardware inventory.
+//
+// Import this file once in Client Settings: Default Client Settings (or a custom client setting deployed to your
+// laptops), Hardware Inventory, Set Classes, Import. It adds three classes that Windows' battery driver already
+// keeps in root\wmi, the same figures powercfg /batteryreport shows:
+//   BatteryStaticData           what the battery held new (design capacity), its maker, serial and chemistry
+//   BatteryFullChargedCapacity  what it holds now
+//   BatteryCycleCount           charge cycles (not every battery reports them; 0 means not reported)
+// Nothing runs on the devices: the inventory agent reads these classes like any other. Desktops and virtual
+// machines have no battery and report nothing. To stop collecting, untick the three classes.
+//
+// One row per battery, keyed by InstanceName, the name the three classes share for the same battery.
+// Capacities are mWh (milliwatt-hours) on almost every battery.
+
+#pragma namespace ("\\\\.\\root\\cimv2\\SMS")
+
+#pragma deleteclass("BatteryStaticData", NOFAIL)
+[ SMS_Report (TRUE), SMS_Group_Name ("Battery Health Static"), SMS_Class_ID ("CUSTOM|BATTERY_HEALTH_STATIC|1.0"), Namespace ("root\\\\wmi") ]
+class BatteryStaticData : SMS_Class_Template
+{
+    [ SMS_Report (TRUE), key ] string InstanceName;
+    [ SMS_Report (TRUE) ] uint32 DesignedCapacity;
+    [ SMS_Report (TRUE) ] string ManufactureName;
+    [ SMS_Report (TRUE) ] string DeviceName;
+    [ SMS_Report (TRUE) ] string SerialNumber;
+    [ SMS_Report (TRUE) ] uint32 Chemistry;
+};
+
+#pragma deleteclass("BatteryFullChargedCapacity", NOFAIL)
+[ SMS_Report (TRUE), SMS_Group_Name ("Battery Health Full Charge"), SMS_Class_ID ("CUSTOM|BATTERY_HEALTH_FULL_CHARGE|1.0"), Namespace ("root\\\\wmi") ]
+class BatteryFullChargedCapacity : SMS_Class_Template
+{
+    [ SMS_Report (TRUE), key ] string InstanceName;
+    [ SMS_Report (TRUE) ] uint32 FullChargedCapacity;
+};
+
+#pragma deleteclass("BatteryCycleCount", NOFAIL)
+[ SMS_Report (TRUE), SMS_Group_Name ("Battery Health Cycles"), SMS_Class_ID ("CUSTOM|BATTERY_HEALTH_CYCLES|1.0"), Namespace ("root\\\\wmi") ]
+class BatteryCycleCount : SMS_Class_Template
+{
+    [ SMS_Report (TRUE), key ] string InstanceName;
+    [ SMS_Report (TRUE) ] uint32 CycleCount;
+};
