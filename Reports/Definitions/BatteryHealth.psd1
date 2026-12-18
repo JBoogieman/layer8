@@ -1,7 +1,7 @@
 # Battery health. Build-Layer8Reports.ps1 turns this into Rdl\Battery health.rdl.
 @{
     Name        = 'Battery health'
-    Description = 'How much of their design capacity the laptops in a collection still hold, how fast they''re losing it, and when each will cross the worn line at that rate, by model family and generation. Worn: under the line you pick (60% matches the Health Dashboard). Watch: under 80%, the usual end of life. Real figures need the three battery classes in Reports\Inventory\Battery-Health.mof imported once in Client Settings (nothing runs on devices); without them the report lists the laptops and says how to turn it on. Click a family to open it.'
+    Description = 'How much of their design capacity the laptops in a collection still hold, how fast they''re losing it and when each will be worn at that rate, by model. Worn: under the line you pick (60% matches the Health Dashboard). Watch: under 80%. Real figures need Reports\Inventory\Battery-Health.mof imported once in Client Settings; without it the report lists the laptops and says why. Click a family to open it.'
     Parameters  = @(
         @{ Name = 'WornBelow'; Prompt = 'Worn means health under'; Default = '60'
            Values = @(@('40', '40%'), @('50', '50%'), @('60', '60% (the Health Dashboard''s line)'), @('70', '70%')) }

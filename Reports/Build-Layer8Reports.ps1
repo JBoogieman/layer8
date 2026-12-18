@@ -508,6 +508,9 @@ foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'Definitions') -Fi
     $report = Build-Report -DefinitionPath $file.FullName
     if ($Leave -contains $report.Name) { Write-Host "Left out: $($report.Name)"; continue }
     $null = [xml]$report.Rdl   # must parse
+    # The report server refuses a description over 512 characters ("The Description field has a value that is not valid", Battery health, Dec 18).
+    $desc = ([xml]$report.Rdl).Report.Description
+    if ($desc -and $desc.Length -gt 512) { throw "$($report.Name): its description is $($desc.Length) characters with the brand in front; the report server takes 512. Shorten it in its definition." }
     $target = Join-Path $outDir ($report.Name + '.rdl')
     if ($Check) {
         $current = if (Test-Path -LiteralPath $target) { ([System.IO.File]::ReadAllText($target)) -replace "`r?`n", "`r`n" } else { $null }
