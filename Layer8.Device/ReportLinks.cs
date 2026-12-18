@@ -18,7 +18,7 @@ namespace Layer8.Device
     public static class ReportUrl
     {
         /// <summary>The reports the menus open: the names Reports\Rdl gives them, which the deploy keeps on the server.</summary>
-        public static readonly string[] Reports = { "Device one-pager", "Executive summary", "Client health", "Software updates", "Application deployments", "Installed software", "Windows releases" };
+        public static readonly string[] Reports = { "Device one-pager", "Executive summary", "Client health", "Software updates", "Application deployments", "Installed software", "Windows releases", "Battery health" };
 
         /// <summary>The menu entry that opens the whole Layer8 folder rather than one report.</summary>
         public const string AllReports = "All Layer8 reports";

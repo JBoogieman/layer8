@@ -1,4 +1,4 @@
-# Layer8 regression run
+﻿# Layer8 regression run
 
 Every test build re-runs the old tests, not only the new one: everything in [STATUS.md](STATUS.md)'s tested table that the change could touch, and a Health Dashboard run on All Systems every time. This is that list. `tools\Test-Layer8Regression.ps1` checks what doesn't need the console (the build, the menus' layout, the security scans of the code and the scripts, the cab, the installed copy, Customize-Layer8Cab.ps1, Error Lookup's text, the signature checks, what each device should show on the dashboard, the tile each computer gets on the AD Cleanup Report, and what Online Status, Quick Status, Client Info, Check Pending Restart, BitLocker Status, Defender Status, List Missing Updates, Why Isn't It Patched? and Recent Sign-ins answer on each device, run in 32-bit PowerShell as the console runs them); the steps below are the rest.
 
@@ -488,7 +488,7 @@ Files: `Layer8.Device/ReportLinks.cs`, `Layer8/ReportsOptionsControl.cs`, `Layer
 The menu opens the optional Layer8 reports (`Reports\`, deployed with `Deploy-Layer8Reports.ps1`) in the browser. Every build, the script's Library section checks the addresses (`ReportUrl.Build`): the device name or collection ID escaped, never `UserSIDs`, only Layer8's reports. `Reports\Test\Test-Layer8ReportLinks.ps1` builds the same addresses from the built DLL and renders them on the lab's report server, and checks the folder listing the menu reads names every report.
 
 - [ ] **Device:** right-click DEV02 > Layer8 > Reports > Device one-pager: the browser opens DEV02's one-pager. Same from a collection's member list.
-- [ ] **Collection:** right-click a device collection > Layer8 > Reports > Executive summary, Client health, Software updates, Application deployments, Installed software and Windows releases: each opens on that collection.
+- [ ] **Collection:** right-click a device collection > Layer8 > Reports > Executive summary, Client health, Software updates, Application deployments, Installed software, Windows releases and Battery health: each opens on that collection.
 - [ ] **All Layer8 reports...:** opens the Layer8 folder in the site's web portal.
 - [ ] **Not deployed:** with the reports removed (`Deploy-Layer8Reports.ps1 -Uninstall`, then deploy again after), each entry says the reports aren't on the report server yet and opens nothing.
 - [ ] **Settings:** Layer8 Settings > Reports takes `http://cm01/ReportServer`, refuses `cm01` with the console's red mark, and empty means the site's own. Set back to empty; the script's `-Since` run warns about one left set.
