@@ -19,7 +19,7 @@ WHERE col.CollectionID = @CollID</CommandText><Timeout>300</Timeout></Query><Fie
 <DataSet Name="Devices"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@CollID"><Value>=Parameters!CollID.Value</Value></QueryParameter><QueryParameter Name="@IdleDays"><Value>=Parameters!IdleDays.Value</Value></QueryParameter><QueryParameter Name="@WindowDays"><Value>=Parameters!WindowDays.Value</Value></QueryParameter></QueryParameters><CommandText>SET NOCOUNT ON;
 DROP TABLE IF EXISTS #Members, #Models, #SysProduct, #Bios, #OS, #Usage, #Health, #SignIns, #Base, #Serials;
 
--- 1. The collection&apos;s valid clients. Every later step reads ConfigMgr&apos;s functions only for these.
+-- 1. The collection&apos;s valid clients. Step 2 reads ConfigMgr&apos;s inventory only for these.
 SELECT sys.ResourceID, sys.Name0 AS Device, sys.Creation_Date0 AS FirstSeen
 INTO #Members
 FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
