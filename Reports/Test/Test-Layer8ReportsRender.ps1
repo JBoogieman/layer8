@@ -72,7 +72,9 @@ Write-Host "Site $($site.SiteCode), $($point.ReportServerUri), folder $folder, l
 
 function Get-Render {
     # Returns @{ Ok; Bytes; Text; Error } for one URL-access render.
-    param([string]$ReportPath, [string]$Format, [string]$Query, [System.Management.Automation.PSCredential]$Credential)
+    # A report server database error (rsReportServerDatabaseError, e.g. a deadlock in ReportServer) is the server's,
+    # not the report's: it's retried once after 5 seconds.
+    param([string]$ReportPath, [string]$Format, [string]$Query, [System.Management.Automation.PSCredential]$Credential, [switch]$NoRetry)
     $escaped = ($ReportPath.Split('/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
     $url = "$($point.ReportServerUri)?$escaped&rs:Command=Render&rs:Format=$Format&$Query"
     $req = @{ Uri = $url; UseBasicParsing = $true; TimeoutSec = 600 }
@@ -87,6 +89,11 @@ function Get-Render {
         if ($_.Exception.PSObject.Properties['Response']) { $resp = $_.Exception.Response }
         if ($resp) {
             try { $msg += ' ' + ((New-Object System.IO.StreamReader($resp.GetResponseStream())).ReadToEnd() -replace '<[^>]+>', ' ' -replace '\s+', ' ').Trim() } catch { }
+        }
+        if (-not $NoRetry -and $msg -match 'rsReportServerDatabaseError') {
+            Write-Host "    report server database error on $ReportPath, trying once more" -ForegroundColor Yellow
+            Start-Sleep -Seconds 5
+            return Get-Render -ReportPath $ReportPath -Format $Format -Query $Query -Credential $Credential -NoRetry
         }
         if ($msg.Length -gt 300) { $msg = $msg.Substring(0, 300) }
         @{ Ok = $false; Bytes = $null; Text = ''; Error = $msg }
@@ -167,7 +174,10 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
     $rn = $item.Name
     $x = Get-Extra $rn
     $mine = Get-Render -ReportPath $item.Path -Format XML -Query ('CollID=' + (Get-CollFor $rn 'SMS00001') + $x)
-    $all = if ($mine.Ok) { Get-DeviceCount $rn $mine.Text } else { -1 }
+    # Your own render failing is a server or report error, not a permissions answer: say so and skip the
+    # limited-user checks for this report (they compare against your count).
+    if (-not $mine.Ok) { Add-Result FAIL "$rn, you, $(Get-CollFor $rn 'All Systems')" "didn't render: $($mine.Error)"; continue }
+    $all = Get-DeviceCount $rn $mine.Text
     Add-Result INFO "$rn, you, $(Get-CollFor $rn 'All Systems')" "$all device(s)"
     if ($all -eq 0 -and $optionalData -contains $rn) { Add-Result INFO "$rn, no data" 'none in this site (optional collector not added); role-based checks skipped'; continue }
 
