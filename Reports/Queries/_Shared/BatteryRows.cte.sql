@@ -18,6 +18,7 @@ BatteryRows AS (
         CASE ISNULL(db.Status, N'No wear data') WHEN N'Worn' THEN 1 WHEN N'Watch' THEN 2 WHEN N'Bad reading' THEN 3 WHEN N'Good' THEN 4 ELSE 5 END AS StatusOrder,
         CASE
             WHEN db.ResourceID IS NULL THEN br.NoDataWhy
+            WHEN db.Status = N'No wear data' AND db.NoDesign = 1 THEN N'The battery gives its full charge but not its design capacity, so there''s no health figure.'
             WHEN db.Status = N'No wear data' THEN br.NoFiguresWhy
             WHEN db.Status = N'Bad reading' THEN N'The battery''s figures don''t add up (no design capacity, relative units, or over 110%).'
             WHEN mn.Manufacturer = N'HP' AND db.Health >= 75 AND db.Health < 85 THEN N'HP: check Battery Health Manager in the BIOS; it can hold the charge at 80%.'
