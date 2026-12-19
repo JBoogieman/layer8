@@ -56,21 +56,13 @@
             )
         }
         @{
-            Name      = 'Battery'
-            Query     = 'DeviceOnePager\Battery.sql'
-            Heading   = 'Battery'
-            Note      = 'Health is what the battery holds now over what it held new. Worn under 60%, watch under 80%. Lost: points in the last 90 days.'
-            EmptyText = 'No battery reported: a desktop or virtual machine, or battery wear isn''t collected (Reports\Inventory\Battery-Health.mof).'
-            Columns   = @(
-                @{ Field = 'Status';        Header = 'Status';   Width = 0.9 }
-                @{ Field = 'Health';        Header = 'Health %'; Format = '0'; Width = 0.7 }
-                @{ Field = 'FullWh';        Header = 'Holds Wh'; Format = '0.0'; Width = 0.7 }
-                @{ Field = 'DesignWh';      Header = 'New Wh';   Format = '0.0'; Width = 0.65 }
-                @{ Field = 'Lost';          Header = 'Lost (pts)'; Format = '0.0'; Width = 0.7 }
-                @{ Field = 'Cycles';        Header = 'Cycles';   Format = 'N0'; Width = 0.6 }
-                @{ Field = 'BatteryMaker';  Header = 'Battery maker'; Width = 1.1 }
-                @{ Field = 'BatterySerial'; Header = 'Battery serial'; Width = 1.1 }
-                @{ Field = 'Inventoried';   Header = 'Inventoried'; Format = 'd'; Width = 0.8 }
+            # No heading: two property lines keep the report on one printed page (a table pushed it to two).
+            Name       = 'Battery'
+            Query      = 'DeviceOnePager\Battery.sql'
+            Show       = 'Properties'
+            Properties = @(
+                @{ Field = 'Battery';      Label = 'Battery' }
+                @{ Field = 'BatteryTrend'; Label = 'Battery trend' }
             )
         }
     )
