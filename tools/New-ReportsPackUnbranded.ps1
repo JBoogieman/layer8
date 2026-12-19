@@ -242,9 +242,10 @@ function Test-Pack([string]$Root, [string]$Label) {
     $perr | ForEach-Object { Write-Host "    $_" -ForegroundColor Red; $lines.Add("    - $_") }
 
     # The pack's own query reader (renamed, comments gone) must give the SQL the reports hold.
-    $probe = "& { . '$((P $r 'Reports.Common.ps1').Replace("'", "''"))'; `$ReportsBrand.FolderName; Read-RptQuery '$((P $r 'Queries' 'WindowsReleases' 'Devices.sql').Replace("'", "''"))' }"
+    # A script block with parameters, so no path is ever pasted into code; it runs in its own scope.
+    $probe = { param($Common, $Query) . $Common; $ReportsBrand.FolderName; Read-RptQuery $Query }
     try {
-        $out = @(Invoke-Expression $probe)
+        $out = @(& $probe (P $r 'Reports.Common.ps1') (P $r 'Queries' 'WindowsReleases' 'Devices.sql'))
         $folderOk = $out[0] -eq $b.FolderName
         $sqlOk = (($out[1] -replace "`r`n", "`n") -ceq ((Get-CommandTexts (P $r 'Rdl' 'Windows releases.rdl')) | Where-Object { $_ -like "Devices`n*" } | ForEach-Object { $_.Substring(8) }))
         Result ($folderOk -and $sqlOk) "$($Label): the pack's common script loads its brand.psd1 (folder '$($out[0])') and reads a query with a shared part exactly as the report holds it"
