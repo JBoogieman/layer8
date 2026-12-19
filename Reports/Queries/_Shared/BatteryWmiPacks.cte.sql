@@ -12,9 +12,12 @@ Notes:      The three classes are matched on InstanceName, the name Windows give
             (fn_rbac_HS_ returns no history with 'disabled', as with disk history), only for the Members rows,
             which fn_rbac_FullCollectionMembership or fn_rbac_R_System already scope (lint-allow.txt). Start of the look-back:
             the newest history row at or before it, else the oldest one after it (a battery first seen later).
+            A battery counts when it has a design row or a full charge row: some laptops fail to give
+            BatteryStaticData (Get-CimInstance says "Generic failure" on a Lenovo, Dec 19, 2026) but still give
+            the full charge and cycles, which the report then shows without a health figure.
 */
 WmiPacks AS (
-    SELECT s.ResourceID, s.InstanceName0 AS PackID,
+    SELECT k.ResourceID, k.InstanceName0 AS PackID,
         CAST(s.DesignedCapacity0 AS bigint) AS DesignMWh,
         CAST(f.FullChargedCapacity0 AS bigint) AS FullMWh,
         NULLIF(c.CycleCount0, 0) AS Cycles,
@@ -35,17 +38,23 @@ WmiPacks AS (
         th.TimeStamp AS ThenAt,
         N'root\wmi' AS Source
     FROM Members AS m
-    INNER JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0(@UserSIDs) AS s
-        ON s.ResourceID = m.ResourceID
+    INNER JOIN (
+        SELECT ResourceID, InstanceName0 FROM dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0(@UserSIDs)
+        UNION
+        SELECT ResourceID, InstanceName0 FROM dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0(@UserSIDs)
+    ) AS k
+        ON k.ResourceID = m.ResourceID
+    LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0(@UserSIDs) AS s
+        ON s.ResourceID = k.ResourceID AND s.InstanceName0 = k.InstanceName0
     LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0(@UserSIDs) AS f
-        ON f.ResourceID = s.ResourceID AND f.InstanceName0 = s.InstanceName0
+        ON f.ResourceID = k.ResourceID AND f.InstanceName0 = k.InstanceName0
     LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_CYCLES0(@UserSIDs) AS c
-        ON c.ResourceID = s.ResourceID AND c.InstanceName0 = s.InstanceName0
+        ON c.ResourceID = k.ResourceID AND c.InstanceName0 = k.InstanceName0
     CROSS JOIN BatterySettings AS bs
     OUTER APPLY (
         SELECT TOP (1) h.FullChargedCapacity0, h.TimeStamp
         FROM dbo.v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0 AS h
-        WHERE h.ResourceID = s.ResourceID AND h.InstanceName0 = s.InstanceName0
+        WHERE h.ResourceID = k.ResourceID AND h.InstanceName0 = k.InstanceName0
           AND h.FullChargedCapacity0 > 0
         ORDER BY CASE WHEN h.TimeStamp <= bs.Since THEN 0 ELSE 1 END,
                  CASE WHEN h.TimeStamp <= bs.Since THEN h.TimeStamp END DESC,

@@ -32,6 +32,8 @@ DeviceSums AS (
         SUM(CASE WHEN HasThen = 1 THEN ThenFullMWh - FullMWh END) AS ThenLostMWh,
         DATEDIFF(DAY, MIN(CASE WHEN HasThen = 1 THEN ThenAt END), MAX(CASE WHEN HasThen = 1 THEN Inventoried END)) AS SpanDays,
         MAX(HasNumbers) AS HasNumbers,
+        SUM(CASE WHEN FullMWh > 0 THEN FullMWh END) AS AnyFullMWh,
+        MAX(CASE WHEN ISNULL(DesignMWh, 0) = 0 AND FullMWh > 0 THEN 1 ELSE 0 END) AS NoDesign,
         MAX(Cycles) AS Cycles,
         MAX(BatteryMaker) AS BatteryMaker,
         MAX(BatterySerial) AS BatterySerial,
@@ -44,7 +46,7 @@ DeviceSums AS (
 DeviceBattery AS (
     SELECT ds.ResourceID, ds.Batteries, ds.Cycles, ds.BatteryMaker, ds.BatterySerial, ds.Chemistry, ds.Inventoried, ds.Source,
         CAST(ds.DesignMWh / 1000.0 AS decimal(9, 1)) AS DesignWh,
-        CAST(ds.FullMWh / 1000.0 AS decimal(9, 1)) AS FullWh,
+        CAST(ISNULL(ds.FullMWh, ds.AnyFullMWh) / 1000.0 AS decimal(9, 1)) AS FullWh, ds.NoDesign,
         hv.Health, lv.Lost, ds.SpanDays,
         CASE WHEN hv.Health >= bs.WornBelow AND lv.Lost > 0 AND ds.SpanDays >= 30
                   AND (hv.Health - bs.WornBelow) * ds.SpanDays / lv.Lost <= 3650

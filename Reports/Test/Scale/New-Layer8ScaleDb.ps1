@@ -471,6 +471,9 @@ INSERT dbo.HS_BATTERY_HEALTH_FULL_CHARGE (ResourceID, InstanceName0, TimeStamp, 
 SELECT f.ResourceID, f.InstanceName0, DATEADD(DAY, -45, f.TimeStamp), f.FullChargedCapacity0 + f.FullChargedCapacity0 / 50
 FROM dbo.BATTERY_HEALTH_FULL_CHARGE AS f
 WHERE ABS(CHECKSUM(f.ResourceID, 151)) % 100 BETWEEN 70 AND 79;
+-- 1% (ResourceID % 100 = 5) give no BatteryStaticData row but keep the full charge and cycles, as a Lenovo
+-- did on Dec 19, 2026 when the class failed with "Generic failure".
+DELETE FROM dbo.BATTERY_HEALTH_STATIC WHERE ResourceID % 100 = 5;
 
 EXEC sys.sp_updatestats;
 

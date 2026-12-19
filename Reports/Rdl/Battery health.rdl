@@ -88,7 +88,7 @@ Laptops AS (
 )
     ,
 WmiPacks AS (
-    SELECT s.ResourceID, s.InstanceName0 AS PackID,
+    SELECT k.ResourceID, k.InstanceName0 AS PackID,
         CAST(s.DesignedCapacity0 AS bigint) AS DesignMWh,
         CAST(f.FullChargedCapacity0 AS bigint) AS FullMWh,
         NULLIF(c.CycleCount0, 0) AS Cycles,
@@ -109,17 +109,23 @@ WmiPacks AS (
         th.TimeStamp AS ThenAt,
         N&apos;root\wmi&apos; AS Source
     FROM Members AS m
-    INNER JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0(@UserSIDs) AS s
-        ON s.ResourceID = m.ResourceID
+    INNER JOIN (
+        SELECT ResourceID, InstanceName0 FROM dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0(@UserSIDs)
+        UNION
+        SELECT ResourceID, InstanceName0 FROM dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0(@UserSIDs)
+    ) AS k
+        ON k.ResourceID = m.ResourceID
+    LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_STATIC0(@UserSIDs) AS s
+        ON s.ResourceID = k.ResourceID AND s.InstanceName0 = k.InstanceName0
     LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0(@UserSIDs) AS f
-        ON f.ResourceID = s.ResourceID AND f.InstanceName0 = s.InstanceName0
+        ON f.ResourceID = k.ResourceID AND f.InstanceName0 = k.InstanceName0
     LEFT JOIN dbo.fn_rbac_GS_CUSTOM_BATTERY_HEALTH_CYCLES0(@UserSIDs) AS c
-        ON c.ResourceID = s.ResourceID AND c.InstanceName0 = s.InstanceName0
+        ON c.ResourceID = k.ResourceID AND c.InstanceName0 = k.InstanceName0
     CROSS JOIN BatterySettings AS bs
     OUTER APPLY (
         SELECT TOP (1) h.FullChargedCapacity0, h.TimeStamp
         FROM dbo.v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0 AS h
-        WHERE h.ResourceID = s.ResourceID AND h.InstanceName0 = s.InstanceName0
+        WHERE h.ResourceID = k.ResourceID AND h.InstanceName0 = k.InstanceName0
           AND h.FullChargedCapacity0 &gt; 0
         ORDER BY CASE WHEN h.TimeStamp &lt;= bs.Since THEN 0 ELSE 1 END,
                  CASE WHEN h.TimeStamp &lt;= bs.Since THEN h.TimeStamp END DESC,
@@ -174,6 +180,8 @@ DeviceSums AS (
         SUM(CASE WHEN HasThen = 1 THEN ThenFullMWh - FullMWh END) AS ThenLostMWh,
         DATEDIFF(DAY, MIN(CASE WHEN HasThen = 1 THEN ThenAt END), MAX(CASE WHEN HasThen = 1 THEN Inventoried END)) AS SpanDays,
         MAX(HasNumbers) AS HasNumbers,
+        SUM(CASE WHEN FullMWh &gt; 0 THEN FullMWh END) AS AnyFullMWh,
+        MAX(CASE WHEN ISNULL(DesignMWh, 0) = 0 AND FullMWh &gt; 0 THEN 1 ELSE 0 END) AS NoDesign,
         MAX(Cycles) AS Cycles,
         MAX(BatteryMaker) AS BatteryMaker,
         MAX(BatterySerial) AS BatterySerial,
@@ -186,7 +194,7 @@ DeviceSums AS (
 DeviceBattery AS (
     SELECT ds.ResourceID, ds.Batteries, ds.Cycles, ds.BatteryMaker, ds.BatterySerial, ds.Chemistry, ds.Inventoried, ds.Source,
         CAST(ds.DesignMWh / 1000.0 AS decimal(9, 1)) AS DesignWh,
-        CAST(ds.FullMWh / 1000.0 AS decimal(9, 1)) AS FullWh,
+        CAST(ISNULL(ds.FullMWh, ds.AnyFullMWh) / 1000.0 AS decimal(9, 1)) AS FullWh, ds.NoDesign,
         hv.Health, lv.Lost, ds.SpanDays,
         CASE WHEN hv.Health &gt;= bs.WornBelow AND lv.Lost &gt; 0 AND ds.SpanDays &gt;= 30
                   AND (hv.Health - bs.WornBelow) * ds.SpanDays / lv.Lost &lt;= 3650
@@ -209,6 +217,7 @@ BatteryRows AS (
         CASE ISNULL(db.Status, N&apos;No wear data&apos;) WHEN N&apos;Worn&apos; THEN 1 WHEN N&apos;Watch&apos; THEN 2 WHEN N&apos;Bad reading&apos; THEN 3 WHEN N&apos;Good&apos; THEN 4 ELSE 5 END AS StatusOrder,
         CASE
             WHEN db.ResourceID IS NULL THEN br.NoDataWhy
+            WHEN db.Status = N&apos;No wear data&apos; AND db.NoDesign = 1 THEN N&apos;The battery gives its full charge but not its design capacity, so there&apos;&apos;s no health figure.&apos;
             WHEN db.Status = N&apos;No wear data&apos; THEN br.NoFiguresWhy
             WHEN db.Status = N&apos;Bad reading&apos; THEN N&apos;The battery&apos;&apos;s figures don&apos;&apos;t add up (no design capacity, relative units, or over 110%).&apos;
             WHEN mn.Manufacturer = N&apos;HP&apos; AND db.Health &gt;= 75 AND db.Health &lt; 85 THEN N&apos;HP: check Battery Health Manager in the BIOS; it can hold the charge at 80%.&apos;
@@ -356,6 +365,8 @@ DeviceSums AS (
         SUM(CASE WHEN HasThen = 1 THEN ThenFullMWh - FullMWh END) AS ThenLostMWh,
         DATEDIFF(DAY, MIN(CASE WHEN HasThen = 1 THEN ThenAt END), MAX(CASE WHEN HasThen = 1 THEN Inventoried END)) AS SpanDays,
         MAX(HasNumbers) AS HasNumbers,
+        SUM(CASE WHEN FullMWh &gt; 0 THEN FullMWh END) AS AnyFullMWh,
+        MAX(CASE WHEN ISNULL(DesignMWh, 0) = 0 AND FullMWh &gt; 0 THEN 1 ELSE 0 END) AS NoDesign,
         MAX(Cycles) AS Cycles,
         MAX(BatteryMaker) AS BatteryMaker,
         MAX(BatterySerial) AS BatterySerial,
@@ -368,7 +379,7 @@ DeviceSums AS (
 DeviceBattery AS (
     SELECT ds.ResourceID, ds.Batteries, ds.Cycles, ds.BatteryMaker, ds.BatterySerial, ds.Chemistry, ds.Inventoried, ds.Source,
         CAST(ds.DesignMWh / 1000.0 AS decimal(9, 1)) AS DesignWh,
-        CAST(ds.FullMWh / 1000.0 AS decimal(9, 1)) AS FullWh,
+        CAST(ISNULL(ds.FullMWh, ds.AnyFullMWh) / 1000.0 AS decimal(9, 1)) AS FullWh, ds.NoDesign,
         hv.Health, lv.Lost, ds.SpanDays,
         CASE WHEN hv.Health &gt;= bs.WornBelow AND lv.Lost &gt; 0 AND ds.SpanDays &gt;= 30
                   AND (hv.Health - bs.WornBelow) * ds.SpanDays / lv.Lost &lt;= 3650
@@ -391,6 +402,7 @@ BatteryRows AS (
         CASE ISNULL(db.Status, N&apos;No wear data&apos;) WHEN N&apos;Worn&apos; THEN 1 WHEN N&apos;Watch&apos; THEN 2 WHEN N&apos;Bad reading&apos; THEN 3 WHEN N&apos;Good&apos; THEN 4 ELSE 5 END AS StatusOrder,
         CASE
             WHEN db.ResourceID IS NULL THEN br.NoDataWhy
+            WHEN db.Status = N&apos;No wear data&apos; AND db.NoDesign = 1 THEN N&apos;The battery gives its full charge but not its design capacity, so there&apos;&apos;s no health figure.&apos;
             WHEN db.Status = N&apos;No wear data&apos; THEN br.NoFiguresWhy
             WHEN db.Status = N&apos;Bad reading&apos; THEN N&apos;The battery&apos;&apos;s figures don&apos;&apos;t add up (no design capacity, relative units, or over 110%).&apos;
             WHEN mn.Manufacturer = N&apos;HP&apos; AND db.Health &gt;= 75 AND db.Health &lt; 85 THEN N&apos;HP: check Battery Health Manager in the BIOS; it can hold the charge at 80%.&apos;
