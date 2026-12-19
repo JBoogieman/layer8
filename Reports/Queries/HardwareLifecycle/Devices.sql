@@ -17,81 +17,138 @@ Notes:      Ported from layer8-reports' Hardware lifecycle (Nov 2026), same logi
             top console user; paired one to one by the closest dates. Group figures are worked out here because
             the report server has no median. A rebuild can give the same laptop a new record, so the earliest
             record with its serial number is its "first seen".
-Speed:      Everything starts from the collection's valid clients (Members). Only the serial-number check looks
-            past the collection, and only for the members' own serial numbers. At a 25,000-device site the old
-            shape (site-wide sign-in and serial passes) ran past the 5-minute report timeout for a 900-device
-            collection (Dec 2026). Same rows and values as before.
+Speed:      Built in steps with temp tables (scratch space in tempdb, gone when the report's connection closes;
+            ConfigMgr's own reports do the same). Each ConfigMgr security function is read once, for the
+            collection's members only, then the steps join the small temp tables. As one SELECT, SQL Server rebuilt
+            the device list three times over those functions; at a 25,000-device site All Systems ran past the
+            5-minute timeout (Dec 2026). Same rows and values as before.
 */
+SET NOCOUNT ON;
+DROP TABLE IF EXISTS #Members, #Models, #SysProduct, #Bios, #OS, #Usage, #Health, #SignIns, #Base, #Serials;
+
+-- 1. The collection's valid clients. Every later step reads ConfigMgr's functions only for these.
+SELECT sys.ResourceID, sys.Name0 AS Device, sys.Creation_Date0 AS FirstSeen
+INTO #Members
+FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
+INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
+    ON sys.ResourceID = fcm.ResourceID
+WHERE fcm.CollectionID = @CollID
+  AND sys.Client0 = 1
+  AND ISNULL(sys.Obsolete0, 0) = 0
+  AND ISNULL(sys.Decommissioned0, 0) = 0
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_Members ON #Members (ResourceID);
+
+-- 2. One temp table per inventory source, each read once. All rows a member has, as the joins below expect.
 WITH
 --#include ModelNames
-, Span AS (
+SELECT mn.ResourceID, mn.Manufacturer, mn.Model, mn.Family, mn.Generation
+INTO #Models
+FROM ModelNames AS mn
+WHERE mn.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_Models ON #Models (ResourceID);
+
+SELECT x.ResourceID, x.IdentifyingNumber0
+INTO #SysProduct
+FROM dbo.fn_rbac_GS_COMPUTER_SYSTEM_PRODUCT(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_SysProduct ON #SysProduct (ResourceID);
+
+SELECT x.ResourceID, x.SerialNumber0, x.SMBIOSBIOSVersion0
+INTO #Bios
+FROM dbo.fn_rbac_GS_PC_BIOS(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_Bios ON #Bios (ResourceID);
+
+SELECT x.ResourceID, x.InstallDate0
+INTO #OS
+FROM dbo.fn_rbac_GS_OPERATING_SYSTEM(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_OS ON #OS (ResourceID);
+
+SELECT x.ResourceID, x.TopConsoleUser0
+INTO #Usage
+FROM dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
+
+SELECT x.ResourceID, x.LastActiveTime
+INTO #Health
+FROM dbo.fn_rbac_CH_ClientSummary(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_Health ON #Health (ResourceID);
+
+SELECT x.ResourceID, MAX(x.LastConsoleUse0) AS LastSignIn
+INTO #SignIns
+FROM dbo.fn_rbac_GS_SYSTEM_CONSOLE_USER(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+GROUP BY x.ResourceID
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_SignIns ON #SignIns (ResourceID);
+
+-- 3. One row per member (more if a source has more than one row for it, as before).
+SELECT
+    m.ResourceID,
+    m.Device,
+    ISNULL(mn.Manufacturer, N'Unknown') AS Manufacturer,
+    ISNULL(mn.Model, N'Unknown') AS Model,
+    ISNULL(mn.Family, N'Unknown') AS Family,
+    ISNULL(mn.Generation, N'') AS Generation,
+    ISNULL(NULLIF(LTRIM(RTRIM(csp.IdentifyingNumber0)), N''), bios.SerialNumber0) AS Serial,
+    m.FirstSeen,
+    os.InstallDate0 AS OSInstalled,
+    bios.SMBIOSBIOSVersion0 AS BiosVersion,
+    ch.LastActiveTime AS LastActiveUtc,
+    si.LastSignIn,
+    NULLIF(LTRIM(RTRIM(cu.TopConsoleUser0)), N'') AS TopUser,
+    CASE WHEN cu.ResourceID IS NULL THEN 0 ELSE 1 END AS HasConsoleUsage
+INTO #Base
+FROM #Members AS m
+LEFT JOIN #Models AS mn
+    ON mn.ResourceID = m.ResourceID
+LEFT JOIN #SysProduct AS csp
+    ON csp.ResourceID = m.ResourceID
+LEFT JOIN #Bios AS bios
+    ON bios.ResourceID = m.ResourceID
+LEFT JOIN #OS AS os
+    ON os.ResourceID = m.ResourceID
+LEFT JOIN #Usage AS cu
+    ON cu.ResourceID = m.ResourceID
+LEFT JOIN #Health AS ch
+    ON ch.ResourceID = m.ResourceID
+LEFT JOIN #SignIns AS si
+    ON si.ResourceID = m.ResourceID;
+
+-- 4. Every record in the site with one of the members' serial numbers: a rebuilt laptop's older record may not be in
+-- the collection. Placeholder serials some vendors and hypervisors ship would lump unrelated devices together.
+SELECT sr.Serial, MIN(sr.Creation_Date0) AS FirstSeenEver, COUNT(*) AS Records
+INTO #Serials
+FROM (
+    SELECT
+        ISNULL(NULLIF(LTRIM(RTRIM(p.IdentifyingNumber0)), N''), bi.SerialNumber0) AS Serial,
+        r.Creation_Date0
+    FROM dbo.fn_rbac_GS_PC_BIOS(@UserSIDs) AS bi
+    INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS r
+        ON r.ResourceID = bi.ResourceID
+    LEFT JOIN dbo.fn_rbac_GS_COMPUTER_SYSTEM_PRODUCT(@UserSIDs) AS p
+        ON p.ResourceID = bi.ResourceID
+) AS sr
+WHERE sr.Serial IN (SELECT b.Serial FROM #Base AS b)
+  AND sr.Serial NOT IN (N'0', N'None', N'Default string', N'To be filled by O.E.M.', N'System Serial Number', N'Not Specified')
+GROUP BY sr.Serial
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+
+-- 5. The report's rows, from the temp tables only.
+WITH
+Span AS (
     SELECT ISNULL(NULLIF(TRY_CAST(@IdleDays AS int), 0), 30) AS IdleDays,
            ISNULL(NULLIF(TRY_CAST(@WindowDays AS int), 0), 90) AS WindowDays
-),
-Members AS (
-    -- The collection's valid clients: every other step works from these, not the whole site.
-    SELECT sys.ResourceID, sys.Name0 AS Device, sys.Creation_Date0 AS FirstSeen
-    FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
-    INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
-        ON sys.ResourceID = fcm.ResourceID
-    WHERE fcm.CollectionID = @CollID
-      AND sys.Client0 = 1
-      AND ISNULL(sys.Obsolete0, 0) = 0
-      AND ISNULL(sys.Decommissioned0, 0) = 0
-),
-Base AS (
-    SELECT
-        m.ResourceID,
-        m.Device,
-        ISNULL(mn.Manufacturer, N'Unknown') AS Manufacturer,
-        ISNULL(mn.Model, N'Unknown') AS Model,
-        ISNULL(mn.Family, N'Unknown') AS Family,
-        ISNULL(mn.Generation, N'') AS Generation,
-        ISNULL(NULLIF(LTRIM(RTRIM(csp.IdentifyingNumber0)), N''), bios.SerialNumber0) AS Serial,
-        m.FirstSeen,
-        os.InstallDate0 AS OSInstalled,
-        bios.SMBIOSBIOSVersion0 AS BiosVersion,
-        ch.LastActiveTime AS LastActiveUtc,
-        si.LastSignIn,
-        NULLIF(LTRIM(RTRIM(cu.TopConsoleUser0)), N'') AS TopUser,
-        CASE WHEN cu.ResourceID IS NULL THEN 0 ELSE 1 END AS HasConsoleUsage
-    FROM Members AS m
-    LEFT JOIN ModelNames AS mn
-        ON mn.ResourceID = m.ResourceID
-    LEFT JOIN dbo.fn_rbac_GS_COMPUTER_SYSTEM_PRODUCT(@UserSIDs) AS csp
-        ON csp.ResourceID = m.ResourceID
-    LEFT JOIN dbo.fn_rbac_GS_PC_BIOS(@UserSIDs) AS bios
-        ON bios.ResourceID = m.ResourceID
-    LEFT JOIN dbo.fn_rbac_GS_OPERATING_SYSTEM(@UserSIDs) AS os
-        ON os.ResourceID = m.ResourceID
-    LEFT JOIN dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS cu
-        ON cu.ResourceID = m.ResourceID
-    LEFT JOIN dbo.fn_rbac_CH_ClientSummary(@UserSIDs) AS ch
-        ON ch.ResourceID = m.ResourceID
-    OUTER APPLY (
-        SELECT MAX(scu.LastConsoleUse0) AS LastSignIn
-        FROM dbo.fn_rbac_GS_SYSTEM_CONSOLE_USER(@UserSIDs) AS scu
-        WHERE scu.ResourceID = m.ResourceID
-    ) AS si
-),
-SerialHistory AS (
-    -- Every record in the site with one of the members' serial numbers: a rebuilt laptop's older record may not
-    -- be in the collection. Placeholder serials some vendors and hypervisors ship would lump unrelated devices
-    -- together.
-    SELECT sr.Serial, MIN(sr.Creation_Date0) AS FirstSeenEver, COUNT(*) AS Records
-    FROM (
-        SELECT
-            ISNULL(NULLIF(LTRIM(RTRIM(p.IdentifyingNumber0)), N''), bi.SerialNumber0) AS Serial,
-            r.Creation_Date0
-        FROM dbo.fn_rbac_GS_PC_BIOS(@UserSIDs) AS bi
-        INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS r
-            ON r.ResourceID = bi.ResourceID
-        LEFT JOIN dbo.fn_rbac_GS_COMPUTER_SYSTEM_PRODUCT(@UserSIDs) AS p
-            ON p.ResourceID = bi.ResourceID
-    ) AS sr
-    WHERE sr.Serial IN (SELECT b.Serial FROM Base AS b)
-      AND sr.Serial NOT IN (N'0', N'None', N'Default string', N'To be filled by O.E.M.', N'System Serial Number', N'Not Specified')
-    GROUP BY sr.Serial
 ),
 Devices AS (
     SELECT
@@ -107,9 +164,9 @@ Devices AS (
             WHEN b.LastActiveUtc >= DATEADD(DAY, -s.WindowDays, GETUTCDATE())   THEN N'Gone quiet'
             ELSE N'Long gone'
         END AS Lifecycle
-    FROM Base AS b
+    FROM #Base AS b
     CROSS JOIN Span AS s
-    LEFT JOIN SerialHistory AS sh
+    LEFT JOIN #Serials AS sh
         ON sh.Serial = b.Serial
 ),
 Counted AS (
@@ -203,8 +260,6 @@ FROM Counted AS c
 CROSS JOIN Span AS s
 LEFT JOIN Pairs AS p
     ON p.OldID = c.ResourceID
-ORDER BY c.Family, c.Generation, c.Device
--- The newer row estimates, whatever the site database is set to. With the legacy estimator (a database option some
--- sites turn on) this query's plan for the ConfigMgr security functions took minutes even for 600 devices; with
--- this hint, under a second (Dec 2026). A hint only: the rows are the same.
-OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'))
+ORDER BY c.Family, c.Generation, c.Device;
+
+DROP TABLE IF EXISTS #Members, #Models, #SysProduct, #Bios, #OS, #Usage, #Health, #SignIns, #Base, #Serials;

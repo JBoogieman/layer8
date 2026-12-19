@@ -5,4 +5,4 @@ Parameters: @UserSIDs
 Times:      none
 Tier:       default
 */
-SELECT sys.Name0 INTO #devices FROM dbo.fn_rbac_R_System(@UserSIDs) AS sys
+SELECT sys.Name0 INTO dbo.Devices FROM dbo.fn_rbac_R_System(@UserSIDs) AS sys
