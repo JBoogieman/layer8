@@ -18,15 +18,16 @@ Notes:      Ported from layer8-reports' Hardware lifecycle (Nov 2026), same logi
             the report server has no median. A rebuild can give the same laptop a new record, so the earliest
             record with its serial number is its "first seen".
 Speed:      Built in steps with temp tables (scratch space in tempdb, gone when the report's connection closes;
-            ConfigMgr's own reports do the same). Each ConfigMgr security function is read once, for the
-            collection's members only, then the steps join the small temp tables. As one SELECT, SQL Server rebuilt
-            the device list three times over those functions; at a 25,000-device site All Systems ran past the
-            5-minute timeout (Dec 2026). Same rows and values as before.
+            ConfigMgr's own reports do the same). Each inventory source is read for the collection's members only,
+            the serial-number step looks across the site for those serials alone, and the last step joins the
+            small temp tables. As one SELECT, SQL Server rebuilt the device list three times over the security
+            functions; at a 25,000-device site All Systems ran past the 5-minute timeout (Dec 2026). Same rows and
+            values as before.
 */
 SET NOCOUNT ON;
 DROP TABLE IF EXISTS #Members, #Models, #SysProduct, #Bios, #OS, #Usage, #Health, #SignIns, #Base, #Serials;
 
--- 1. The collection's valid clients. Every later step reads ConfigMgr's functions only for these.
+-- 1. The collection's valid clients. Step 2 reads ConfigMgr's inventory only for these.
 SELECT sys.ResourceID, sys.Name0 AS Device, sys.Creation_Date0 AS FirstSeen
 INTO #Members
 FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
