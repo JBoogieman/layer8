@@ -1,6 +1,7 @@
 /*
-Purpose:    The device's battery on one line: status, health (full charge over design capacity), points lost in
-            the last 90 days, cycles, maker and serial. No row for a device without a battery.
+Purpose:    The device's battery as two short lines for the one-pager's properties: status and health (full charge
+            over design capacity), then points lost in the last 90 days and cycles. One row whenever the device is
+            found, saying so when it reports no battery (two lines, not a table, so the report prints on one page).
 Parameters: @UserSIDs, @DeviceName
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @DeviceName nvarchar(256) = N'DEV02';
 Times:      Inventoried: the inventory TimeStamp, the site server's local time, shown as is.
@@ -34,9 +35,20 @@ BEGIN
         WHERE NOT EXISTS (SELECT 1 FROM WmiPacks AS w WHERE w.ResourceID = sp.ResourceID)
     ),
     --#include BatteryVerdict
-    SELECT db.Status, db.Health, db.FullWh, db.DesignWh, db.Lost, db.Cycles, db.Batteries, db.BatteryMaker, db.BatterySerial,
-        db.Chemistry, db.Inventoried, db.Source
-    FROM DeviceBattery AS db;
+    SELECT
+        CASE WHEN db.ResourceID IS NULL THEN N'No battery reported (desktop, VM, or no MOF)'
+             WHEN db.Health IS NOT NULL THEN CONCAT(db.Status, N': ', db.Health, N'% (holds ', db.FullWh, N' of ', db.DesignWh, N' Wh)')
+             WHEN db.Status = N'Bad reading' THEN N'Bad reading (the figures don''t add up)'
+             WHEN db.FullWh IS NOT NULL THEN CONCAT(N'No health figure (holds ', db.FullWh, N' Wh)')
+             ELSE N'No health figure reported' END AS Battery,
+        NULLIF(CONCAT(
+            CASE WHEN db.Lost IS NOT NULL THEN CONCAT(N'Lost ', db.Lost, N' pts in 90 days') END,
+            CASE WHEN db.Lost IS NOT NULL AND db.Cycles IS NOT NULL THEN N', ' END,
+            CASE WHEN db.Cycles IS NOT NULL THEN CONCAT(db.Cycles, N' cycles') END), N'') AS BatteryTrend,
+        db.Status, db.Health, db.FullWh, db.DesignWh, db.Lost, db.Cycles
+    FROM Members AS m
+    LEFT JOIN DeviceBattery AS db
+        ON db.ResourceID = m.ResourceID;
 END
 ELSE
 BEGIN
@@ -57,7 +69,18 @@ BEGIN
         FROM StockPacks
     ),
     --#include BatteryVerdict
-    SELECT db.Status, db.Health, db.FullWh, db.DesignWh, db.Lost, db.Cycles, db.Batteries, db.BatteryMaker, db.BatterySerial,
-        db.Chemistry, db.Inventoried, db.Source
-    FROM DeviceBattery AS db;
+    SELECT
+        CASE WHEN db.ResourceID IS NULL THEN N'No battery reported (desktop, VM, or no MOF)'
+             WHEN db.Health IS NOT NULL THEN CONCAT(db.Status, N': ', db.Health, N'% (holds ', db.FullWh, N' of ', db.DesignWh, N' Wh)')
+             WHEN db.Status = N'Bad reading' THEN N'Bad reading (the figures don''t add up)'
+             WHEN db.FullWh IS NOT NULL THEN CONCAT(N'No health figure (holds ', db.FullWh, N' Wh)')
+             ELSE N'No health figure reported' END AS Battery,
+        NULLIF(CONCAT(
+            CASE WHEN db.Lost IS NOT NULL THEN CONCAT(N'Lost ', db.Lost, N' pts in 90 days') END,
+            CASE WHEN db.Lost IS NOT NULL AND db.Cycles IS NOT NULL THEN N', ' END,
+            CASE WHEN db.Cycles IS NOT NULL THEN CONCAT(db.Cycles, N' cycles') END), N'') AS BatteryTrend,
+        db.Status, db.Health, db.FullWh, db.DesignWh, db.Lost, db.Cycles
+    FROM Members AS m
+    LEFT JOIN DeviceBattery AS db
+        ON db.ResourceID = m.ResourceID;
 END
