@@ -12,7 +12,7 @@ Every rule here is about one thing: a Layer8 report has to work at any ConfigMgr
 - **In SSMS:** run the same file after `DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001';`. `'disabled'` turns role-based filtering off. It lives only in the header comment (L08), and a report must never contain it (R08).
 - **No site specifics (L01, L02, L03):** no `USE`, no three or four-part names, no site codes (`CM_xxx`, `ConfigMgr_xxx`, a collection ID like `'ABC00012'`), no server names. The built-in collection IDs `SMS00001` to `SMS0000F` are the same everywhere and allowed.
 - **Never secrets (L12):** no object whose name has Recovery, AdmPwd, Password or LAPS in it. That keeps BitLocker recovery keys (`RecoveryAndHardwareCore_*`) and LAPS passwords out of every report.
-- **Read-only (L04, L10):** no writes, no `INTO`, no temp tables, no `EXEC`, no `NOLOCK`.
+- **Read-only (L04, L10):** no writes, no `EXEC`, no `NOLOCK`. Temp tables are allowed for building a query in steps (`SELECT ... INTO #x`, an index on `#x`, `DROP TABLE IF EXISTS #x`): they live in tempdb and go when the report's connection closes, and ConfigMgr's own reports use them (52 of 445 built-in reports in the lab, Dec 2026). `INTO` anything else is a write.
 - **SQL Server 2017 and newer (L07):** ConfigMgr 2609 supports SQL Server 2017 and up. Allowed: `STRING_AGG`, `TRIM`, `CONCAT_WS`, window functions. Not allowed: `GREATEST`, `LEAST`, `DATETRUNC`, `GENERATE_SERIES`, `APPROX_COUNT_DISTINCT`, `IS DISTINCT FROM`, the `WINDOW` clause, `JSON_OBJECT`/`JSON_ARRAY`, `STRING_SPLIT` with an ordinal, and anything newer.
 - **No `SELECT *` (L06).**
 - **Filter by collection first:** join `fn_rbac_FullCollectionMembership(@UserSIDs)` on `CollectionID = @CollID`.

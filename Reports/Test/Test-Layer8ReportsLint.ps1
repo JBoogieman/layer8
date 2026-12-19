@@ -63,7 +63,11 @@ $sqlRules = @(
             if ($k -match '(?i)\bCM_[A-Z0-9]{3}\b') { return $Matches[0] }
             if ($k -match '(?i)\bConfigMgr_[A-Z0-9]{3}\b') { return $Matches[0] }
             foreach ($m in [regex]::Matches($k, "(?i)'([A-Z0-9]{3}[0-9A-F]{5})'")) { if ($m.Groups[1].Value -notmatch '(?i)^SMS0000[0-9A-F]$') { return $m.Value } } } }
-    @{ Id = 'L04'; Name = 'read-only: SELECT only'; Test = { param($c, $k) if ($c -match '(?i)\b(INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|TRUNCATE|DROP|ALTER|CREATE|GRANT|DENY|REVOKE|INTO|OPENROWSET|OPENQUERY|OPENDATASOURCE|BULK|xp_\w+|sp_\w+)\b|#\w') { $Matches[0] } } }
+    @{ Id = 'L04'; Name = 'read-only: SELECT only (temp tables allowed)'; Test = { param($c, $k)
+            # Temp tables are scratch space in tempdb, gone when the report's connection closes (ConfigMgr's own reports
+            # use them): SELECT ... INTO #x, an index on #x and DROP TABLE IF EXISTS #x pass. Anything else that writes fails.
+            $t = $c -replace '(?i)\bINTO\s+#\w+', ' ' -replace '(?i)\bCREATE\s+(UNIQUE\s+)?(CLUSTERED\s+|NONCLUSTERED\s+)?INDEX\s+\w+\s+ON\s+#\w+', ' ' -replace '(?i)\bDROP\s+TABLE\s+IF\s+EXISTS\s+#\w+(\s*,\s*#\w+)*', ' ' -replace '#(?=\w)', 'tmp_'
+            if ($t -match '(?i)\b(INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|TRUNCATE|DROP|ALTER|CREATE|GRANT|DENY|REVOKE|INTO|OPENROWSET|OPENQUERY|OPENDATASOURCE|BULK|xp_\w+|sp_\w+)\b') { $Matches[0] } } }
     @{ Id = 'L05'; Name = 'role-based access: fn_rbac_* only'; Test = { param($c, $k, $f)
             foreach ($m in [regex]::Matches($c, '(?i)\b(v_\w+|fn_(?!rbac_)\w+)\b')) { if (-not $allow.ContainsKey("$f|$($m.Value.ToLowerInvariant())")) { return $m.Value } } } }
     @{ Id = 'L06'; Name = 'no SELECT *'; Test = { param($c, $k) if ($c -match '(?i)SELECT\s+(DISTINCT\s+|TOP\s*\(?\d+\)?\s+)?\*|\w\.\*') { $Matches[0] } } }
