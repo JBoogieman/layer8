@@ -114,8 +114,8 @@ foreach ($n in 'Software updates', 'Application deployments', 'Installed softwar
 foreach ($n in 'Windows releases', 'Fleet by model', 'Hardware lifecycle', 'BIOS versions', 'Disk space', 'Boot times and crashes') {
     $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
 }
-# The Dashboard and Pending restarts have a Devices tile too.
-foreach ($n in 'Dashboard', 'Pending restarts') {
+# The Dashboard, Pending restarts and the round 3 reports have a Devices tile too.
+foreach ($n in 'Dashboard', 'Pending restarts', 'Restarts and uptime', 'Microsoft 365 Apps', 'Power and usage hours', 'Startup programs', 'Software usage') {
     $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
 }
 # Device hygiene lists only records with an issue: count the names in its table.
@@ -124,7 +124,8 @@ $counters['Device hygiene'] = { param($x) @(Get-DeviceNames $x).Count }
 $counters['Battery health'] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Laptops'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
 # Reports that may have no data in a site that hasn't added something optional (the boot and crash collector), or
 # has no laptops (Battery health).
-$optionalData = @('Boot times and crashes', 'Battery health')
+# Startup programs and Software usage read classes a stock site has off (their Devices tile is empty with no rows).
+$optionalData = @('Boot times and crashes', 'Battery health', 'Startup programs', 'Software usage')
 # Reports whose rows are only problems: the limited user's clean collection may rightly show none.
 $mayBeEmpty = @('Device hygiene')
 # Device names anywhere a report lists devices: Devices_Device, or <table>_Device in the M3b reports' second tables.
@@ -190,7 +191,7 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
     if (-not $mine.Ok) { Add-Result FAIL "$rn, you, $(Get-CollFor $rn 'All Systems')" "didn't render: $($mine.Error)"; continue }
     $all = Get-DeviceCount $rn $mine.Text
     Add-Result INFO "$rn, you, $(Get-CollFor $rn 'All Systems')" "$all device(s)"
-    if ($all -eq 0 -and $optionalData -contains $rn) { Add-Result INFO "$rn, no data" $(if ($rn -eq 'Battery health') { 'no laptops in this site; role-based checks skipped' } else { 'none in this site (optional collector not added); role-based checks skipped' }); continue }
+    if ($all -eq 0 -and $optionalData -contains $rn) { Add-Result INFO "$rn, no data" $(if ($rn -eq 'Battery health') { 'no laptops in this site; role-based checks skipped' } elseif ($rn -in 'Startup programs', 'Software usage') { 'no rows: its inventory class is off in this site; role-based checks skipped' } else { 'none in this site (optional collector not added); role-based checks skipped' }); continue }
 
     $ownColl = Get-CollFor $rn $coll.CollectionID
     $own = Get-Render -ReportPath $item.Path -Format XML -Query ("CollID=$ownColl" + $x) -Credential $AnalystCredential

@@ -17,13 +17,18 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | BitLocker and TPM | BitLocker on the Windows drive (method, encryption state, policy compliance), TPM version and state, Secure Boot and firmware. Never shows recovery keys. | default for TPM and firmware; BitLocker needs ConfigMgr BitLocker management or the Encryptable Volume class |
 | Windows releases | The Windows release each device runs against a target (by default the one Windows offers most of them): which are behind and why, from Windows' own upgrade check. By release, and by model family and generation. | default |
 | Fleet by model | Devices by model family and generation: in use, unused (to reclaim) or not seen, with Windows release, RAM, C: free and BIOS. | default |
-| Hardware lifecycle | Age by model family and generation, how many went quiet over the last few months and how fast that is per year, and what likely replaced them. | default |
+| Hardware lifecycle | Age by model family and generation, how many went quiet over the last few months and how fast that is per year, what likely replaced them, and a replacement forecast: how many devices reach your replacement age in each of the next four quarters, and the cost at a price you type. | default |
 | BIOS versions | How many BIOS versions each model runs, how old the firmware is, and the devices behind the newest seen on their model. | default |
 | Disk space | Free space on C:, which way it's heading from inventory history, and the devices low or running out. | default |
 | Boot times and crashes | How long devices take to start, blue screens and other unexpected stops, by model and BIOS version. | extra: the Layer8 boot and crash collector ([Collector](Collector/README.md)) |
 | Device hygiene | Records to clean up before other numbers can be trusted: no client, obsolete or decommissioned, a name or serial number on more than one record (across the site), inactive clients, no contact or no AD sign-in in 30 to 180 days. | default (the AD sign-in needs Active Directory System Discovery) |
 | Pending restarts | Devices waiting for a restart, why (ConfigMgr, Windows Update, a file rename, a Windows feature) and how long Windows has been up. | default |
 | Battery health | How much of its design capacity each laptop's battery still holds, how fast it's losing it and when it'll be worn at that rate; worn and watch batteries worst first with maker and serial for a replacement order; by model, the most worn first. | extra for wear figures: [Battery-Health.mof](#battery-wear) imported once in Client Settings (no collector); without it, lists the laptops |
+| Restarts and uptime | How long each device has been up since Windows last started, and how many restarts hardware inventory saw in the last 90 days (a minimum: two restarts between inventory runs count as one), by status and model. ConfigMgr doesn't record how long a boot takes; Boot times and crashes does, with the collector. | default |
+| Microsoft 365 Apps | Office version and update channel per device, and the devices behind the newest build seen on their channel in the collection (no internet lookup). | default |
+| Power and usage hours | Hours a day each device is on, in use and has its monitor on, and how many nights it stays on, from ConfigMgr power management; devices left on overnight and devices nobody uses. | default |
+| Startup programs | Programs that start with Windows, on how many devices and from where; type part of a name for the devices that have it. | extra: tick **AutoStart Software** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
+| Software usage | Programs people run, and on how many devices each hasn't been run in 30 to 180 days (licences to take back); type a name for each device, when it last ran and by whom. | extra: tick **Recently Used Applications** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
 | Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds. | default |
 
 ![Executive summary](../docs/images/reports-executive-summary.png)
@@ -34,7 +39,7 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 
 ![Hardware lifecycle: age by model family and generation, how many went quiet, and what likely replaced them](../docs/images/reports-hardware-lifecycle.png)
 
-Tier **default** works on any site. **extra** needs something a stock site doesn't collect, named in the report's entry.
+Tier **default** works on any site. **extra** needs something a stock site doesn't collect, named in the report's entry: a class to tick in Client Settings, or the Layer8 collector.
 
 Six of these came from the separate layer8-reports project, which they replace: installing these over it replaces its reports of the same names in the Layer8 folder.
 
