@@ -12,30 +12,70 @@ Notes:      Ported from layer8-reports' Disk space (Nov 2026), same logic. The t
             when the window began and now. It needs 3 or more figures spread over a week; with fewer, a device is
             only low or not. History comes from v_HS_LOGICAL_DISK for the collection's members, which the reader's
             scopes already limit (see lint-allow.txt).
-Speed:      Everything starts from the collection's valid clients (Members), and each device's history is read
-            with that device's ID (an index seek per device) instead of scanning the whole site's history. At a
-            25,000-device site the old shape ran past the 5-minute report timeout for a 900-device collection
-            (Dec 2026). Same rows and values as before.
+Speed:      Built in steps with temp tables (scratch space in tempdb, gone when the report's connection closes;
+            ConfigMgr's own reports do the same). The collection's valid clients first, then each ConfigMgr
+            function and the C: history read on their own for those devices only, and the last step joins the
+            small temp tables. As one SELECT, SQL Server's older row estimates (compatibility level 110 or the
+            legacy estimator, common on ConfigMgr databases) planned repeated scans of the inventory tables; at a
+            25,000-device site All Systems took about a minute (Dec 2026). Same rows and values as before.
 */
+SET NOCOUNT ON;
+DROP TABLE IF EXISTS #Settings, #Members, #Models, #Disk, #Usage, #History;
+
+-- 1. The settings, worked out once so every step uses the same window.
+SELECT CAST(ISNULL(NULLIF(TRY_CAST(@LowGB AS decimal(9, 1)), 0), 10) AS decimal(9, 1)) AS LowGB,
+       ISNULL(NULLIF(TRY_CAST(@Days AS int), 0), 30) AS Days,
+       DATEADD(DAY, -ISNULL(NULLIF(TRY_CAST(@Days AS int), 0), 30), GETDATE()) AS Since
+INTO #Settings;
+
+-- 2. The collection's valid clients. Step 3 reads ConfigMgr only for these.
+SELECT sys.ResourceID, sys.Name0 AS Device
+INTO #Members
+FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
+INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
+    ON sys.ResourceID = fcm.ResourceID
+WHERE fcm.CollectionID = @CollID
+  AND sys.Client0 = 1
+  AND ISNULL(sys.Obsolete0, 0) = 0
+  AND ISNULL(sys.Decommissioned0, 0) = 0
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_Members ON #Members (ResourceID);
+
+-- 3. One temp table per source, for the members only. All rows a member has, as the joins below expect.
 WITH
 --#include ModelNames
-, Settings AS (
-    SELECT CAST(ISNULL(NULLIF(TRY_CAST(@LowGB AS decimal(9, 1)), 0), 10) AS decimal(9, 1)) AS LowGB,
-           ISNULL(NULLIF(TRY_CAST(@Days AS int), 0), 30) AS Days,
-           DATEADD(DAY, -ISNULL(NULLIF(TRY_CAST(@Days AS int), 0), 30), GETDATE()) AS Since
-),
-Members AS (
-    -- The collection's valid clients: every other step works from these, never from the whole site.
-    SELECT sys.ResourceID, sys.Name0 AS Device
-    FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
-    INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
-        ON sys.ResourceID = fcm.ResourceID
-    WHERE fcm.CollectionID = @CollID
-      AND sys.Client0 = 1
-      AND ISNULL(sys.Obsolete0, 0) = 0
-      AND ISNULL(sys.Decommissioned0, 0) = 0
-),
-Base AS (
+SELECT mn.ResourceID, mn.Manufacturer, mn.Model, mn.Family, mn.Generation
+INTO #Models
+FROM ModelNames AS mn
+WHERE mn.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_Models ON #Models (ResourceID);
+
+SELECT x.ResourceID, x.Size0, x.FreeSpace0, x.TimeStamp
+INTO #Disk
+FROM dbo.fn_rbac_GS_LOGICAL_DISK(@UserSIDs) AS x
+WHERE x.DeviceID0 = N'C:'
+  AND x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_Disk ON #Disk (ResourceID);
+
+SELECT x.ResourceID, x.TopConsoleUser0
+INTO #Usage
+FROM dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
+
+SELECT h.ResourceID, h.TimeStamp, h.FreeSpace0
+INTO #History
+FROM dbo.v_HS_LOGICAL_DISK AS h
+WHERE h.DeviceID0 = N'C:'
+  AND h.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_History ON #History (ResourceID, TimeStamp);
+
+-- 4. The report's rows, from the temp tables only.
+WITH Base AS (
     SELECT
         m.ResourceID,
         m.Device,
@@ -48,13 +88,13 @@ Base AS (
         disk.FreeSpace0 / 1024.0 AS FreeGB,
         disk.TimeStamp AS InventoryAt,
         t.GBPerDay
-    FROM Members AS m
-    CROSS JOIN Settings AS s
-    LEFT JOIN ModelNames AS mn
+    FROM #Members AS m
+    CROSS JOIN #Settings AS s
+    LEFT JOIN #Models AS mn
         ON mn.ResourceID = m.ResourceID
-    LEFT JOIN dbo.fn_rbac_GS_LOGICAL_DISK(@UserSIDs) AS disk
-        ON disk.ResourceID = m.ResourceID AND disk.DeviceID0 = N'C:'
-    LEFT JOIN dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS cu
+    LEFT JOIN #Disk AS disk
+        ON disk.ResourceID = m.ResourceID
+    LEFT JOIN #Usage AS cu
         ON cu.ResourceID = m.ResourceID
     OUTER APPLY (
         -- GB per day, negative when C: is filling up: the least-squares slope through this device's free space on
@@ -68,13 +108,13 @@ Base AS (
             SELECT DATEDIFF(MINUTE, s.Since, q.At) / 1440.0 AS x, q.FreeGB
             FROM (
             SELECT h.TimeStamp AS At, h.FreeSpace0 / 1024.0 AS FreeGB
-            FROM dbo.v_HS_LOGICAL_DISK AS h
-            WHERE h.ResourceID = m.ResourceID AND h.DeviceID0 = N'C:' AND h.TimeStamp >= s.Since
+            FROM #History AS h
+            WHERE h.ResourceID = m.ResourceID AND h.TimeStamp >= s.Since
             UNION ALL
             SELECT s.Since, b.FreeSpace0 / 1024.0
             FROM (SELECT TOP (1) h.FreeSpace0
-                  FROM dbo.v_HS_LOGICAL_DISK AS h
-                  WHERE h.ResourceID = m.ResourceID AND h.DeviceID0 = N'C:' AND h.TimeStamp < s.Since
+                  FROM #History AS h
+                  WHERE h.ResourceID = m.ResourceID AND h.TimeStamp < s.Since
                   ORDER BY h.TimeStamp DESC) AS b
             UNION ALL
             SELECT disk.TimeStamp, disk.FreeSpace0 / 1024.0
@@ -96,7 +136,7 @@ Classified AS (
             ELSE N'OK'
         END AS Status
     FROM Base AS b
-    CROSS JOIN Settings AS s
+    CROSS JOIN #Settings AS s
 )
 SELECT
     c.Device,
@@ -122,8 +162,6 @@ SELECT
     CAST(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY c.FreeGB) OVER (PARTITION BY c.Family, c.Generation) AS decimal(9, 1)) AS GenMedianFreeGB,
     CAST(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY c.FreeGB) OVER () AS decimal(9, 1)) AS AllMedianFreeGB
 FROM Classified AS c
-ORDER BY c.Family, c.Generation, c.Device
--- The newer row estimates, whatever the site database is set to. With the legacy estimator (a database option some
--- sites turn on) this query's plan for the ConfigMgr security functions took minutes even for 600 devices; with
--- this hint, under a second (Dec 2026). A hint only: the rows are the same.
-OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'))
+ORDER BY c.Family, c.Generation, c.Device;
+
+DROP TABLE IF EXISTS #Settings, #Members, #Models, #Disk, #Usage, #History;
