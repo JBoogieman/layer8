@@ -5,7 +5,8 @@ Purpose:    One row about one device, picked by name: who and what it is, its cl
 Parameters: @UserSIDs, @DeviceName
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @DeviceName nvarchar(256) = N'DEV02';
 Times:      CH_ClientSummary times are UTC (lab, Dec 14, 2026): shown in the database server's time zone. LastBoot and WindowsInstalled come from
-            hardware inventory as the device reported them.
+            hardware inventory as the device reported them. LastHardwareInventory falls back to
+            WORKSTATION_STATUS.LastHWScan (site server's local time) when client health has none.
 Tier:       default (BitLocker needs BitLocker management data or the Encryptable Volume class, V7;
             without either it says no data)
 Notes:      Several records with one name (a rebuilt PC): the client record wins, then the newest.
@@ -40,7 +41,8 @@ SELECT
     ISNULL(ch.ClientStateDescription, N'No health data') AS ClientState,
     DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastActiveTime) AS LastActive,
     DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastPolicyRequest) AS LastPolicyRequest,
-    DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastHW) AS LastHardwareInventory,
+    -- Client health's date, else the inventory's own (a newly approved client has no summary row for a while).
+    ISNULL(DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastHW), ws.LastHWScan) AS LastHardwareInventory,
     DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastSW) AS LastSoftwareInventory,
     DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), ch.LastDDR) AS LastHeartbeat,
     CASE fw.UEFI0 WHEN 1 THEN N'UEFI' WHEN 0 THEN N'Legacy BIOS' END AS Firmware,
@@ -62,6 +64,8 @@ LEFT JOIN dbo.fn_rbac_GS_OPERATING_SYSTEM(@UserSIDs) AS os
     ON os.ResourceID = sys.ResourceID
 LEFT JOIN dbo.fn_rbac_CH_ClientSummary(@UserSIDs) AS ch
     ON ch.ResourceID = sys.ResourceID
+LEFT JOIN dbo.fn_rbac_GS_WORKSTATION_STATUS(@UserSIDs) AS ws
+    ON ws.ResourceID = sys.ResourceID
 LEFT JOIN dbo.fn_rbac_GS_FIRMWARE(@UserSIDs) AS fw
     ON fw.ResourceID = sys.ResourceID
 LEFT JOIN dbo.fn_rbac_GS_TPM(@UserSIDs) AS tpm
