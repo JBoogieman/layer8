@@ -128,11 +128,12 @@ WmiPacks AS (
         NULLIF(c.CycleCount0, 0) AS Cycles,
         NULLIF(LTRIM(RTRIM(s.ManufactureName0)), N&apos;&apos;) AS BatteryMaker,
         NULLIF(LTRIM(RTRIM(s.SerialNumber0)), N&apos;&apos;) AS BatterySerial,
-        -- Chemistry is four letters packed in a number, lowest byte first: &quot;LION&quot;, &quot;LiP &quot;, &quot;PbAc&quot;.
+        -- Chemistry is four letters packed in a number, lowest byte first: &quot;LION&quot;, &quot;PbAc&quot;, or &quot;LiP&quot; with a zero byte
+        -- after it (5269836 on a Lenovo, Dec 20, 2026), so zero bytes are dropped.
         CASE WHEN s.Chemistry0 &gt; 0 THEN
             CASE UPPER(RTRIM(CONCAT(
-                CHAR(CAST(s.Chemistry0 AS bigint) % 256), CHAR(CAST(s.Chemistry0 AS bigint) / 256 % 256),
-                CHAR(CAST(s.Chemistry0 AS bigint) / 65536 % 256), CHAR(CAST(s.Chemistry0 AS bigint) / 16777216 % 256))))
+                CHAR(NULLIF(CAST(s.Chemistry0 AS bigint) % 256, 0)), CHAR(NULLIF(CAST(s.Chemistry0 AS bigint) / 256 % 256, 0)),
+                CHAR(NULLIF(CAST(s.Chemistry0 AS bigint) / 65536 % 256, 0)), CHAR(NULLIF(CAST(s.Chemistry0 AS bigint) / 16777216 % 256, 0)))))
                 WHEN &apos;LION&apos; THEN N&apos;Lithium-ion&apos; WHEN &apos;LI-I&apos; THEN N&apos;Lithium-ion&apos;
                 WHEN &apos;LIP&apos; THEN N&apos;Lithium-polymer&apos; WHEN &apos;LIPO&apos; THEN N&apos;Lithium-polymer&apos;
                 WHEN &apos;NIMH&apos; THEN N&apos;Nickel-metal hydride&apos; WHEN &apos;NICD&apos; THEN N&apos;Nickel-cadmium&apos; WHEN &apos;PBAC&apos; THEN N&apos;Lead-acid&apos;

@@ -15,7 +15,8 @@
             Show      = 'Grouped'
             Heading   = 'Worn, watch and bad readings, worst first'
             Filter    = '=Fields!IsListed.Value'
-            EmptyText = 'No laptops in this collection. Desktops and virtual machines have no battery and don''t show here.'
+            # Rows are filtered to Worn, Watch and Bad reading, so an empty list can mean all are fine.
+            EmptyText = '=IIf(CountRows("Devices") = 0, "No laptops in this collection. Desktops and virtual machines have no battery and don''t show here.", "None worn, on watch or with a bad reading.")'
             Tiles     = @(
                 @{ Name = 'Laptops';      Expr = 'CountRows("Devices")'; Caption = 'Laptops' }
                 @{ Name = 'WithFigure';   Expr = 'IIf(CountRows("Devices") = 0, 0, Sum(Fields!HasHealth.Value, "Devices"))'; Caption = 'With a health figure' }
@@ -73,8 +74,8 @@
                 @{ Key = 'Lowest';         Header = 'Lowest %'; Agg = '=Min(Fields!Health.Value)'; Detail = '=""'; Format = '0'; Width = 0.6 }
                 @{ Field = 'Lost';         Header = 'Lost (pts)'; Agg = '=IIf(IsNothing(Avg(Fields!Lost.Value)), Nothing, "avg " & Format(Avg(Fields!Lost.Value), "0.0"))'; Format = '0.0'; Width = 0.7 }
                 @{ Field = 'Cycles';       Header = 'Cycles';  Agg = '=IIf(IsNothing(Avg(Fields!Cycles.Value)), Nothing, "avg " & Format(Avg(Fields!Cycles.Value), "N0"))'; Format = 'N0'; Width = 0.6 }
-                @{ Field = 'Note';         Header = 'Note';    Width = 1.6 }
-                @{ Field = 'Inventoried';  Header = 'Inventoried'; Agg = 'Max'; Format = 'd'; Width = 0.7 }
+                @{ Field = 'Note';         Header = 'Note';    Width = 1.5 }
+                @{ Field = 'Inventoried';  Header = 'Inventoried'; Agg = 'Max'; Format = 'd'; Width = 0.9 }
             )
         }
     )
