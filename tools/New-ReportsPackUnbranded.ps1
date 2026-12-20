@@ -38,6 +38,10 @@
 .PARAMETER Leave
     More reports to leave out, on top of the ones with a Needs key. Default none.
 
+.PARAMETER Version
+    The pack's version (zip name, version.txt, README). Default: Layer8's version. Only for a pack-only fix
+    between Layer8 releases, e.g. 1.6.1 while Layer8 is still 1.6.0; the next Layer8 release catches up.
+
 .PARAMETER Public
     Add LICENSE and the credit line (see above).
 
@@ -52,6 +56,7 @@ param(
     [string]$Brand,
     [string[]]$Leave = @(),
     [switch]$Public,
+    [ValidatePattern('^\d+\.\d+\.\d+$')][string]$Version,
     [switch]$SelfTest
 )
 
@@ -64,7 +69,7 @@ $src = P $repo 'Reports'
 . (P $src 'Layer8Reports.Common.ps1')
 if (-not $Brand) { $Brand = P $PSScriptRoot 'Unbranded' 'brand.psd1' }
 $b = Get-Layer8Brand -Path $Brand
-$version = Get-Layer8Version -RepoRoot $repo
+$version = if ($Version) { $Version } else { Get-Layer8Version -RepoRoot $repo }
 $packFile = ($b.PackName -replace '[^A-Za-z0-9]+', '-').Trim('-') + "-$version"
 $outDir = P $repo 'Build' 'Release' $version
 $zip = P $outDir "$packFile.zip"
