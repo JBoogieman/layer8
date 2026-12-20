@@ -222,6 +222,8 @@ if ($SelfTest) {
             @{ Rule = 'R11'; What = 'drillthrough to a report that does not exist'; Sample = 'Executive summary'; From = '<ReportName>Client health</ReportName>'; To = '<ReportName>Some other report</ReportName>' }
             @{ Rule = 'R11'; What = 'drillthrough passes UserSIDs'; Sample = 'Executive summary'; From = '<Parameter Name="CollID">'; To = '<Parameter Name="UserSIDs"><Value>x</Value></Parameter><Parameter Name="CollID">' }
             @{ Rule = 'R11'; What = 'drillthrough passes a parameter the target lacks'; Sample = 'Client health'; From = '<Parameter Name="DeviceName">'; To = '<Parameter Name="Colour"><Value>x</Value></Parameter><Parameter Name="DeviceName">' }
+            @{ Rule = 'R10'; What = 'a field only a view''s filter uses, not declared'; Sample = 'Dashboard'; From = '<Field Name="Section"><DataField>Section</DataField></Field>'; To = '' }
+            @{ Rule = 'R11'; What = 'a tile or bar drillthrough to a report that does not exist'; Sample = 'Dashboard'; From = '<ReportName>Pending restarts</ReportName>'; To = '<ReportName>Restarts</ReportName>' }
         )
         $tmp = Join-Path $rdlDir ('l8lint-selftest-' + [guid]::NewGuid().ToString('N') + '.rdl')
         try {

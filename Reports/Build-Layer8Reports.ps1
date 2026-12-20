@@ -10,8 +10,9 @@
         dataset). Internal means nobody can pass them on a URL,
       - the collection picker (CollID, only collections the user may see),
       - a header with the collection and the data's newest time, and a footer with the Layer8 version.
-    A dataset shows as a table (default), a row of tiles, label/value properties or a bar chart (Show = 'Tiles',
-    'Properties', 'Bar'); a column or tile can drill through to another Layer8 report. Scope = 'Device' makes a
+    A dataset shows as a table (default), a row of tiles, label/value properties, a bar or line chart or a list of
+    the other reports (Show = 'Tiles', 'Properties', 'Bar', 'Line', 'Links'); a column, tile or bar can drill
+    through to another Layer8 report. Source + Filter show one dataset several ways (one query for a whole page). Scope = 'Device' makes a
     report about one device (a DeviceName parameter instead of the collection picker), and Parameters adds
     report-specific choices; each dataset gets every parameter its SQL uses.
     The SQL comes from the .sql files unchanged, minus their header comment, so a query can't drift from its
@@ -75,6 +76,19 @@ function New-Drill {
     "<ActionInfo><Actions><Action><Drillthrough><ReportName>$(X $Drill.Report)</ReportName><Parameters>$px</Parameters></Drillthrough></Action></Actions></ActionInfo>"
 }
 
+function New-Filter {
+    # Filter: an expression; only rows where it equals 1 show (a view of a shared dataset, e.g. =Fields!Replaced.Value).
+    param([hashtable]$DataSet)
+    if (-not $DataSet.ContainsKey('Filter')) { return '' }
+    "<Filters><Filter><FilterExpression>$(X $DataSet.Filter)</FilterExpression><Operator>Equal</Operator><FilterValues><FilterValue>=1</FilterValue></FilterValues></Filter></Filters>"
+}
+
+function Get-SetName {
+    # The dataset a part reads: its own, or the earlier one named by Source.
+    param([hashtable]$DataSet)
+    if ($DataSet.ContainsKey('Source')) { $DataSet.Source } else { $DataSet.Name }
+}
+
 function New-Textbox {
     param([string]$Name, [string]$Value, [double]$Top, [double]$Left, [double]$Width, [double]$Height = 0.25,
           [string]$Size = '9pt', [string]$Weight = 'Normal', [string]$Color = $Theme.Text, [string]$Format = '',
@@ -117,9 +131,10 @@ function New-Tablix {
     }
     $empty = if ($DataSet.ContainsKey('EmptyText')) { $DataSet.EmptyText } else { 'No rows for this collection.' }
     $xml = @"
-<Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells>$detailXml</TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="$($name)_Details" /></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$name</DataSetName><Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>$($Theme.Subtle)</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
+<Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells>$detailXml</TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="$($name)_Details" /></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$(Get-SetName $DataSet)</DataSetName>$(New-Filter $DataSet)<Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>$($Theme.Subtle)</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
 "@
-    [pscustomobject]@{ Xml = $xml; Width = $width; Height = 0.75; Fields = @($cols | ForEach-Object { $_.Field }) }
+    $fields = @($cols | ForEach-Object { $_.Field }) + @([regex]::Matches($xml, 'Fields!(\w+)\.Value') | ForEach-Object { $_.Groups[1].Value })
+    [pscustomobject]@{ Xml = $xml; Width = $width; Height = 0.75; Fields = @($fields | Select-Object -Unique) }
 }
 
 function New-GroupedTablix {
@@ -229,8 +244,7 @@ function New-GroupedTablix {
     }
     $totalMember = if ($total) { '<TablixMember><KeepWithGroup>Before</KeepWithGroup></TablixMember>' } else { '' }
     $empty = if ($DataSet.ContainsKey('EmptyText')) { $DataSet.EmptyText } else { 'No rows for this collection.' }
-    # Filter: an expression; only rows where it equals 1 show (a view of a shared dataset, e.g. =Fields!Replaced.Value).
-    $filter = if ($DataSet.ContainsKey('Filter')) { "<Filters><Filter><FilterExpression>$(X $DataSet.Filter)</FilterExpression><Operator>Equal</Operator><FilterValues><FilterValue>=1</FilterValue></FilterValues></Filter></Filters>" } else { '' }
+    $filter = New-Filter $DataSet
     $xml = @"
 <Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows>$rowsXml</TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember>$inner$totalMember</TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$src</DataSetName>$filter<Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>$($Theme.Subtle)</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
 "@
@@ -240,13 +254,16 @@ function New-GroupedTablix {
 }
 
 function New-Tiles {
-    # A row of big numbers from a one-row dataset. Colour: green at or past Target, amber up to Amber, red
-    # beyond; grey when the value is empty (the NoData text shows instead). No Target: plain slate.
+    # A row of big numbers from a one-row dataset (with Source: the first row of a shared dataset). Colour: green
+    # at or past Target, amber up to Amber, red beyond; grey when the value is empty (the NoData text shows
+    # instead). No Target: plain slate. PerRow = n wraps the tiles into rows of n.
     param([hashtable]$DataSet, [double]$Top)
-    $name = $DataSet.Name
+    $name = Get-SetName $DataSet
     $tiles = @($DataSet.Tiles)
     $gap = 0.1
-    $w = [math]::Round(($bodyWidth - $gap * ($tiles.Count - 1)) / $tiles.Count, 3)
+    $perRow = if ($DataSet.ContainsKey('PerRow')) { [int]$DataSet.PerRow } else { $tiles.Count }
+    $w = [math]::Round(($bodyWidth - $gap * ($perRow - 1)) / $perRow, 3)
+    $rowTop = $Top
     $xml = ''; $fields = @(); $i = 0
     foreach ($t in $tiles) {
         # A tile shows a field of a one-row dataset, or Expr: an aggregate over a dataset of many rows
@@ -268,12 +285,13 @@ function New-Tiles {
             $caption = "=`"$($t.Caption) (`" & Format(First(Fields!$($t.OfField).Value, `"$name`"), `"N0`") & `" reporting)`""
         }
         $action = if ($t.ContainsKey('Drill')) { New-Drill $t.Drill } else { '' }
-        $left = [math]::Round($i * ($w + $gap), 3)
+        $left = [math]::Round(($i % $perRow) * ($w + $gap), 3)
+        $Top = $rowTop + [math]::Floor($i / $perRow) * 1.15
         $xml += New-Textbox -Name "tile_$tileName" -Value $valueExpr -Top $Top -Left $left -Width $w -Height 0.6 -Size '22pt' -Weight 'Bold' -Color '#FFFFFF' -Back $back -Align 'Center' -VAlign 'Middle' -Action $action -NoGrow
         $xml += New-Textbox -Name "tile_$($tileName)_caption" -Value $caption -Top ($Top + 0.6) -Left $left -Width $w -Height 0.4 -Size '8pt' -Color '#FFFFFF' -Back $back -Align 'Center' -Action $action -NoGrow
         $i++
     }
-    [pscustomobject]@{ Xml = $xml; Width = $bodyWidth; Height = 1.1; Fields = $fields }
+    [pscustomobject]@{ Xml = $xml; Width = $bodyWidth; Height = 1.1 + 1.15 * ([math]::Ceiling($tiles.Count / $perRow) - 1); Fields = $fields }
 }
 
 function New-Properties {
@@ -301,18 +319,50 @@ function New-Properties {
 }
 
 function New-BarChart {
-    # One horizontal bar per row, in the query's order, with the value printed on the bar.
-    param([hashtable]$DataSet, [double]$Top, [double]$Left = 0, [double]$Width = 4.9)
+    # One horizontal bar per row, in the query's order, with the value printed on the bar. -Line: a line chart
+    # over the rows in order (a trend), the value axis shown, Chart.Format for its labels. Chart.Drill makes
+    # each bar (or point) open another report; its Params can use the row's fields.
+    param([hashtable]$DataSet, [double]$Top, [double]$Left = 0, [double]$Width = 4.9, [switch]$Line)
     $name = $DataSet.Name
     $c = $DataSet.Chart
     $cat = $c.Category; $val = $c.Value
+    $type = if ($Line) { 'Line' } else { 'Bar' }
+    $reverse = if ($Line) { 'false' } else { 'true' }
+    $valueVisible = if ($Line) { 'True' } else { 'False' }
+    $labelFmt = if ($c.ContainsKey('Format')) { "<Format>$(X $c.Format)</Format>" } else { '' }
+    $action = if ($c.ContainsKey('Drill')) { New-Drill $c.Drill } else { '' }
+    $marker = if ($Line) { '<ChartMarker><Type>Circle</Type><Size>5pt</Size><Style><Color>' + $Theme.Bar + '</Color></Style></ChartMarker>' } else { '<ChartMarker><Style /></ChartMarker>' }
+    $seriesStyle = if ($Line) { "<Style><Border><Color>$($Theme.Bar)</Color><Width>2pt</Width></Border><Color>$($Theme.Bar)</Color></Style>" } else { "<Style><Color>$($Theme.Bar)</Color></Style>" }
+    $valueRange = if ($c.ContainsKey('Max')) { "<CrossAt>NaN</CrossAt><Minimum>0</Minimum><Maximum>$($c.Max)</Maximum>" } else { '<CrossAt>NaN</CrossAt><Minimum>NaN</Minimum><Maximum>NaN</Maximum>' }
     $height = if ($c.ContainsKey('Height')) { [double]$c.Height } else { 2.4 }
     $axisOff = '<ChartMajorGridLines><Enabled>False</Enabled><Style><Border><Color>Gainsboro</Color></Border></Style></ChartMajorGridLines><ChartMinorGridLines><Style><Border><Color>Gainsboro</Color><Style>Dotted</Style></Border></Style></ChartMinorGridLines><ChartMinorTickMarks><Length>0.5</Length></ChartMinorTickMarks><CrossAt>NaN</CrossAt><Minimum>NaN</Minimum><Maximum>NaN</Maximum><ChartAxisScaleBreak><Style /></ChartAxisScaleBreak>'
     $xml = @"
-<Chart Name="chart_$name"><ChartCategoryHierarchy><ChartMembers><ChartMember><Group Name="$($name)_Category"><GroupExpressions><GroupExpression>$(X $cat)</GroupExpression></GroupExpressions></Group><Label>$(X $cat)</Label></ChartMember></ChartMembers></ChartCategoryHierarchy><ChartSeriesHierarchy><ChartMembers><ChartMember><Label>$(X $c.Title)</Label></ChartMember></ChartMembers></ChartSeriesHierarchy><ChartData><ChartSeriesCollection><ChartSeries Name="$($name)_Series"><ChartDataPoints><ChartDataPoint><ChartDataPointValues><Y>=Sum(Fields!$val.Value)</Y></ChartDataPointValues><ChartDataLabel><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><UseValueAsLabel>true</UseValueAsLabel><Visible>true</Visible></ChartDataLabel><Style><Color>$($Theme.Bar)</Color></Style><ChartMarker><Style /></ChartMarker><DataElementOutput>Output</DataElementOutput></ChartDataPoint></ChartDataPoints><Type>Bar</Type><Style /><ChartEmptyPoints><Style /><ChartMarker><Style /></ChartMarker><ChartDataLabel><Style /></ChartDataLabel></ChartEmptyPoints><ValueAxisName>Primary</ValueAxisName><CategoryAxisName>Primary</CategoryAxisName><ChartSmartLabel><CalloutLineColor>Black</CalloutLineColor><MinMovingDistance>0pt</MinMovingDistance></ChartSmartLabel></ChartSeries></ChartSeriesCollection></ChartData><ChartAreas><ChartArea Name="Default"><ChartCategoryAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><ChartAxisTitle><Caption /><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle><Interval>1</Interval>$axisOff<Reverse>true</Reverse></ChartAxis></ChartCategoryAxes><ChartValueAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><ChartAxisTitle><Caption /><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle>$axisOff<Visible>False</Visible></ChartAxis></ChartValueAxes><Style><BackgroundColor>#FFFFFF</BackgroundColor></Style></ChartArea></ChartAreas><ChartLegends><ChartLegend Name="Default"><Hidden>true</Hidden><Style /><ChartLegendTitle><Caption /><Style /></ChartLegendTitle></ChartLegend></ChartLegends><ChartTitles><ChartTitle Name="Default"><Caption>$(X $c.Title)</Caption><Style><FontFamily>Segoe UI</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight></Style></ChartTitle></ChartTitles><Palette>BrightPastel</Palette><ChartBorderSkin><Style><BackgroundColor>Gray</BackgroundColor><BackgroundGradientType>None</BackgroundGradientType><Color>White</Color></Style></ChartBorderSkin><ChartNoDataMessage Name="NoDataMessage"><Caption>No devices</Caption><Style /></ChartNoDataMessage><DataSetName>$name</DataSetName><Top>$($Top)in</Top><Left>$($Left)in</Left><Height>$($height)in</Height><Width>$($Width)in</Width><Style><Border><Style>None</Style></Border></Style></Chart>
+<Chart Name="chart_$name"><ChartCategoryHierarchy><ChartMembers><ChartMember><Group Name="$($name)_Category"><GroupExpressions><GroupExpression>$(X $cat)</GroupExpression></GroupExpressions></Group><Label>$(X $cat)</Label></ChartMember></ChartMembers></ChartCategoryHierarchy><ChartSeriesHierarchy><ChartMembers><ChartMember><Label>$(X $c.Title)</Label></ChartMember></ChartMembers></ChartSeriesHierarchy><ChartData><ChartSeriesCollection><ChartSeries Name="$($name)_Series"><ChartDataPoints><ChartDataPoint><ChartDataPointValues><Y>=Sum(Fields!$val.Value)</Y></ChartDataPointValues><ChartDataLabel><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize>$labelFmt</Style><UseValueAsLabel>true</UseValueAsLabel><Visible>true</Visible></ChartDataLabel>$action$seriesStyle$marker<DataElementOutput>Output</DataElementOutput></ChartDataPoint></ChartDataPoints><Type>$type</Type><Style /><ChartEmptyPoints><Style /><ChartMarker><Style /></ChartMarker><ChartDataLabel><Style /></ChartDataLabel></ChartEmptyPoints><ValueAxisName>Primary</ValueAxisName><CategoryAxisName>Primary</CategoryAxisName><ChartSmartLabel><CalloutLineColor>Black</CalloutLineColor><MinMovingDistance>0pt</MinMovingDistance></ChartSmartLabel></ChartSeries></ChartSeriesCollection></ChartData><ChartAreas><ChartArea Name="Default"><ChartCategoryAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><ChartAxisTitle><Caption /><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle><Interval>1</Interval>$axisOff<Reverse>$reverse</Reverse></ChartAxis></ChartCategoryAxes><ChartValueAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize>$labelFmt</Style><ChartAxisTitle><Caption /><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle>$($axisOff.Replace('<CrossAt>NaN</CrossAt><Minimum>NaN</Minimum><Maximum>NaN</Maximum>', $valueRange))<Visible>$valueVisible</Visible></ChartAxis></ChartValueAxes><Style><BackgroundColor>#FFFFFF</BackgroundColor></Style></ChartArea></ChartAreas><ChartLegends><ChartLegend Name="Default"><Hidden>true</Hidden><Style /><ChartLegendTitle><Caption /><Style /></ChartLegendTitle></ChartLegend></ChartLegends><ChartTitles><ChartTitle Name="Default"><Caption>$(X $c.Title)</Caption><Style><FontFamily>Segoe UI</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight></Style></ChartTitle></ChartTitles><Palette>BrightPastel</Palette><ChartBorderSkin><Style><BackgroundColor>Gray</BackgroundColor><BackgroundGradientType>None</BackgroundGradientType><Color>White</Color></Style></ChartBorderSkin><ChartNoDataMessage Name="NoDataMessage"><Caption>$(X $(if ($c.ContainsKey('Empty')) { $c.Empty } else { 'No devices' }))</Caption><Style /></ChartNoDataMessage><DataSetName>$(Get-SetName $DataSet)</DataSetName>$(New-Filter $DataSet)<Top>$($Top)in</Top><Left>$($Left)in</Left><Height>$($height)in</Height><Width>$($Width)in</Width><Style><Border><Style>None</Style></Border></Style></Chart>
 "@
-    $fields = @([regex]::Matches($cat + ' ' + "Fields!$val.Value", 'Fields!(\w+)\.Value') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
+    $fields = @([regex]::Matches($cat + ' ' + "Fields!$val.Value " + $action + ' ' + $(if ($DataSet.ContainsKey('Filter')) { $DataSet.Filter } else { '' }), 'Fields!(\w+)\.Value') | ForEach-Object { $_.Groups[1].Value } | Select-Object -Unique)
     [pscustomobject]@{ Xml = $xml; Width = $Width; Height = $height + 0.15; Fields = $fields }
+}
+
+function New-Links {
+    # Every other collection report in this build, a link each (opened on the same collection) with its
+    # description. Built from the definitions, so it can't go stale; a report left out of a pack isn't listed.
+    # Device reports open from a device name in any report, so they're named in one line instead.
+    param([hashtable]$DataSet, [double]$Top, [string]$Self)
+    $xml = ''; $y = $Top; $i = 0
+    $list = @($script:AllReports | Where-Object { $_.Name -ne $Self -and -not $_.ByDevice } | Sort-Object Name)
+    foreach ($r in $list) {
+        $drill = New-Drill @{ Report = $r.Name; Params = @{ CollID = '=Parameters!CollID.Value' } }
+        $xml += New-Textbox -Name "link_$i" -Value $r.Name -Top $y -Left 0 -Width 2.4 -Weight 'Bold' -Color $Theme.Link -Action $drill -NoGrow
+        $about = ($r.Description -split '(?<=\.)\s+', 2)[0]   # its first sentence
+        $xml += New-Textbox -Name "link_$($i)_about" -Value $about -Top $y -Left 2.4 -Width ($bodyWidth - 2.4) -Height 0.25 -Color $Theme.Subtle
+        $y += 0.3; $i++
+    }
+    $dev = @($script:AllReports | Where-Object { $_.ByDevice } | ForEach-Object { $_.Name } | Sort-Object)
+    if ($dev) {
+        $xml += New-Textbox -Name 'link_devices' -Value ('About one device: ' + ($dev -join ', ') + '. Click a device name in any report to open it.') -Top $y -Left 0 -Width $bodyWidth -Color $Theme.Subtle
+        $y += 0.3
+    }
+    [pscustomobject]@{ Xml = $xml; Width = $bodyWidth; Height = $y - $Top; Fields = @() }
 }
 
 function New-DataSet {
@@ -391,10 +441,12 @@ function Build-Report {
         if ($d.ContainsKey('Source')) {
             if (-not $setFields.ContainsKey($d.Source)) { throw "$($def.Name): dataset $($d.Name) has Source '$($d.Source)', which isn't an earlier dataset." }
             $sql = $null
-        } else { $sql = Read-Layer8Query (Join-Path $root ('Queries\' + $d.Query)) }
+        } elseif ($d.ContainsKey('Query')) { $sql = Read-Layer8Query (Join-Path $root ('Queries\' + $d.Query)) }
+        else { $sql = $null }
         $show = if ($d.ContainsKey('Show')) { $d.Show } else { 'Table' }
-        if ($show -ne 'Bar' -and $null -ne $chartLeft) { $top += $chartHeight; $chartLeft = $null }
-        $hasHeading = $d.ContainsKey('Heading') -and $show -ne 'Bar'
+        $isChart = $show -in 'Bar', 'Line'
+        if (-not $isChart -and $null -ne $chartLeft) { $top += $chartHeight; $chartLeft = $null }
+        $hasHeading = $d.ContainsKey('Heading') -and -not $isChart
         if ($hasHeading) {
             $body += New-Textbox -Name "head_$($d.Name)" -Value $d.Heading -Top $top -Left 0 -Width $bodyWidth -Height 0.3 -Size '11pt' -Weight 'Bold'
             $top += 0.32
@@ -418,9 +470,10 @@ function Build-Report {
             'Table'      { $part = New-Tablix -DataSet $d -Top $top }
             'Tiles'      { $part = New-Tiles -DataSet $d -Top $top }
             'Properties' { $part = New-Properties -DataSet $d -Top $top }
-            'Bar' {
+            'Links'      { $part = New-Links -DataSet $d -Top $top -Self $def.Name }
+            { $_ -in 'Bar', 'Line' } {
                 $left = if ($null -eq $chartLeft) { 0 } else { 5.1 }
-                $part = New-BarChart -DataSet $d -Top $top -Left $left
+                $part = New-BarChart -DataSet $d -Top $top -Left $left -Line:($show -eq 'Line')
                 if ($null -eq $chartLeft) { $chartLeft = $left; $chartHeight = $part.Height } else { $top += [math]::Max($chartHeight, $part.Height); $chartLeft = $null }
             }
             default      { throw "$($def.Name): dataset $($d.Name) has an unknown Show '$show'." }
@@ -434,7 +487,13 @@ function Build-Report {
             $setFields[$d.Source] = @($setFields[$d.Source]) + $fields
             $body += $part.Xml
             if ($part.Width -gt $maxWidth) { $maxWidth = $part.Width }
-            if ($show -ne 'Bar') { $top += $part.Height + 0.15 }
+            if (-not $isChart) { $top += $part.Height + 0.15 }
+            continue
+        }
+        if ($null -eq $sql) {
+            # No query of its own (Links): layout only.
+            $body += $part.Xml
+            $top += $part.Height + 0.15
             continue
         }
         # A field the header uses (DataAsOf) must be declared too, even if nothing else shows it.
@@ -442,7 +501,7 @@ function Build-Report {
         $setOrder += $d.Name; $setFields[$d.Name] = @($fields); $setSql[$d.Name] = $sql
         $body += $part.Xml
         if ($part.Width -gt $maxWidth) { $maxWidth = $part.Width }
-        if ($show -ne 'Bar') { $top += $part.Height + 0.15 }
+        if (-not $isChart) { $top += $part.Height + 0.15 }
     }
     if ($null -ne $chartLeft) { $top += $chartHeight }
     foreach ($m in $noteRefs) { $setFields[$m.Groups[2].Value] = @($setFields[$m.Groups[2].Value]) + $m.Groups[1].Value }
@@ -504,6 +563,12 @@ $footerLead = $footerLead.Replace('"', '""')
 $outDir = if ($OutDir) { $OutDir } else { Join-Path $root 'Rdl' }
 if (-not (Test-Path -LiteralPath $outDir)) { $null = New-Item -ItemType Directory -Path $outDir }
 $stale = 0
+# Every report in this build (for Links): name, description, and whether it's about one device.
+$script:AllReports = @(foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'Definitions') -Filter '*.psd1') {
+    $d = Import-PowerShellDataFile -LiteralPath $file.FullName
+    if ($Leave -contains $d.Name) { continue }
+    [pscustomobject]@{ Name = $d.Name; Description = $d.Description; ByDevice = ($d.ContainsKey('Scope') -and $d.Scope -eq 'Device') }
+})
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'Definitions') -Filter '*.psd1' | Sort-Object Name) {
     $report = Build-Report -DefinitionPath $file.FullName
     if ($Leave -contains $report.Name) { Write-Host "Left out: $($report.Name)"; continue }
