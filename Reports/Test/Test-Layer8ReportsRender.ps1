@@ -208,6 +208,7 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
             else { Add-Result FAIL "$rn, limited user, own collection" "$ownCount device(s); expected at least 1 and no more than your $all" }
         }
         elseif ($ownCount -ge 1 -and $ownCount -lt $all) { Add-Result PASS "$rn, limited user, own collection" "$ownCount device(s), fewer than your $all" }
+        elseif ($optionalData -contains $rn -and $ownCount -eq 0) { Add-Result PASS "$rn, limited user, own collection" "0 device(s): none of its devices has the optional data (e.g. no laptop), fewer than your $all" }
         elseif ($mayBeEmpty -contains $rn -and $ownCount -le $all) { Add-Result PASS "$rn, limited user, own collection" "$ownCount record(s), no more than your $all (only records with an issue are listed)" }
         else { Add-Result FAIL "$rn, limited user, own collection" "$ownCount device(s); expected at least 1 and fewer than your $all" }
     }
