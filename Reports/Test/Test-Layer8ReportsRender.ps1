@@ -114,11 +114,19 @@ foreach ($n in 'Software updates', 'Application deployments', 'Installed softwar
 foreach ($n in 'Windows releases', 'Fleet by model', 'Hardware lifecycle', 'BIOS versions', 'Disk space', 'Boot times and crashes') {
     $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
 }
+# The Dashboard and Pending restarts have a Devices tile too.
+foreach ($n in 'Dashboard', 'Pending restarts') {
+    $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+}
+# Device hygiene lists only records with an issue: count the names in its table.
+$counters['Device hygiene'] = { param($x) @(Get-DeviceNames $x).Count }
 # Reports that may have no data in a site that hasn't added something optional (the boot and crash collector).
 $optionalData = @('Boot times and crashes')
+# Reports whose rows are only problems: the limited user's clean collection may rightly show none.
+$mayBeEmpty = @('Device hygiene')
 # Device names anywhere a report lists devices: Devices_Device, or <table>_Device in the M3b reports' second tables.
 function Get-DeviceNames($Xml) {
-    @($Xml.SelectNodes("//@*[local-name()='Devices_Device' or local-name()='ByModel_Device' or local-name()='Behind_Device' or local-name()='Crashes_Device']") |
+    @($Xml.SelectNodes("//@*[local-name()='Devices_Device' or local-name()='ByModel_Device' or local-name()='Behind_Device' or local-name()='Crashes_Device' or local-name()='List_Device' or local-name()='FixHealth_Device' or local-name()='FixDisk_Device' or local-name()='FixRestart_Device']") |
         ForEach-Object { $_.Value.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 }
 function Get-DeviceCount([string]$Report, [string]$XmlText) { & $counters[$Report] ([xml]$XmlText) }
@@ -197,6 +205,7 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
             else { Add-Result FAIL "$rn, limited user, own collection" "$ownCount device(s); expected at least 1 and no more than your $all" }
         }
         elseif ($ownCount -ge 1 -and $ownCount -lt $all) { Add-Result PASS "$rn, limited user, own collection" "$ownCount device(s), fewer than your $all" }
+        elseif ($mayBeEmpty -contains $rn -and $ownCount -le $all) { Add-Result PASS "$rn, limited user, own collection" "$ownCount record(s), no more than your $all (only records with an issue are listed)" }
         else { Add-Result FAIL "$rn, limited user, own collection" "$ownCount device(s); expected at least 1 and fewer than your $all" }
     }
 

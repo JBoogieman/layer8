@@ -6,6 +6,7 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 
 | Report | What it shows | Tier |
 |---|---|---|
+| Dashboard | The page to open first: eight tiles (devices, client health, patched, Windows 11, BitLocker, waiting for a restart, low disk, not seen in 30 days), Windows builds, client status, hardware age, Windows 11 week by week, the devices to fix first, and a link to every other report. One query feeds the whole page. Click a tile, bar or device for the detail. | default (the Windows 11 trend needs hardware inventory history, which sites keep for 90 days by default) |
 | Executive summary | One page for management: devices, client health, patched, Windows 11 and BitLocker against targets, devices not seen in 30 days, Windows builds and client status. Click a tile for the detail. | default (BitLocker shows "no data" until ConfigMgr BitLocker management or the Encryptable Volume inventory class has data) |
 | Client health | Every client in a collection with its status and last contact times, worst first; filter to inactive, failing or not seen in 30 days. Click a name for its one-pager. | default |
 | Device one-pager | Everything about one device: model, serial, Windows, users, client, firmware, TPM, BitLocker, disks, collections and programs. | default |
@@ -20,6 +21,8 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | BIOS versions | How many BIOS versions each model runs, how old the firmware is, and the devices behind the newest seen on their model. | default |
 | Disk space | Free space on C:, which way it's heading from inventory history, and the devices low or running out. | default |
 | Boot times and crashes | How long devices take to start, blue screens and other unexpected stops, by model and BIOS version. | extra: the Layer8 boot and crash collector ([Collector](Collector/README.md)) |
+| Device hygiene | Records to clean up before other numbers can be trusted: no client, obsolete or decommissioned, a name or serial number on more than one record (across the site), inactive clients, no contact or no AD sign-in in 30 to 180 days. | default (the AD sign-in needs Active Directory System Discovery) |
+| Pending restarts | Devices waiting for a restart, why (ConfigMgr, Windows Update, a file rename, a Windows feature) and how long Windows has been up. | default |
 | Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds. | default |
 
 ![Executive summary](../docs/images/reports-executive-summary.png)
