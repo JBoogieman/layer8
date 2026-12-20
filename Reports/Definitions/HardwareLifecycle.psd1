@@ -7,6 +7,9 @@
            Values = @(@('14', '14 days'), @('30', '30 days'), @('60', '60 days')) }
         @{ Name = 'WindowDays'; Prompt = 'Window'; Default = '90'
            Values = @(@('60', '60 days'), @('90', '90 days (the site default for deleting aged records)'), @('120', '120 days'), @('180', '180 days')) }
+        @{ Name = 'ReplaceYears'; Prompt = 'Replace at age'; Default = '5'
+           Values = @(@('3', '3 years'), @('4', '4 years'), @('5', '5 years'), @('6', '6 years'), @('7', '7 years')) }
+        @{ Name = 'Price'; Prompt = 'Price per device (blank for counts only)'; Default = ''; AllowBlank = $true }
     )
     DataSets    = @(
         @{
@@ -44,7 +47,8 @@
                 @{ Field = 'TopUser';    Header = 'Top user';  Width = 0.9 }
                 @{ Field = 'ReplacedBy'; Header = 'Likely replaced by'; Agg = '=IIf(Sum(Fields!Replaced.Value) = 0, "", Sum(Fields!Replaced.Value) & " replaced")'; Detail = '=IIf(IsNothing(Fields!ReplacedBy.Value), "", Fields!ReplacedBy.Value & " (" & Fields!ReplacedByModel.Value & ")")'; Width = 1.4 }
             )
-            ExtraFields = @('Status', 'Serial', 'Manufacturer', 'FirstSeenEver', 'OSInstalled', 'BiosVersion', 'Records', 'WindowDaysUsed', 'GenDepartedPerYear')
+            ExtraFields = @('Status', 'Serial', 'Manufacturer', 'FirstSeenEver', 'OSInstalled', 'BiosVersion', 'Records', 'WindowDaysUsed', 'GenDepartedPerYear',
+                            'InForecast', 'ReplaceDue', 'ReplaceDueSort', 'IsDueNow', 'IsDueYear', 'CostYear', 'PriceUsed', 'ReplaceYearsUsed')
         }
         @{
             Name      = 'Replacements'
@@ -61,6 +65,30 @@
             Columns   = @(
                 @{ Field = 'ModelName'; Header = 'Old model / replaced by'; Width = 4.0 }
                 @{ Key = 'Count';       Header = 'Devices'; Agg = 'Count'; Format = 'N0'; Width = 0.8 }
+            )
+        }
+        @{
+            Name      = 'Forecast'
+            Source    = 'Devices'
+            Show      = 'Grouped'
+            Heading   = 'Replacement forecast'
+            Note      = '="Active devices by when they reach " & First(Fields!ReplaceYearsUsed.Value, "Devices") & " years old. Age is years since the site first saw the device (its serial number''s earliest record), so a device older than the site counts as younger than it is." & IIf(IsNothing(First(Fields!PriceUsed.Value, "Devices")), " Type a price per device to see the cost.", "")'
+            Filter    = '=Fields!InForecast.Value'
+            EmptyText = 'No active devices in this collection.'
+            Tiles     = @(
+                @{ Name = 'DueNow';  Expr = 'Sum(Fields!IsDueNow.Value, "Devices")'; Caption = 'Due now' }
+                @{ Name = 'DueYear'; Expr = 'Sum(Fields!IsDueYear.Value, "Devices")'; Caption = 'Due within a year, including now' }
+                @{ Name = 'Cost';    Expr = 'Sum(Fields!CostYear.Value, "Devices")'; Caption = 'Cost within a year'; Format = 'N0'; NoData = '-' }
+            )
+            Groups    = @(
+                @{ Field = 'ReplaceDue'; Sort = '=Min(Fields!ReplaceDueSort.Value)' }
+                @{ Field = 'ModelName' }
+            )
+            Details   = $false
+            Columns   = @(
+                @{ Field = 'ReplaceDue'; Header = 'When / model'; Width = 3.0 }
+                @{ Key = 'Count';        Header = 'Devices'; Agg = 'Count'; Format = 'N0'; Width = 0.8 }
+                @{ Key = 'Cost';         Header = 'Cost';    Agg = '=IIf(IsNothing(First(Fields!PriceUsed.Value)), "", Format(Count(Fields!Device.Value) * First(Fields!PriceUsed.Value), "N0"))'; Width = 1.2 }
             )
         }
     )

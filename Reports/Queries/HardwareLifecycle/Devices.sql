@@ -4,8 +4,10 @@ Purpose:    One row per valid client device in the collection: its age, where it
             they are). The report groups the rows by model family and generation.
 Parameters: @UserSIDs, @CollID, @IdleDays (text; days without contact before a device counts as gone quiet, 30
             if blank), @WindowDays (text; how far back to look, 90 if blank: set it to the site's Delete Aged
-            Discovery Data setting, since a device quiet for longer may already be deleted)
-SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @IdleDays nvarchar(5) = N'30', @WindowDays nvarchar(5) = N'90';
+            Discovery Data setting, since a device quiet for longer may already be deleted), @ReplaceYears (text; the
+            age at which a device is due for replacement, 5 if blank), @Price (text; price per device for the
+            replacement forecast, blank for counts only)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @IdleDays nvarchar(5) = N'30', @WindowDays nvarchar(5) = N'90', @ReplaceYears nvarchar(5) = N'5', @Price nvarchar(20) = N'';
 Times:      FirstSeen = R_System.Creation_Date0 (UTC, compared with GETUTCDATE()). LastActive =
             CH_ClientSummary.LastActiveTime (UTC), shown in the database server's time zone. LastSignIn =
             SYSTEM_CONSOLE_USER.LastConsoleUse0, the device's local time (compared with GETDATE()).
@@ -177,7 +179,9 @@ GROUP BY ss.Serial;
 WITH
 Span AS (
     SELECT ISNULL(NULLIF(TRY_CAST(@IdleDays AS int), 0), 30) AS IdleDays,
-           ISNULL(NULLIF(TRY_CAST(@WindowDays AS int), 0), 90) AS WindowDays
+           ISNULL(NULLIF(TRY_CAST(@WindowDays AS int), 0), 90) AS WindowDays,
+           ISNULL(NULLIF(TRY_CAST(@ReplaceYears AS int), 0), 5) AS ReplaceYears,
+           TRY_CAST(NULLIF(REPLACE(REPLACE(LTRIM(RTRIM(@Price)), N',', N''), N'$', N''), N'') AS decimal(12, 2)) AS Price
 ),
 Devices AS (
     SELECT
@@ -211,7 +215,9 @@ Counted AS (
         -- Left during the window: there at its start, and has since gone quiet.
         CASE WHEN d.FirstSeenEver < DATEADD(DAY, -s.WindowDays, GETUTCDATE()) AND d.Lifecycle = N'Gone quiet'
              THEN 1 ELSE 0 END AS Departed,
-        CAST(DATEDIFF(DAY, d.FirstSeenEver, GETUTCDATE()) / 365.25 AS decimal(4, 1)) AS AgeYears
+        CAST(DATEDIFF(DAY, d.FirstSeenEver, GETUTCDATE()) / 365.25 AS decimal(4, 1)) AS AgeYears,
+        -- Months until the device reaches the replacement age (0 or less: due now).
+        s.ReplaceYears * 12 - DATEDIFF(MONTH, d.FirstSeenEver, GETUTCDATE()) AS MonthsToDue
     FROM Devices AS d
     CROSS JOIN Span AS s
 ),
@@ -278,6 +284,23 @@ SELECT
     s.IdleDays AS IdleDaysUsed,
     s.WindowDays AS WindowDaysUsed,
     s.WindowDays - s.IdleDays AS SpanDays,
+    -- Replacement forecast: active devices only, by when they reach the replacement age.
+    CASE WHEN c.Lifecycle = N'Active' THEN 1 ELSE 0 END AS InForecast,
+    CASE
+        WHEN c.MonthsToDue <= 0  THEN N'Due now'
+        WHEN c.MonthsToDue <= 3  THEN N'In the next 3 months'
+        WHEN c.MonthsToDue <= 6  THEN N'In 3 to 6 months'
+        WHEN c.MonthsToDue <= 9  THEN N'In 6 to 9 months'
+        WHEN c.MonthsToDue <= 12 THEN N'In 9 to 12 months'
+        ELSE N'Later'
+    END AS ReplaceDue,
+    CASE WHEN c.MonthsToDue <= 0 THEN 0 WHEN c.MonthsToDue <= 3 THEN 1 WHEN c.MonthsToDue <= 6 THEN 2
+         WHEN c.MonthsToDue <= 9 THEN 3 WHEN c.MonthsToDue <= 12 THEN 4 ELSE 5 END AS ReplaceDueSort,
+    CASE WHEN c.Lifecycle = N'Active' AND c.MonthsToDue <= 0 THEN 1 ELSE 0 END AS IsDueNow,
+    CASE WHEN c.Lifecycle = N'Active' AND c.MonthsToDue <= 12 THEN 1 ELSE 0 END AS IsDueYear,
+    CASE WHEN c.Lifecycle = N'Active' AND c.MonthsToDue <= 12 THEN s.Price END AS CostYear,
+    s.Price AS PriceUsed,
+    s.ReplaceYears AS ReplaceYearsUsed,
     CAST(PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY c.AgeYears)
         OVER (PARTITION BY c.Family, c.Generation) AS decimal(4, 1)) AS GenMedianAge,
     -- The share of those here at the start that left, scaled to a year. A device counts as left once it's been quiet
