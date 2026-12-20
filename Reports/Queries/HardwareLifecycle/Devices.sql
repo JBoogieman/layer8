@@ -18,14 +18,14 @@ Notes:      Ported from layer8-reports' Hardware lifecycle (Nov 2026), same logi
             the report server has no median. A rebuild can give the same laptop a new record, so the earliest
             record with its serial number is its "first seen".
 Speed:      Built in steps with temp tables (scratch space in tempdb, gone when the report's connection closes;
-            ConfigMgr's own reports do the same). Each inventory source is read for the collection's members only,
-            the serial-number step looks across the site for those serials alone, and the last step joins the
-            small temp tables. As one SELECT, SQL Server rebuilt the device list three times over the security
-            functions; at a 25,000-device site All Systems ran past the 5-minute timeout (Dec 2026). Same rows and
-            values as before.
+            ConfigMgr's own reports do the same). Each ConfigMgr function is read on its own into a small temp
+            table (inventory for the collection's members only; the serial-number step reads the whole site), and
+            the joins run over the temp tables. Joined directly, SQL Server's older row estimates (compatibility
+            level 110 or the legacy estimator, common on ConfigMgr databases) picked plans that ran past the
+            5-minute timeout on All Systems at a 25,000-device site (Dec 2026). Same rows and values as before.
 */
 SET NOCOUNT ON;
-DROP TABLE IF EXISTS #Members, #Models, #SysProduct, #Bios, #OS, #Usage, #Health, #SignIns, #Base, #Serials;
+DROP TABLE IF EXISTS #Members, #Models, #SysProduct, #Bios, #OS, #Usage, #Health, #SignIns, #Base, #SiteBios, #SiteSystems, #SiteSysProduct, #SiteSerials, #MemberSerials, #Serials;
 
 -- 1. The collection's valid clients. Step 2 reads ConfigMgr's inventory only for these.
 SELECT sys.ResourceID, sys.Name0 AS Device, sys.Creation_Date0 AS FirstSeen
@@ -128,22 +128,50 @@ LEFT JOIN #SignIns AS si
 
 -- 4. Every record in the site with one of the members' serial numbers: a rebuilt laptop's older record may not be in
 -- the collection. Placeholder serials some vendors and hypervisors ship would lump unrelated devices together.
-SELECT sr.Serial, MIN(sr.Creation_Date0) AS FirstSeenEver, COUNT(*) AS Records
-INTO #Serials
-FROM (
-    SELECT
-        ISNULL(NULLIF(LTRIM(RTRIM(p.IdentifyingNumber0)), N''), bi.SerialNumber0) AS Serial,
-        r.Creation_Date0
-    FROM dbo.fn_rbac_GS_PC_BIOS(@UserSIDs) AS bi
-    INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS r
-        ON r.ResourceID = bi.ResourceID
-    LEFT JOIN dbo.fn_rbac_GS_COMPUTER_SYSTEM_PRODUCT(@UserSIDs) AS p
-        ON p.ResourceID = bi.ResourceID
-) AS sr
-WHERE sr.Serial IN (SELECT b.Serial FROM #Base AS b)
-  AND sr.Serial NOT IN (N'0', N'None', N'Default string', N'To be filled by O.E.M.', N'System Serial Number', N'Not Specified')
-GROUP BY sr.Serial
+-- Each source goes into its own temp table first, and the serials are matched through indexed temp tables: joined
+-- directly at compatibility level 110, this step took over a minute on 25,000 devices.
+SELECT bi.ResourceID, bi.SerialNumber0
+INTO #SiteBios
+FROM dbo.fn_rbac_GS_PC_BIOS(@UserSIDs) AS bi
 OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_SiteBios ON #SiteBios (ResourceID);
+
+SELECT r.ResourceID, r.Creation_Date0
+INTO #SiteSystems
+FROM dbo.fn_rbac_R_System(@UserSIDs) AS r
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_SiteSystems ON #SiteSystems (ResourceID);
+
+SELECT p.ResourceID, p.IdentifyingNumber0
+INTO #SiteSysProduct
+FROM dbo.fn_rbac_GS_COMPUTER_SYSTEM_PRODUCT(@UserSIDs) AS p
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_SiteSysProduct ON #SiteSysProduct (ResourceID);
+
+SELECT
+    ISNULL(NULLIF(LTRIM(RTRIM(p.IdentifyingNumber0)), N''), bi.SerialNumber0) AS Serial,
+    r.Creation_Date0
+INTO #SiteSerials
+FROM #SiteBios AS bi
+INNER JOIN #SiteSystems AS r
+    ON r.ResourceID = bi.ResourceID
+LEFT JOIN #SiteSysProduct AS p
+    ON p.ResourceID = bi.ResourceID;
+CREATE CLUSTERED INDEX IX_SiteSerials ON #SiteSerials (Serial);
+
+SELECT DISTINCT b.Serial
+INTO #MemberSerials
+FROM #Base AS b
+WHERE b.Serial IS NOT NULL;
+CREATE CLUSTERED INDEX IX_MemberSerials ON #MemberSerials (Serial);
+
+SELECT ss.Serial, MIN(ss.Creation_Date0) AS FirstSeenEver, COUNT(*) AS Records
+INTO #Serials
+FROM #SiteSerials AS ss
+INNER JOIN #MemberSerials AS ms
+    ON ms.Serial = ss.Serial
+WHERE ss.Serial NOT IN (N'0', N'None', N'Default string', N'To be filled by O.E.M.', N'System Serial Number', N'Not Specified')
+GROUP BY ss.Serial;
 
 -- 5. The report's rows, from the temp tables only.
 WITH
@@ -263,4 +291,4 @@ LEFT JOIN Pairs AS p
     ON p.OldID = c.ResourceID
 ORDER BY c.Family, c.Generation, c.Device;
 
-DROP TABLE IF EXISTS #Members, #Models, #SysProduct, #Bios, #OS, #Usage, #Health, #SignIns, #Base, #Serials;
+DROP TABLE IF EXISTS #Members, #Models, #SysProduct, #Bios, #OS, #Usage, #Health, #SignIns, #Base, #SiteBios, #SiteSystems, #SiteSysProduct, #SiteSerials, #MemberSerials, #Serials;
