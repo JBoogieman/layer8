@@ -12,7 +12,10 @@ Notes:      Ported from layer8-reports' Windows releases (Nov 27, 2026), same lo
             Behind, Newer, LTSC (never behind), Server (not counted) or No data. Why behind: the appraiser's
             verdict for the newest release it offers: Red = hardware stops it (codes matched by keyword:
             CpuFms and CpuCores are both the processor), Green = nothing in the way. Yellow and Orange aren't
-            documented by Microsoft, so they show as "Check first".
+            documented by Microsoft, so they show as "Check first". UBR (patch level) = the last part of
+            R_System.BuildExt (heartbeat discovery, e.g. 10.0.26200.7462); NULL when BuildExt is empty or its build
+            differs from inventory's (right after a feature update). Heartbeat is weekly by default, so a device
+            patched in the last few days can still show its old UBR.
 Speed:      Built in steps with temp tables (scratch space in tempdb, gone when the report's connection closes;
             ConfigMgr's own reports do the same). The collection's valid clients first, then each ConfigMgr
             function read on its own for those devices only, and the last step joins the small temp tables and
@@ -25,7 +28,7 @@ SET NOCOUNT ON;
 DROP TABLE IF EXISTS #Members, #Models, #OS, #Health, #Verdicts;
 
 -- 1. The collection's valid clients. Step 2 reads ConfigMgr only for these.
-SELECT sys.ResourceID, sys.Name0 AS Device, ISNULL(sys.OSBranch01, 0) AS Branch
+SELECT sys.ResourceID, sys.Name0 AS Device, ISNULL(sys.OSBranch01, 0) AS Branch, sys.BuildExt
 INTO #Members
 FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
 INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
@@ -83,6 +86,7 @@ WITH
         os.Caption0 AS OSCaption,
         TRY_CAST(os.BuildNumber0 AS int) AS BuildNo,
         m.Branch,
+        m.BuildExt,
         os.InstallDate0 AS OnItSince,
         ch.LastActiveTime AS LastActiveUtc,
         v.Verdict,
@@ -111,6 +115,9 @@ Devices AS (
     SELECT
         b.ResourceID, b.Device, b.Manufacturer, b.Model, b.Family, b.Generation, b.OSCaption, b.BuildNo, b.Branch,
         b.OnItSince, b.LastActiveUtc, b.Verdict,
+        -- The patch level (UBR) from the heartbeat's full build, e.g. 10.0.26200.7462. Only when its build matches
+        -- inventory's: right after a feature update the two can disagree for a while.
+        CASE WHEN TRY_CAST(PARSENAME(b.BuildExt, 2) AS int) = b.BuildNo THEN TRY_CAST(PARSENAME(b.BuildExt, 1) AS int) END AS UBR,
         CASE WHEN b.OSCaption LIKE N'%Server%' THEN 1 ELSE 0 END AS IsServer,
         COALESCE(
             n.Release,
@@ -128,7 +135,7 @@ Devices AS (
 Counted AS (
     -- How many of the collection's devices Windows checked against each release, and the newest build in the
     -- collection, worked out alongside the rows.
-    SELECT d.ResourceID, d.Device, d.Manufacturer, d.Model, d.Family, d.Generation, d.OSCaption, d.BuildNo, d.Branch,
+    SELECT d.ResourceID, d.Device, d.Manufacturer, d.Model, d.Family, d.Generation, d.OSCaption, d.BuildNo, d.UBR, d.Branch,
         d.OnItSince, d.LastActiveUtc, d.Verdict, d.IsServer, d.Release, d.CheckedVersion, d.Reasons,
         CASE WHEN d.CheckedVersion IS NOT NULL AND d.IsServer = 0 THEN 1 ELSE 0 END AS Offerable,
         COUNT(*) OVER (PARTITION BY d.CheckedVersion, CASE WHEN d.CheckedVersion IS NOT NULL AND d.IsServer = 0 THEN 1 ELSE 0 END) AS OfferCount,
@@ -137,7 +144,7 @@ Counted AS (
 ),
 Offered AS (
     -- The release Windows offers most of the collection's devices (ties: the newer release).
-    SELECT ct.ResourceID, ct.Device, ct.Manufacturer, ct.Model, ct.Family, ct.Generation, ct.OSCaption, ct.BuildNo, ct.Branch,
+    SELECT ct.ResourceID, ct.Device, ct.Manufacturer, ct.Model, ct.Family, ct.Generation, ct.OSCaption, ct.BuildNo, ct.UBR, ct.Branch,
         ct.OnItSince, ct.LastActiveUtc, ct.Verdict, ct.IsServer, ct.Release, ct.CheckedVersion, ct.Reasons, ct.NewestBuild,
         FIRST_VALUE(CASE WHEN ct.Offerable = 1 THEN ct.CheckedVersion END)
             OVER (ORDER BY ct.Offerable DESC, ct.OfferCount DESC, ct.CheckedVersion DESC ROWS UNBOUNDED PRECEDING) AS OfferedVersion
@@ -145,7 +152,7 @@ Offered AS (
 ),
 Targeted AS (
     -- The reader's target, else what Windows offers most of the devices, else the newest release in the collection.
-    SELECT o.ResourceID, o.Device, o.Manufacturer, o.Model, o.Family, o.Generation, o.OSCaption, o.BuildNo, o.Branch,
+    SELECT o.ResourceID, o.Device, o.Manufacturer, o.Model, o.Family, o.Generation, o.OSCaption, o.BuildNo, o.UBR, o.Branch,
         o.OnItSince, o.LastActiveUtc, o.Verdict, o.IsServer, o.Release, o.CheckedVersion, o.Reasons,
         COALESCE(
             NULLIF(TRY_CAST(@TargetBuild AS int), 0),
@@ -155,7 +162,7 @@ Targeted AS (
 ),
 Classified AS (
     SELECT
-        d.Device, d.Manufacturer, d.Model, d.Family, d.Generation, d.OSCaption, d.BuildNo, d.IsServer, d.OnItSince,
+        d.Device, d.Manufacturer, d.Model, d.Family, d.Generation, d.OSCaption, d.BuildNo, d.UBR, d.IsServer, d.OnItSince,
         d.LastActiveUtc, d.Verdict, d.Release, d.CheckedVersion, d.Reasons,
         d.TargetBuildNo,
         CASE
@@ -200,7 +207,9 @@ SELECT
     c.Reasons AS ReasonCodes,
     COALESCE((SELECT TOP (1) rn.Release FROM ReleaseNames AS rn WHERE rn.Build = c.TargetBuildNo ORDER BY rn.Branch),
              N'Windows (build ' + CAST(c.TargetBuildNo AS nvarchar(10)) + N')') AS TargetRelease,
-    c.TargetBuildNo
+    c.TargetBuildNo,
+    c.UBR,
+    CAST(c.BuildNo AS nvarchar(10)) + N'.' + CAST(c.UBR AS nvarchar(10)) AS FullBuild
 FROM Classified AS c
 ORDER BY c.Family, c.Generation, c.Device;
 
