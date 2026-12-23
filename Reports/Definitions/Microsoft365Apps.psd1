@@ -14,7 +14,7 @@
             Tiles = @(
                 @{ Name = 'Devices';    Expr = 'CountRows("Devices")'; Caption = 'Devices' }
                 @{ Name = 'Office';     Expr = 'Sum(Fields!HasOffice.Value, "Devices")'; Caption = 'With Microsoft 365 Apps' }
-                @{ Name = 'Newest';     Expr = 'Sum(Fields!IsNewest.Value, "Devices") / IIf(Sum(Fields!HasOffice.Value, "Devices") = 0, Nothing, Sum(Fields!HasOffice.Value, "Devices"))'; Caption = 'On the newest build seen for their channel'; Format = '0%'; Target = 0.95; Amber = 0.8 }
+                @{ Name = 'Newest';     Expr = 'IIf(Sum(Fields!HasOffice.Value, "Devices") = 0, Nothing, Sum(Fields!IsNewest.Value, "Devices") / IIf(Sum(Fields!HasOffice.Value, "Devices") = 0, 1, Sum(Fields!HasOffice.Value, "Devices")))'; Caption = 'On the newest build seen for their channel'; Format = '0%'; Target = 0.95; Amber = 0.8 }
                 @{ Name = 'Behind';     Expr = 'Sum(Fields!IsBehind.Value, "Devices")'; Caption = 'Behind'; Target = 0; Amber = 50; LowerIsBetter = $true }
                 @{ Name = 'UpdatesOff'; Expr = 'Sum(Fields!IsUpdatesOff.Value, "Devices")'; Caption = 'Office updates turned off'; Target = 0; Amber = 5; LowerIsBetter = $true }
                 @{ Name = 'NotFound';   Expr = 'Sum(Fields!IsNotFound.Value, "Devices")'; Caption = 'No Microsoft 365 Apps found' }
