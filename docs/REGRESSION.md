@@ -485,12 +485,13 @@ Lab setup on DEV02 (thread's lab launchers, each asks first): `3 Make old profil
 
 Files: `Layer8.Device/ReportLinks.cs`, `Layer8/ReportsOptionsControl.cs`, `Layer8/Layer8Settings.cs`, `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`, `Extensions/Forms/Layer8Settings.xml`, `Reports/*`, `tools/New-Layer8ReportsZip.ps1`, `tools/New-ReportsPackUnbranded.ps1`, `tools/Unbranded/*`
 
-The menu opens the optional Layer8 reports (`Reports\`, deployed with `Deploy-Layer8Reports.ps1`) in the browser. Every build, the script's Library section checks the addresses (`ReportUrl.Build`): the device name or collection ID escaped, never `UserSIDs`, only Layer8's reports. `Reports\Test\Test-Layer8ReportLinks.ps1` builds the same addresses from the built DLL and renders them on the lab's report server, and checks the folder listing the menu reads names every report.
+The menu opens the optional Layer8 reports (`Reports\`, deployed with `Deploy-Layer8Reports.ps1`) in the browser. Every build, the script's Library section checks the addresses (`ReportUrl.Build`): the device name or collection ID escaped, the record ID on device reports only, never `UserSIDs`, only Layer8's reports. `Reports\Test\Test-Layer8ReportLinks.ps1` builds the same addresses from the built DLL and renders them on the lab's report server, and checks the folder listing the menu reads names every report.
 
-- [ ] **Device:** right-click DEV02 > Layer8 > Reports > Device one-pager: the browser opens DEV02's one-pager. Same from a collection's member list.
-- [ ] **Collection:** right-click a device collection > Layer8 > Reports > Executive summary, Client health, Software updates, Application deployments, Installed software, Windows releases and Battery health: each opens on that collection.
+- [ ] **Device:** right-click DEV02 > Layer8 > Reports > Device one-pager, then Device details: the browser opens each on DEV02, with `RecordID` on the address. Same from a collection's member list.
+- [ ] **Collection:** right-click a device collection > Layer8 > Reports > Dashboard, Executive summary, Client health, Software updates, Pending restarts, Application deployments, Installed software, Windows releases and Battery health: each opens on that collection.
 - [ ] **All Layer8 reports...:** opens the Layer8 folder in the site's web portal.
 - [ ] **Not deployed:** with the reports removed (`Deploy-Layer8Reports.ps1 -Uninstall`, then deploy again after), each entry says the reports aren't on the report server yet and opens nothing.
+- [ ] **An older set deployed** (1.6.0's 15 reports): Dashboard, Pending restarts and Device details say the reports are probably from an older release and open nothing; Device one-pager still opens (without `RecordID`, which 1.6.0's reports refuse).
 - [ ] **Settings:** Layer8 Settings > Reports takes `http://cm01/ReportServer`, refuses `cm01` with the console's red mark, and empty means the site's own. Set back to empty; the script's `-Since` run warns about one left set.
 - [ ] **The log:** each open logs the address it opened.
 
