@@ -13,7 +13,8 @@
     A dataset shows as a table (default), a row of tiles, label/value properties, a bar or line chart or a list of
     the other reports (Show = 'Tiles', 'Properties', 'Bar', 'Line', 'Links'); a column, tile or bar can drill
     through to another Layer8 report. Source + Filter show one dataset several ways (one query for a whole page). Scope = 'Device' makes a
-    report about one device (a DeviceName parameter instead of the collection picker), and Parameters adds
+    report about one device (a DeviceName parameter instead of the collection picker), Scope = 'Site' one about the
+    whole site (no picker), and Parameters adds
     report-specific choices; each dataset gets every parameter its SQL uses.
     The SQL comes from the .sql files unchanged, minus their header comment, so a query can't drift from its
     report. The built .rdl files are committed, so the reports work straight from a download.
@@ -73,7 +74,7 @@ function New-Drill {
     if (-not $Drill) { return '' }
     $px = ''
     foreach ($k in ($Drill.Params.Keys | Sort-Object)) { $px += "<Parameter Name=`"$k`"><Value>$(X $Drill.Params[$k])</Value></Parameter>" }
-    "<ActionInfo><Actions><Action><Drillthrough><ReportName>$(X $Drill.Report)</ReportName><Parameters>$px</Parameters></Drillthrough></Action></Actions></ActionInfo>"
+    "<ActionInfo><Actions><Action><Drillthrough><ReportName>$(X $Drill.Report)</ReportName>$(if ($px) { "<Parameters>$px</Parameters>" })</Drillthrough></Action></Actions></ActionInfo>"
 }
 
 function New-Filter {
@@ -344,14 +345,14 @@ function New-BarChart {
 }
 
 function New-Links {
-    # Every other collection report in this build, a link each (opened on the same collection) with its
-    # description. Built from the definitions, so it can't go stale; a report left out of a pack isn't listed.
+    # Every other collection or whole-site report in this build, a link each (collection reports open on the same
+    # collection) with its description. Built from the definitions, so it can't go stale; a report left out of a pack isn't listed.
     # Device reports open from a device name in any report, so they're named in one line instead.
     param([hashtable]$DataSet, [double]$Top, [string]$Self)
     $xml = ''; $y = $Top; $i = 0
     $list = @($script:AllReports | Where-Object { $_.Name -ne $Self -and -not $_.ByDevice } | Sort-Object Name)
     foreach ($r in $list) {
-        $drill = New-Drill @{ Report = $r.Name; Params = @{ CollID = '=Parameters!CollID.Value' } }
+        $drill = New-Drill @{ Report = $r.Name; Params = $(if ($r.BySite) { @{} } else { @{ CollID = '=Parameters!CollID.Value' } }) }
         $xml += New-Textbox -Name "link_$i" -Value $r.Name -Top $y -Left 0 -Width 2.4 -Weight 'Bold' -Color $Theme.Link -Action $drill -NoGrow
         $about = ($r.Description -split '(?<=\.)\s+', 2)[0]   # its first sentence
         $xml += New-Textbox -Name "link_$($i)_about" -Value $about -Top $y -Left 2.4 -Width ($bodyWidth - 2.4) -Height 0.25 -Color $Theme.Subtle
@@ -395,14 +396,16 @@ function Build-Report {
     param([string]$DefinitionPath)
     $def = Import-PowerShellDataFile -LiteralPath $DefinitionPath
     $byDevice = $def.ContainsKey('Scope') -and $def.Scope -eq 'Device'
+    $bySite = $def.ContainsKey('Scope') -and $def.Scope -eq 'Site'
+    if ($def.ContainsKey('Scope') -and -not ($byDevice -or $bySite)) { throw "$($def.Name): Scope is '$($def.Scope)'; it can be Device or Site." }
     $shared = Join-Path $root 'Queries\_Shared'
     $sets = @()
     $sets += New-DataSet -Name 'AdminID' -Sql (Read-Layer8Query (Join-Path $shared 'AdminID.sql')) -Params @('UserTokenSIDs') -Fields @('UserSIDs')
 
-    # Parameters a person picks. Collection reports start with the collection picker; device reports with the name.
+    # Parameters a person picks. Collection reports start with the collection picker, device reports with the name; whole-site reports have neither.
     $picked = @()
     if ($byDevice) { $picked += @{ Name = 'DeviceName'; Prompt = 'Device name' } }
-    else {
+    elseif (-not $bySite) {
         $sets += New-DataSet -Name 'Collections' -Sql (Read-Layer8Query (Join-Path $shared 'Collections.sql')) -Params @('UserSIDs') -Fields @('CollectionID', 'Label')
         $sets += New-DataSet -Name 'CollectionInfo' -Sql (Read-Layer8Query (Join-Path $shared 'CollectionInfo.sql')) -Params @('UserSIDs', 'CollID') -Fields @('CollectionName', 'MemberCount')
     }
@@ -423,6 +426,7 @@ function Build-Report {
     $body += New-Textbox -Name 'Title' -Value $def.Name -Top $top -Left 0 -Width $bodyWidth -Height 0.4 -Size '16pt' -Weight 'Bold' -Color $Theme.Title
     $top += 0.45
     $scope = if ($byDevice) { '="Device: " & Parameters!DeviceName.Value' }
+             elseif ($bySite) { 'Whole site' }
              else { '="Collection: " & First(Fields!CollectionName.Value, "CollectionInfo") & " (" & Parameters!CollID.Value & "), " & Format(First(Fields!MemberCount.Value, "CollectionInfo"), "N0") & " members"' }
     $body += New-Textbox -Name 'Scope' -Value $scope -Top $top -Left 0 -Width $bodyWidth
     $top += 0.25
@@ -519,7 +523,7 @@ function Build-Report {
 
     $pickedXml = @($picked | ForEach-Object { New-ReportParameter $_ })
     $names = @('UserTokenSIDs', 'UserSIDs')
-    if (-not $byDevice) {
+    if (-not $byDevice -and -not $bySite) {
         $pickedXml = @('<ReportParameter Name="CollID"><DataType>String</DataType><DefaultValue><Values><Value>SMS00001</Value></Values></DefaultValue><Prompt>Collection</Prompt><ValidValues><DataSetReference><DataSetName>Collections</DataSetName><ValueField>CollectionID</ValueField><LabelField>Label</LabelField></DataSetReference></ValidValues></ReportParameter>') + $pickedXml
         $names += 'CollID'
     }
@@ -567,7 +571,7 @@ $stale = 0
 $script:AllReports = @(foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'Definitions') -Filter '*.psd1') {
     $d = Import-PowerShellDataFile -LiteralPath $file.FullName
     if ($Leave -contains $d.Name) { continue }
-    [pscustomobject]@{ Name = $d.Name; Description = $d.Description; ByDevice = ($d.ContainsKey('Scope') -and $d.Scope -eq 'Device') }
+    [pscustomobject]@{ Name = $d.Name; Description = $d.Description; ByDevice = ($d.ContainsKey('Scope') -and $d.Scope -eq 'Device'); BySite = ($d.ContainsKey('Scope') -and $d.Scope -eq 'Site') }
 })
 foreach ($file in Get-ChildItem -LiteralPath (Join-Path $root 'Definitions') -Filter '*.psd1' | Sort-Object Name) {
     $report = Build-Report -DefinitionPath $file.FullName
