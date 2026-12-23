@@ -92,6 +92,11 @@ function Invoke-Timed([string]$Sql) {
     }
     if ($Sql -match '@UserName\b') { $null = $cmd.Parameters.Add('@UserName', [System.Data.SqlDbType]::NVarChar, 200); $cmd.Parameters['@UserName'].Value = $UserName }
     if ($Sql -match '@Program\b') { $null = $cmd.Parameters.Add('@Program', [System.Data.SqlDbType]::NVarChar, 200); $cmd.Parameters['@Program'].Value = '' }
+    # Free-text searches left blank, and each Show choice at its widest, so the timing is the worst case.
+    foreach ($n in 'KB', 'Service', 'Folder', 'Item') {
+        if ($Sql -match "@$n\b") { $null = $cmd.Parameters.Add("@$n", [System.Data.SqlDbType]::NVarChar, 200); $cmd.Parameters["@$n"].Value = '' }
+    }
+    if ($Sql -match '@Show\b') { $null = $cmd.Parameters.Add('@Show', [System.Data.SqlDbType]::NVarChar, 10); $cmd.Parameters['@Show'].Value = 'All' }
     if ($Sql -match '@AssignmentID\b') { $null = $cmd.Parameters.Add('@AssignmentID', [System.Data.SqlDbType]::NVarChar, 20); $cmd.Parameters['@AssignmentID'].Value = $script:AssignmentID }
     # M3b's number choices, at the reports' defaults (text, as the report sends them).
     foreach ($kv in @(@('TargetBuild', '0'), @('IdleDays', '30'), @('WindowDays', '90'), @('LowGB', '10'), @('Days', '30'), @('WornBelow', '60'), @('UpDays', '14'), @('ReplaceYears', '5'), @('Price', ''), @('MinRam', '16'), @('MinMinutes', '120'), @('Seconds', '10'), @('Virtual', 'No'), @('Who', ''), @('GroupBy', 'BoundaryGroup'))) {

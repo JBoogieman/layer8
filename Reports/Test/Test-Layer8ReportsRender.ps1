@@ -118,7 +118,8 @@ foreach ($n in 'Windows releases', 'Fleet by model', 'Hardware lifecycle', 'BIOS
     $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
 }
 # The Dashboard, Pending restarts and the round 3 reports have a Devices tile too.
-foreach ($n in 'Dashboard', 'Pending restarts', 'Restarts and uptime', 'Microsoft 365 Apps', 'Power and usage hours', 'Startup programs', 'Software usage') {
+foreach ($n in 'Dashboard', 'Pending restarts', 'Restarts and uptime', 'Microsoft 365 Apps', 'Power and usage hours', 'Startup programs', 'Software usage',
+    'Installed updates', 'Stopped services', 'Secure Boot certificates', 'Shared folders', 'Monitors', 'USB devices and printers', 'Windows activation') {
     $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
 }
 # The endpoint health reports too (Client health trend's is the newest day's client count).

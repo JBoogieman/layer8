@@ -48,6 +48,13 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Console cleanup | Whole site: empty collections, deployments to nobody, and applications, packages and task sequences deployed nowhere. Leads, not a list to delete. | default (run it as a full administrator) |
 | Who changed what | Whole site: who created, changed, deployed or deleted what in ConfigMgr, from its audit messages. | default |
 | Site health | Whole site: components with errors since midnight, site systems and their disk space, the site backup, and the most frequent errors in the last 7 days. | default (for people whose role can read the site) |
+| Installed updates | Which Windows updates each device says it has, and how long since the last one; type a KB number to see who lists it. Works with WSUS alone or Intune too, because it asks Windows, not ConfigMgr's update data. | extra: tick **Quick Fix Engineering** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
+| Stopped services | Services set to start with Windows that weren't running, by service and device. Shows the unusual ones by default: stopped here, but running on at least 80% of the devices that have the service. | extra: tick **State** under Services in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
+| Secure Boot certificates | Which devices have moved from Microsoft's 2011 Secure Boot certificates to the 2023 ones, which are waiting, which hit an error, and which have Secure Boot off, by model. | extra for the certificate status: [two steps on the site](#secure-boot-certificates) (no collector); without them, shows who has Secure Boot off |
+| Shared folders | Folders shared from each device, whole drives first; Windows' own shares left out. Who may open a share isn't in inventory. | extra: tick **Shares** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
+| Monitors | The monitors plugged into each device: maker, model, serial number and year made. | extra: [Monitors.mof](#monitors) imported once in Client Settings (no collector) |
+| USB devices and printers | USB devices and printers, on how many devices, and which devices have USB storage plugged in; type part of a name to find anything else. | extra: tick **USB Device** and **Printer Device** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
+| Windows activation | Whether Windows is activated, how it's licensed (KMS, MAK, OEM, retail) and when a time-limited activation runs out. Never shows any part of a product key. | extra: tick **SW Licensing Product** in the same list, [without its key properties](#windows-activation) (no collector) |
 | Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds. | default |
 
 ![Executive summary](../docs/images/reports-executive-summary.png)
@@ -69,6 +76,23 @@ Battery health's figures (what each battery held new, what it holds now, charge 
 [Inventory/Battery-Health.mof](Inventory/Battery-Health.mof) adds them. In the console: **Administration > Client Settings > Default Client Settings > Hardware Inventory > Set Classes > Import** (only the default settings can import), pick the file, OK. To collect them from laptops only, untick the three Battery Health classes there and tick them in a custom client setting deployed to your laptops. Nothing runs on the devices: the inventory agent reads the classes like any other, and desktops and virtual machines report nothing. Figures arrive with each laptop's next hardware inventory (7 days by default); the trend fills in as history builds up (it needs two readings 30 days apart). To stop, untick the three Battery Health classes.
 
 Until then the report lists your laptops, uses the stock class's figures where a laptop fills them in, and says why the rest have none.
+
+## Secure Boot certificates
+
+Windows keeps its own record of the move to the 2023 Secure Boot certificates in the registry (`HKLM\SYSTEM\CurrentControlSet\Control\SecureBoot\Servicing`). ConfigMgr's inventory reads WMI, so it takes two steps, both on the site and only once:
+
+1. On the site server, copy `<ConfigMgr>\inboxes\clifiles.src\hinv\configuration.mof` somewhere safe. Then paste the whole of [Inventory/Secure-Boot-Certificates.configuration.mof](Inventory/Secure-Boot-Certificates.configuration.mof) into the original, between its "Added extensions start" and "Added extensions end" lines, and save. `dataldr.log` says "Successfully updated configuration.mof in the database" when the site has taken it.
+2. In the console, import [Inventory/Secure-Boot-Certificates.mof](Inventory/Secure-Boot-Certificates.mof) in **Default Client Settings > Hardware Inventory > Set Classes > Import**.
+
+Clients get both with their next policy, and the figures arrive with the next hardware inventory. Nothing is written to the devices' registry. To stop, untick **Secure Boot Servicing** and take the lines out of `configuration.mof`. If you'd rather not touch that file, skip both steps: the report still shows who has Secure Boot off.
+
+## Monitors
+
+[Inventory/Monitors.mof](Inventory/Monitors.mof) adds one class Windows' display driver keeps (`WmiMonitorID` in `root\wmi`), what each screen says about itself. Import it the same way as the battery classes. Nothing runs on the devices, and virtual machines report nothing. A laptop away from its desk lists only its own screen. To stop, untick **Monitor Details**.
+
+## Windows activation
+
+Tick **SW Licensing Product** with only these properties: ID, Name, Description, ApplicationID, LicenseStatus, GracePeriodRemaining and EvaluationEndDate. Leave **PartialProductKey**, **ProductKeyID** and **OfflineInstallationId** unticked: the report doesn't read them, and they have no business in the site database.
 
 ## Install
 
