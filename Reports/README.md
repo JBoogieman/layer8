@@ -39,6 +39,15 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Defender health | Microsoft Defender protection turned off, definitions over 7 days old, no scan in 30 days, or a threat that still needs something done. | default (needs Endpoint Protection turned on in Client Settings) |
 | Memory and disk upgrades | Devices more memory or an SSD would speed up, by model with the sticks fitted now; pick 8, 16 or 32 GB as the least. | default |
 | Hardware changes | Memory that went missing or was added, and disks removed, added or replaced, from hardware inventory's own history (90 days by default). | default |
+| Extra computers | People who are the primary user of more than one computer, which one they use, and which they haven't signed in to for 14 to 90 days. | default (needs user device affinity) |
+| Where devices are | Devices by boundary group, Active Directory site, subnet or OU, how many are online now, and active clients in no boundary group. | default (OUs need Active Directory System Discovery) |
+| Virtual machines | Virtual machines by platform and host, with Windows, processors, memory, and the ones that went quiet. Only Hyper-V tells its machines their host. | default |
+| Old user profiles | Profiles left on each device by people who haven't signed in there for 30 to 90 days, beside its free space on C:. Goes by console sign-ins; sizes aren't collected. | default |
+| Update windows | Which maintenance windows decide when each device installs updates: none, all over, too short, or fine. | default |
+| Slow collections | Whole site: how long each collection takes to update, incremental ones, and what to change. | default |
+| Console cleanup | Whole site: empty collections, deployments to nobody, and applications, packages and task sequences deployed nowhere. Leads, not a list to delete. | default (run it as a full administrator) |
+| Who changed what | Whole site: who created, changed, deployed or deleted what in ConfigMgr, from its audit messages. | default |
+| Site health | Whole site: components with errors since midnight, site systems and their disk space, the site backup, and the most frequent errors in the last 7 days. | default (for people whose role can read the site) |
 | Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds. | default |
 
 ![Executive summary](../docs/images/reports-executive-summary.png)
