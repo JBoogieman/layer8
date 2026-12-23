@@ -3,7 +3,7 @@
 {Count} SQL Server Reporting Services reports for Configuration Manager. They read the site's own data through
 the same role-based views the built-in reports use, so each person sees only the devices and collections their
 ConfigMgr security scopes allow. Nothing is installed on the site database. Default hardware inventory is enough
-for every report except Battery health's wear figures (see "Battery wear" below).
+for most of them; "Inventory to switch on" below lists the ones that need a class ticked or a file imported once.
 
 ## Install
 
@@ -55,6 +55,29 @@ Health classes there and tick them in a custom client setting deployed to your l
 inventory agent reads the classes like any other. Figures arrive with each laptop's next hardware inventory (7
 days by default). Until then Battery health lists your laptops and says why it has no figure. To stop, untick
 the three Battery Health classes.
+
+## Inventory to switch on (optional)
+
+A report whose class is off says so instead of failing. Tick these once in **Administration > Client Settings >
+Default Client Settings > Hardware Inventory > Set Classes**; the data arrives with each device's next hardware
+inventory. Nothing runs on the devices.
+
+| Report | Tick or import |
+|---|---|
+| Startup programs | AutoStart Software |
+| Software usage | Recently Used Applications |
+| Installed updates | Quick Fix Engineering |
+| Stopped services | State, under Services |
+| Shared folders | Shares |
+| USB devices and printers | USB Device and Printer Device |
+| Windows activation | SW Licensing Product, with only ID, Name, Description, ApplicationID, LicenseStatus, GracePeriodRemaining and EvaluationEndDate. Leave PartialProductKey, ProductKeyID and OfflineInstallationId unticked |
+| Monitors | Import `Reports\Inventory\Monitors.mof` |
+| Secure Boot certificates | Two steps. Without them it still shows who has Secure Boot off |
+
+For Secure Boot certificates: on the site server, copy `<ConfigMgr>\inboxes\clifiles.src\hinv\configuration.mof`
+somewhere safe, then paste the whole of `Reports\Inventory\Secure-Boot-Certificates.configuration.mof` into the
+original between its "Added extensions start" and "Added extensions end" lines. Then import
+`Reports\Inventory\Secure-Boot-Certificates.mof` in Set Classes. To stop, untick the class and take the lines out.
 
 ## The reports
 

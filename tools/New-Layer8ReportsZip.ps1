@@ -71,7 +71,7 @@ try {
     $missing = @($want | Where-Object { $got -notcontains $_ })
     if ($missing) { Write-Host "FAIL reports missing from the zip: $($missing -join ', ')" -ForegroundColor Red; $fails++ }
     else { Write-Host "PASS all $($want.Count) reports are in the zip" -ForegroundColor Green }
-    foreach ($must in 'Reports\Deploy-Layer8Reports.ps1', 'Reports\Layer8Reports.Common.ps1', 'Reports\Show-Layer8Query.ps1', 'Reports\brand.psd1', 'Reports\README.md', 'Reports\Collector\Layer8-BootAndCrash.ps1', 'Reports\Inventory\Battery-Health.mof', 'Reports\version.txt', 'LICENSE') {
+    foreach ($must in 'Reports\Deploy-Layer8Reports.ps1', 'Reports\Layer8Reports.Common.ps1', 'Reports\Show-Layer8Query.ps1', 'Reports\brand.psd1', 'Reports\README.md', 'Reports\Collector\Layer8-BootAndCrash.ps1', 'Reports\Inventory\Battery-Health.mof', 'Reports\Inventory\Monitors.mof', 'Reports\Inventory\Secure-Boot-Certificates.mof', 'Reports\Inventory\Secure-Boot-Certificates.configuration.mof', 'Reports\version.txt', 'LICENSE') {
         if (Test-Path -LiteralPath (Join-Path $check $must)) { Write-Host "PASS $must" -ForegroundColor Green } else { Write-Host "FAIL $must is missing" -ForegroundColor Red; $fails++ }
     }
     $bad = @(Get-ChildItem -LiteralPath $check -Recurse -File | Where-Object { ($_.FullName -replace '/', '\') -match '\\Test\\(Results|Scale)\\|\.(cs|csproj|sln|dll|exe|cab|msi)$' })

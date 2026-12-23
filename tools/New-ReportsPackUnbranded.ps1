@@ -298,10 +298,13 @@ try {
         [System.IO.File]::WriteAllText($to, $head + $text.Substring($m.Length), (New-Object System.Text.UTF8Encoding($false)))
     }
 
-    # Battery health's inventory classes: a plain MOF to import in Client Settings, copied as is.
-    if ($kept -contains 'Battery health') {
+    # The inventory classes some reports need: plain MOF files to import in Client Settings, copied as is.
+    $mofs = @{ 'Battery health' = @('Battery-Health.mof'); 'Monitors' = @('Monitors.mof')
+               'Secure Boot certificates' = @('Secure-Boot-Certificates.mof', 'Secure-Boot-Certificates.configuration.mof') }
+    foreach ($n in $kept) {
+        if (-not $mofs.ContainsKey($n)) { continue }
         $null = New-Item -ItemType Directory -Path (P $pack 'Inventory') -Force
-        Copy-Item -LiteralPath (P $src 'Inventory' 'Battery-Health.mof') -Destination (P $pack 'Inventory' 'Battery-Health.mof')
+        foreach ($f in $mofs[$n]) { Copy-Item -LiteralPath (P $src 'Inventory' $f) -Destination (P $pack 'Inventory' $f) }
     }
 
     foreach ($s in $scripts.Keys) {
