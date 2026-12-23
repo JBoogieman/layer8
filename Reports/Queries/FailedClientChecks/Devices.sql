@@ -86,7 +86,8 @@ SELECT
     CASE WHEN d.Result = 6 THEN 1 ELSE 0 END AS IsFixed,
     CASE WHEN d.DeviceRow = 1 THEN 1 ELSE 0 END AS IsDevice,
     CASE WHEN d.DeviceRow = 1 AND d.Result IN (1, 3, 4, 5) THEN 1 ELSE 0 END AS IsFailedDevice,
-    CASE WHEN d.DeviceRow = 1 AND d.Result = 6 THEN 1 ELSE 0 END AS IsFixedDevice,
+    -- On one of a device's self-fixed rows, so the tile counts the same devices its click lists, even one with a failed check too.
+    CASE WHEN d.Result = 6 AND ROW_NUMBER() OVER (PARTITION BY d.ResourceID, d.Result ORDER BY d.CheckName) = 1 THEN 1 ELSE 0 END AS IsFixedDevice,
     CASE WHEN d.DeviceRow = 1 AND d.Result IS NULL AND d.NoResult = 0 THEN 1 ELSE 0 END AS IsPassed,
     CASE WHEN d.DeviceRow = 1 AND d.NoResult = 1 THEN 1 ELSE 0 END AS IsNoResult
 FROM Device_rows AS d

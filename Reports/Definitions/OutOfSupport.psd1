@@ -6,6 +6,8 @@
         @{ Name = 'Days'; Prompt = 'Ending soon means within'; Default = '365'
            Values = @(@('90', '90 days'), @('180', '6 months'), @('365', '12 months'), @('545', '18 months')) }
         @{ Name = 'Program'; Prompt = 'Product contains'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Show'; Prompt = 'Devices'; Default = 'Both'
+           Values = @(@('Both', 'Out of support or ending soon'), @('Out', 'Out of support'), @('Soon', 'Ending soon')) }
     )
     DataSets    = @(
         @{
@@ -13,9 +15,9 @@
             Query     = 'OutOfSupport\Products.sql'
             Show      = 'Tiles'
             Tiles     = @(
-                @{ Name = 'Devices'; Expr = 'Max(Fields!AllDevices.Value, "Tiles")'; Caption = 'Devices'; NoData = '-' }
-                @{ Name = 'DevicesOut'; Expr = 'Max(Fields!DevicesOut.Value, "Tiles")'; Caption = 'With something out of support'; Target = 0; Amber = 5; LowerIsBetter = $true; NoData = 'no data' }
-                @{ Name = 'DevicesSoon'; Expr = 'Max(Fields!DevicesSoon.Value, "Tiles")'; Caption = 'With something ending soon'; NoData = 'no data' }
+                @{ Name = 'Devices'; Expr = 'Max(Fields!AllDevices.Value, "Tiles")'; Caption = 'Devices'; NoData = '-'; Drill = @{ Report = 'Client health'; Params = @{ Filter = 'All' } } }
+                @{ Name = 'DevicesOut'; Expr = 'Max(Fields!DevicesOut.Value, "Tiles")'; Caption = 'With something out of support'; Target = 0; Amber = 5; LowerIsBetter = $true; NoData = 'no data'; Drill = @{ Self = @{ Show = 'Out'; Program = '' } } }
+                @{ Name = 'DevicesSoon'; Expr = 'Max(Fields!DevicesSoon.Value, "Tiles")'; Caption = 'With something ending soon'; NoData = 'no data'; Drill = @{ Self = @{ Show = 'Soon'; Program = '' } } }
                 @{ Name = 'NotListed'; Expr = 'Max(Fields!WindowsNotListed.Value, "Tiles")'; Caption = 'Windows version not in the list'; NoData = '-' }
             )
         }
@@ -28,10 +30,10 @@
             EmptyText = 'ConfigMgr found no product from its lifecycle list on these devices.'
             Columns   = @(
                 @{ Field = 'Status'; Header = 'Status'; Width = 1.2 }
-                @{ Field = 'Product'; Header = 'Product'; Width = 4.0 }
+                @{ Field = 'Product'; Header = 'Product'; Width = 4.0; Drill = @{ Self = @{ Program = '="""" & Fields!Product.Value & """"' } } }
                 @{ Field = 'Category'; Header = 'Kind'; Width = 1.3 }
                 @{ Field = 'Devices'; Header = 'Devices'; Width = 0.8; Format = 'N0'
-                   Drill = @{ Report = 'Out of support'; Params = @{ CollID = '=Parameters!CollID.Value'; Days = '=Parameters!Days.Value'; Program = '=Fields!Product.Value' } } }
+                   Drill = @{ Report = 'Out of support'; Params = @{ CollID = '=Parameters!CollID.Value'; Days = '=Parameters!Days.Value'; Program = '="""" & Fields!Product.Value & """"' } } }
                 @{ Field = 'EndDate'; Header = 'Support ends'; Width = 1.2; Format = 'd' }
                 @{ Field = 'DaysLeft'; Header = 'Days left'; Width = 0.9; Format = 'N0' }
             )
@@ -39,9 +41,10 @@
         @{
             Name      = 'Devices'
             Query     = 'OutOfSupport\Devices.sql'
-            Heading   = '=IIf(Parameters!Program.Value = "", "Devices with something out of support or ending soon", "Devices with: " & Parameters!Program.Value)'
-            Note      = 'Longest out of support first. Lists the first 1,000; pick a smaller collection for the rest.'
+            Heading   = '=IIf(Parameters!Program.Value = "", "Devices with something: " & Parameters!Show.Label, "Devices with: " & Parameters!Program.Value)'
+            Note      = 'Longest out of support first.'
             EmptyText = 'No device to list.'
+            Cap       = 5000
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.3
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
@@ -49,7 +52,7 @@
                 @{ Field = 'Status'; Header = 'Status'; Width = 1.1 }
                 @{ Field = 'EndDate'; Header = 'Support ends'; Width = 1.1; Format = 'd' }
                 @{ Field = 'DaysLeft'; Header = 'Days left'; Width = 0.8; Format = 'N0' }
-                @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.6 }
+                @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.6; User = $true }
             )
         }
     )

@@ -22,9 +22,9 @@
                 @{ Field = 'WindowsInstalled'; Label = 'Windows installed'; Format = 'd' }
                 @{ Field = 'LastBoot';         Label = 'Last boot'; Format = 'g' }
                 @{ Field = 'MemoryGB';         Label = 'Memory (GB)'; Format = '0.0' }
-                @{ Field = 'PrimaryUser';      Label = 'Primary user' }
-                @{ Field = 'LastUser';         Label = 'Last signed-in user' }
-                @{ Field = 'TopConsoleUser';   Label = 'Top console user' }
+                @{ Field = 'PrimaryUser';      Label = 'Primary user'; User = $true }
+                @{ Field = 'LastUser';         Label = 'Last signed-in user'; User = $true }
+                @{ Field = 'TopConsoleUser';   Label = 'Top console user'; User = $true }
                 @{ Field = 'Client';           Label = 'ConfigMgr client' }
                 @{ Field = 'ClientVersion';    Label = 'Client version' }
                 @{ Field = 'ClientState';      Label = 'Client state' }
@@ -36,8 +36,21 @@
                 @{ Field = 'SecureBoot';       Label = 'Secure Boot' }
                 @{ Field = 'TpmVersion';       Label = 'TPM version' }
                 @{ Field = 'BitLockerWindowsDrive'; Label = 'BitLocker (Windows drive)' }
-                @{ Field = 'Collections';      Label = 'Collections it is in'; Format = 'N0' }
-                @{ Field = 'Programs';         Label = 'Installed programs'; Format = 'N0' }
+                @{ Field = 'Collections';      Label = 'Collections it is in'; Format = 'N0'; Drill = @{ Report = 'Device details'; Params = @{ DeviceName = '=Parameters!DeviceName.Value'; RecordID = '=Parameters!RecordID.Value'; Part = 'Collections' } } }
+                @{ Field = 'Programs';         Label = 'Installed programs'; Format = 'N0'; Drill = @{ Report = 'Device details'; Params = @{ DeviceName = '=Parameters!DeviceName.Value'; RecordID = '=Parameters!RecordID.Value'; Part = 'Programs' } } }
+            )
+        }
+        @{
+            Name  = 'More'
+            Show  = 'Strip'
+            Links = @(
+                @{ Text = 'Programs it ran'; Drill = @{ Report = 'Device details'; Params = @{ DeviceName = '=Parameters!DeviceName.Value'; RecordID = '=Parameters!RecordID.Value'; Part = 'Used' } } }
+                @{ Text = 'Updates missing'; Drill = @{ Report = 'Device details'; Params = @{ DeviceName = '=Parameters!DeviceName.Value'; RecordID = '=Parameters!RecordID.Value'; Part = 'Missing' } } }
+                @{ Text = 'Updates installed'; Drill = @{ Report = 'Device details'; Params = @{ DeviceName = '=Parameters!DeviceName.Value'; RecordID = '=Parameters!RecordID.Value'; Part = 'Updates' } } }
+                @{ Text = 'App deployments'; Drill = @{ Report = 'Device details'; Params = @{ DeviceName = '=Parameters!DeviceName.Value'; RecordID = '=Parameters!RecordID.Value'; Part = 'Apps' } } }
+                @{ Text = 'Services'; Drill = @{ Report = 'Device details'; Params = @{ DeviceName = '=Parameters!DeviceName.Value'; RecordID = '=Parameters!RecordID.Value'; Part = 'Services' } } }
+                @{ Text = 'Startup programs'; Drill = @{ Report = 'Device details'; Params = @{ DeviceName = '=Parameters!DeviceName.Value'; RecordID = '=Parameters!RecordID.Value'; Part = 'Startup' } } }
+                @{ Text = 'Who signed in'; Drill = @{ Report = 'Device details'; Params = @{ DeviceName = '=Parameters!DeviceName.Value'; RecordID = '=Parameters!RecordID.Value'; Part = 'People' } } }
             )
         }
         @{

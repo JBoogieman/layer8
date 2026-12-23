@@ -311,7 +311,7 @@ PageRows AS (
     UNION ALL
     SELECT N'Status', 2, s.StatusOrder, s.Status, COUNT(b.ResourceID), NULL, NULL, NULL, NULL, s.DrillFilter,
            NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
-    FROM (VALUES (1, N'Active', N'All'), (2, N'Inactive', N'Inactive'), (3, N'No health data', N'Inactive')) AS s (StatusOrder, Status, DrillFilter)
+    FROM (VALUES (1, N'Active', N'Active'), (2, N'Inactive', N'InactiveOnly'), (3, N'No health data', N'NoData')) AS s (StatusOrder, Status, DrillFilter)
     LEFT JOIN #Base AS b
         ON b.StatusOrder = s.StatusOrder
     GROUP BY s.StatusOrder, s.Status, s.DrillFilter

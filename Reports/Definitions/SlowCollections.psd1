@@ -7,7 +7,7 @@
         @{ Name = 'Seconds'; Prompt = 'Slow means'; Default = '10'
            Values = @(@('5', '5 seconds or more'), @('10', '10 seconds or more'), @('30', '30 seconds or more'), @('60', '1 minute or more')) }
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'All'
-           Values = @(@('All', 'All collections'), @('Slow', 'Slow ones'), @('Inc', 'Incremental ones'), @('Advice', 'Ones to change')) }
+           Values = @(@('All', 'All collections'), @('Slow', 'Slow ones'), @('Inc', 'Incremental ones'), @('Idle', 'Incremental, no change in 90 days'), @('Advice', 'Ones to change')) }
     )
     DataSets    = @(
         @{
@@ -15,21 +15,21 @@
             Query = 'SlowCollections\Collections.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Name = 'All';     Expr = 'CountRows("Collections")'; Caption = 'Collections' }
-                @{ Name = 'Slow';    Expr = 'Sum(Fields!IsSlow.Value, "Collections")'; Caption = 'Slow'; Target = 0; Amber = 10; LowerIsBetter = $true }
-                @{ Name = 'Inc';     Expr = 'Sum(Fields!IsInc.Value, "Collections")'; Caption = 'Incremental (about 200 at most)'; Target = 200; Amber = 300; LowerIsBetter = $true }
-                @{ Name = 'Round';   Expr = 'Sum(Fields!IncSeconds.Value, "Collections")'; Caption = 'Seconds to run every incremental one'; NoData = 'none' }
-                @{ Name = 'Idle';    Expr = 'Sum(Fields!IsIdleInc.Value, "Collections")'; Caption = 'Incremental, no change in 90 days'; Target = 0; Amber = 25; LowerIsBetter = $true }
+                @{ Name = 'All';     Expr = 'CountRows("Collections")'; Caption = 'Collections'; Drill = @{ Self = @{ Show = 'All' } } }
+                @{ Name = 'Slow';    Expr = 'Sum(Fields!IsSlow.Value, "Collections")'; Caption = 'Slow'; Target = 0; Amber = 10; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'Slow' } } }
+                @{ Name = 'Inc';     Expr = 'Sum(Fields!IsInc.Value, "Collections")'; Caption = 'Incremental (about 200 at most)'; Target = 200; Amber = 300; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'Inc' } } }
+                @{ Name = 'Round';   Expr = 'Sum(Fields!IncSeconds.Value, "Collections")'; Caption = 'Seconds to run every incremental one'; NoData = 'none'; Drill = @{ Self = @{ Show = 'Inc' } } }
+                @{ Name = 'Idle';    Expr = 'Sum(Fields!IsIdleInc.Value, "Collections")'; Caption = 'Incremental, no change in 90 days'; Target = 0; Amber = 25; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'Idle' } } }
             )
         }
         @{
             Name      = 'List'
             Source    = 'Collections'
             Heading   = 'Collections, slowest first'
-            Filter    = '=IIf(Parameters!Show.Value = "Slow", Fields!IsSlow.Value, IIf(Parameters!Show.Value = "Inc", Fields!IsInc.Value, IIf(Parameters!Show.Value = "Advice", IIf(Fields!Advice.Value = "" Or Fields!Advice.Value = "ConfigMgr''s own", 0, 1), 1)))'
+            Filter    = '=IIf(Parameters!Show.Value = "Slow", Fields!IsSlow.Value, IIf(Parameters!Show.Value = "Inc", Fields!IsInc.Value, IIf(Parameters!Show.Value = "Idle", Fields!IsIdleInc.Value, IIf(Parameters!Show.Value = "Advice", IIf(Fields!Advice.Value = "" Or Fields!Advice.Value = "ConfigMgr''s own", 0, 1), 1))))'
             EmptyText = 'No collection fits.'
             Columns   = @(
-                @{ Field = 'CollectionName'; Header = 'Collection';       Width = 1.9 }
+                @{ Field = 'CollectionName'; Header = 'Collection';       Width = 1.9; Drill = @{ Report = 'Client health'; When = '=Fields!Kind.Value = "Devices"'; Params = @{ CollID = '=Fields!CollectionID.Value'; Filter = 'All' } } }
                 @{ Field = 'CollectionID';   Header = 'ID';               Width = 0.8 }
                 @{ Field = 'Kind';           Header = 'Of';               Width = 0.65 }
                 @{ Field = 'Members';        Header = 'Members';          Format = 'N0'; Width = 0.7 }

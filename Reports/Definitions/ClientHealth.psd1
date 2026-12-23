@@ -4,7 +4,7 @@
     Description = 'Every client device in the collection with its status and last contact, worst first. Click a device name for its one-pager.'
     Parameters  = @(
         @{ Name = 'Filter'; Prompt = 'Show'; Default = 'All'
-           Values = @(@('All', 'All devices'), @('Inactive', 'Inactive or no health data'), @('Failing', 'Failing health checks'), @('NotSeen30', 'Not seen in 30 days')) }
+           Values = @(@('All', 'All devices'), @('Active', 'Active'), @('Inactive', 'Inactive or no health data'), @('InactiveOnly', 'Inactive'), @('NoData', 'No health data'), @('Failing', 'Failing health checks'), @('NotSeen30', 'Not seen in 30 days')) }
     )
     DataSets    = @(
         @{

@@ -1,8 +1,8 @@
 /*
 Purpose:    One row per valid client device in the collection: its browsers with versions, the default and the most used
             one. @Filter Behind lists only devices with a browser behind the newest seen; furthest behind first, at
-            most 1,000. @Program narrows to one browser.
-Parameters: @UserSIDs, @CollID, @Filter (Behind, All), @Program (part of a browser name, may be blank)
+            most 5,000. @Program narrows to one browser.
+Parameters: @UserSIDs, @CollID, @Filter (Behind, FarBehind, Installed, Default, MostUsed, All), @Program (part of a browser name, may be blank)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Filter nvarchar(20) = N'Behind', @Program nvarchar(200) = N'';
 Times:      none shown
 Tier:       default
@@ -86,7 +86,9 @@ CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
 
 WITH pat AS (
     SELECT LTRIM(RTRIM(ISNULL(@Program, N''))) AS Typed,
-           N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@Program, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Program, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Program, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 ),
 Newest AS (
     SELECT i.Browser, MAX(i.Major) AS NewestMajor FROM #Inst AS i GROUP BY i.Browser
@@ -101,7 +103,7 @@ Per_device AS (
     WHERE pat.Typed = N'' OR i.Browser LIKE pat.Pattern ESCAPE N'!'
     GROUP BY i.ResourceID
 )
-SELECT TOP (1000)
+SELECT TOP (5000)
     m.Device, p.Installed, ISNULL(p.MajorsBehind, 0) AS MajorsBehind, d.Browser AS DefaultBrowser, us.Browser AS MostUsed,
     NULLIF(LTRIM(RTRIM(u.TopConsoleUser0)), N'') AS TopUser
 FROM #Members AS m
@@ -110,8 +112,12 @@ LEFT JOIN #Default AS d ON d.ResourceID = m.ResourceID
 LEFT JOIN #Used AS us ON us.ResourceID = m.ResourceID
 LEFT JOIN #Usage AS u ON u.ResourceID = m.ResourceID
 CROSS JOIN pat
-WHERE (@Filter = N'All' OR p.MajorsBehind > 0)
-  AND (pat.Typed = N'' OR p.ResourceID IS NOT NULL)
+WHERE (@Filter = N'All' AND (pat.Typed = N'' OR p.ResourceID IS NOT NULL))
+   OR (@Filter = N'Installed' AND p.ResourceID IS NOT NULL)
+   OR (@Filter = N'Behind' AND p.MajorsBehind > 0)
+   OR (@Filter = N'FarBehind' AND p.MajorsBehind >= 3)
+   OR (@Filter = N'Default' AND d.Browser IS NOT NULL AND (pat.Typed = N'' OR d.Browser LIKE pat.Pattern ESCAPE N'!'))
+   OR (@Filter = N'MostUsed' AND us.Browser IS NOT NULL AND (pat.Typed = N'' OR us.Browser LIKE pat.Pattern ESCAPE N'!'))
 ORDER BY ISNULL(p.MajorsBehind, 0) DESC, m.Device;
 
 DROP TABLE IF EXISTS #Members, #Raw, #Inst, #Default, #Used, #Usage;

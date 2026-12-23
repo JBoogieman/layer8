@@ -13,10 +13,10 @@
             Query = 'UsbAndPrinters\Items.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Name = 'Devices'; Expr = 'First(Fields!AllDevices.Value, "Items")'; Caption = 'Devices' }
+                @{ Name = 'Devices'; Expr = 'First(Fields!AllDevices.Value, "Items")'; Caption = 'Devices'; Drill = @{ Report = 'Client health'; Params = @{ Filter = 'All' } } }
                 @{ Name = 'Usb';     Expr = 'First(Fields!WithUsb.Value, "Items")'; Caption = 'Reporting USB devices' }
                 @{ Name = 'Printer'; Expr = 'First(Fields!WithPrinter.Value, "Items")'; Caption = 'Reporting printers' }
-                @{ Name = 'Storage'; Expr = 'First(Fields!WithStorage.Value, "Items")'; Caption = 'With USB storage plugged in' }
+                @{ Name = 'Storage'; Expr = 'First(Fields!WithStorage.Value, "Items")'; Caption = 'With USB storage plugged in'; Drill = @{ Self = @{ Item = '' } } }
             )
         }
         @{
@@ -28,16 +28,16 @@
             EmptyText = '=IIf(First(Fields!WithUsb.Value, "Items") + First(Fields!WithPrinter.Value, "Items") > 0, "Nothing that matches.", "No USB devices or printers reported. Tick USB Device and Printer Device in Default Client Settings > Hardware Inventory > Set Classes, then wait for the next hardware inventory.")'
             Columns   = @(
                 @{ Field = 'Kind';    Header = 'Kind';    Width = 1.2 }
-                @{ Field = 'Item';    Header = 'Name';    Width = 4.0 }
+                @{ Field = 'Item';    Header = 'Name';    Width = 4.0; Drill = @{ Self = @{ Item = '="""" & Fields!Item.Value & """"' } } }
                 @{ Field = 'Maker';   Header = 'Maker';   Width = 2.4 }
-                @{ Field = 'Devices'; Header = 'Devices'; Format = 'N0'; Width = 0.9 }
+                @{ Field = 'Devices'; Header = 'Devices'; Format = 'N0'; Width = 0.9; Drill = @{ Self = @{ Item = '="""" & Fields!Item.Value & """"' } } }
             )
         }
         @{
             Name      = 'Devices'
             Query     = 'UsbAndPrinters\Devices.sql'
             Heading   = '=IIf(Parameters!Item.Value = "", "Devices with USB storage", "Devices with a match")'
-            Note      = 'At most 5,000 rows.'
+            Cap       = 5000
             EmptyText = 'No devices to show.'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.4
@@ -45,7 +45,7 @@
                 @{ Field = 'Kind';        Header = 'Kind';           Width = 1.0 }
                 @{ Field = 'Item';        Header = 'Name';           Width = 2.6 }
                 @{ Field = 'Detail';      Header = 'Printer and port'; Width = 2.2 }
-                @{ Field = 'TopUser';     Header = 'Top user';       Width = 1.5 }
+                @{ Field = 'TopUser';     Header = 'Top user';       Width = 1.5; User = $true }
                 @{ Field = 'Inventoried'; Header = 'Inventoried';    Format = 'g'; Width = 1.25 }
             )
         }

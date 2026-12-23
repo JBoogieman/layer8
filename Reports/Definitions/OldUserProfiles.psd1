@@ -6,7 +6,7 @@
         @{ Name = 'Days'; Prompt = 'Old means'; Default = '60'
            Values = @(@('30', 'No sign-in for 30 days'), @('60', 'No sign-in for 60 days'), @('90', 'No sign-in for 90 days')) }
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Old'
-           Values = @(@('Old', 'Devices with old profiles'), @('Low', 'Old profiles and under 10 GB free'), @('All', 'All devices')) }
+           Values = @(@('Old', 'Devices with old profiles'), @('Low', 'Old profiles and under 10 GB free'), @('Unknown', 'Profiles it can''t tell about'), @('NoData', 'No profile data'), @('All', 'All devices')) }
     )
     DataSets    = @(
         @{
@@ -14,19 +14,19 @@
             Query = 'OldUserProfiles\Devices.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Name = 'Devices';  Expr = 'CountRows("Devices")'; Caption = 'Devices' }
-                @{ Name = 'HasOld';   Expr = 'Sum(Fields!HasOld.Value, "Devices")'; Caption = 'With old profiles' }
-                @{ Name = 'Old';      Expr = 'Sum(Fields!OldProfiles.Value, "Devices")'; Caption = 'Old profiles' }
-                @{ Name = 'Low';      Expr = 'Sum(Fields!IsLowDisk.Value, "Devices")'; Caption = 'Old profiles and under 10 GB free'; Target = 0; Amber = 25; LowerIsBetter = $true }
-                @{ Name = 'Unknown';  Expr = 'Sum(Fields!UnknownProfiles.Value, "Devices")'; Caption = 'Profiles it can''t tell about' }
-                @{ Name = 'NoData';   Expr = 'Sum(Fields!IsNoData.Value, "Devices")'; Caption = 'Devices with no profile data' }
+                @{ Name = 'Devices';  Expr = 'CountRows("Devices")'; Caption = 'Devices'; Drill = @{ Self = @{ Show = 'All' } } }
+                @{ Name = 'HasOld';   Expr = 'Sum(Fields!HasOld.Value, "Devices")'; Caption = 'With old profiles'; Drill = @{ Self = @{ Show = 'Old' } } }
+                @{ Name = 'Old';      Expr = 'Sum(Fields!OldProfiles.Value, "Devices")'; Caption = 'Old profiles'; Drill = @{ Self = @{ Show = 'Old' } } }
+                @{ Name = 'Low';      Expr = 'Sum(Fields!IsLowDisk.Value, "Devices")'; Caption = 'Old profiles and under 10 GB free'; Target = 0; Amber = 25; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'Low' } } }
+                @{ Name = 'Unknown';  Expr = 'Sum(Fields!UnknownProfiles.Value, "Devices")'; Caption = 'Profiles it can''t tell about'; Drill = @{ Self = @{ Show = 'Unknown' } } }
+                @{ Name = 'NoData';   Expr = 'Sum(Fields!IsNoData.Value, "Devices")'; Caption = 'Devices with no profile data'; Drill = @{ Self = @{ Show = 'NoData' } } }
             )
         }
         @{
             Name      = 'List'
             Source    = 'Devices'
             Heading   = 'Devices'
-            Filter    = '=IIf(Parameters!Show.Value = "All", 1, IIf(Parameters!Show.Value = "Low", Fields!IsLowDisk.Value, Fields!HasOld.Value))'
+            Filter    = '=IIf(Parameters!Show.Value = "Old", Fields!HasOld.Value, IIf(Parameters!Show.Value = "Low", Fields!IsLowDisk.Value, IIf(Parameters!Show.Value = "Unknown", IIf(Fields!UnknownProfiles.Value > 0, 1, 0), IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1))))'
             EmptyText = 'No device in this collection fits.'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.3

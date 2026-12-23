@@ -64,7 +64,9 @@ CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
 
 WITH pat AS (
     SELECT LTRIM(RTRIM(ISNULL(@Item, N''))) AS Typed,
-           N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Item, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@Item, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Item, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Item, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Item, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 )
 SELECT TOP (5000)
     m.Device, i.Kind, i.Item, NULLIF(i.Detail, N'') AS Detail,
@@ -74,7 +76,7 @@ INNER JOIN #Members AS m ON m.ResourceID = i.ResourceID
 LEFT JOIN #Usage AS u ON u.ResourceID = i.ResourceID
 CROSS JOIN pat
 WHERE (pat.Typed <> N'' OR i.Kind = N'USB storage')
-  AND (pat.Typed = N'' OR i.Item LIKE pat.Pattern ESCAPE N'!' OR i.Maker LIKE pat.Pattern ESCAPE N'!' OR i.Detail LIKE pat.Pattern ESCAPE N'!')
+  AND (pat.Typed = N'' OR i.Item LIKE pat.Pattern ESCAPE N'!' OR (LEFT(pat.Typed, 1) <> N'"' AND i.Maker LIKE pat.Pattern ESCAPE N'!') OR (LEFT(pat.Typed, 1) <> N'"' AND i.Detail LIKE pat.Pattern ESCAPE N'!'))
 ORDER BY m.Device, i.Kind, i.Item;
 
 DROP TABLE IF EXISTS #Members, #Usb, #Printers, #Items, #Usage;

@@ -7,23 +7,25 @@
            Values = @(@('40', '40%'), @('50', '50%'), @('60', '60% (the Health Dashboard''s line)'), @('70', '70%')) }
         @{ Name = 'Days'; Prompt = 'Trend over'; Default = '90'
            Values = @(@('30', '30 days'), @('90', '90 days'), @('180', '180 days')) }
+        @{ Name = 'Show'; Prompt = 'Show'; Default = 'Listed'
+           Values = @(@('Listed', 'Worn, watch and bad readings'), @('Figure', 'With a health figure'), @('Worn', 'Worn'), @('Watch', 'Watch (under 80%)'), @('NoFigure', 'No health figure'), @('All', 'All laptops')) }
     )
     DataSets    = @(
         @{
             Name      = 'Devices'
             Query     = 'BatteryHealth\Devices.sql'
             Show      = 'Grouped'
-            Heading   = 'Worn, watch and bad readings, worst first'
-            Filter    = '=Fields!IsListed.Value'
+            Heading   = '=IIf(Parameters!Show.Value = "Listed", "Worn, watch and bad readings, worst first", "Laptops: " & Parameters!Show.Label)'
+            Filter    = '=IIf(Parameters!Show.Value = "Listed", Fields!IsListed.Value, IIf(Parameters!Show.Value = "Figure", Fields!HasHealth.Value, IIf(Parameters!Show.Value = "Worn", Fields!IsWorn.Value, IIf(Parameters!Show.Value = "Watch", Fields!IsWatch.Value, IIf(Parameters!Show.Value = "NoFigure", Fields!IsNoFigure.Value, 1)))))'
             # Rows are filtered to Worn, Watch and Bad reading, so an empty list can mean all are fine.
-            EmptyText = '=IIf(CountRows("Devices") = 0, "No laptops in this collection. Desktops and virtual machines have no battery and don''t show here.", "None worn, on watch or with a bad reading.")'
+            EmptyText = '=IIf(CountRows("Devices") = 0, "No laptops in this collection. Desktops and virtual machines have no battery and don''t show here.", "None.")'
             Tiles     = @(
-                @{ Name = 'Laptops';      Expr = 'CountRows("Devices")'; Caption = 'Laptops' }
-                @{ Name = 'WithFigure';   Expr = 'IIf(CountRows("Devices") = 0, 0, Sum(Fields!HasHealth.Value, "Devices"))'; Caption = 'With a health figure' }
-                @{ Name = 'WornShare';    Expr = 'IIf(Sum(Fields!HasHealth.Value, "Devices") = 0, Nothing, 100.0 * Sum(Fields!IsWorn.Value, "Devices") / Sum(Fields!HasHealth.Value, "Devices"))'; Caption = 'Worn, share of those with a figure'; Format = '0'; Suffix = '%'; Target = 10; Amber = 25; LowerIsBetter = $true; NoData = 'none yet' }
-                @{ Name = 'Watch';        Expr = 'IIf(CountRows("Devices") = 0, 0, Sum(Fields!IsWatch.Value, "Devices"))'; Caption = 'Watch (under 80%)' }
+                @{ Name = 'Laptops';      Expr = 'CountRows("Devices")'; Caption = 'Laptops'; Drill = @{ Self = @{ Show = 'All' } } }
+                @{ Name = 'WithFigure';   Expr = 'IIf(CountRows("Devices") = 0, 0, Sum(Fields!HasHealth.Value, "Devices"))'; Caption = 'With a health figure'; Drill = @{ Self = @{ Show = 'Figure' } } }
+                @{ Name = 'WornShare';    Expr = 'IIf(Sum(Fields!HasHealth.Value, "Devices") = 0, Nothing, 100.0 * Sum(Fields!IsWorn.Value, "Devices") / Sum(Fields!HasHealth.Value, "Devices"))'; Caption = 'Worn, share of those with a figure'; Format = '0'; Suffix = '%'; Target = 10; Amber = 25; LowerIsBetter = $true; NoData = 'none yet'; Drill = @{ Self = @{ Show = 'Worn' } } }
+                @{ Name = 'Watch';        Expr = 'IIf(CountRows("Devices") = 0, 0, Sum(Fields!IsWatch.Value, "Devices"))'; Caption = 'Watch (under 80%)'; Drill = @{ Self = @{ Show = 'Watch' } } }
                 @{ Name = 'MedianHealth'; Expr = 'First(Fields!FleetMedian.Value, "Devices")'; Caption = 'Battery health, the median'; Format = '0'; Suffix = '%'; Target = 80; Amber = 60; NoData = 'none yet' }
-                @{ Name = 'NoFigure';     Expr = 'IIf(CountRows("Devices") = 0, 0, Sum(Fields!IsNoFigure.Value, "Devices"))'; Caption = 'No health figure (see By model)' }
+                @{ Name = 'NoFigure';     Expr = 'IIf(CountRows("Devices") = 0, 0, Sum(Fields!IsNoFigure.Value, "Devices"))'; Caption = 'No health figure (see By model)'; Drill = @{ Self = @{ Show = 'NoFigure' } } }
             )
             Groups    = @(
                 @{ Field = 'Status'; Sort = '=Min(Fields!StatusOrder.Value)' }

@@ -2,7 +2,7 @@
 Purpose:    One row per device (and user, for user-targeted deployments) in the picked deployment: its
             state, deployment type, error code with plain words for the common ones, and when the state
             was last set. Failed first, then in progress, requirements not met, unknown, installed.
-Parameters: @UserSIDs, @AssignmentID, @Filter (All, Failed, NotInstalled)
+Parameters: @UserSIDs, @AssignmentID, @Filter (All, Failed, NotInstalled, InProgress, NotMet, Unknown)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @AssignmentID nvarchar(20) = N'16777217', @Filter nvarchar(20) = N'All';
 Times:      none shown. AppDeploymentAssetDetails.StartTime is the deployment's start, the same on every device
             (lab, Dec 14, 2026), not when the device's state changed, so the report leaves it out.
@@ -42,6 +42,9 @@ LEFT JOIN AppErrorWords
 WHERE @Filter = N'All'
    OR (@Filter = N'Failed' AND ad.AppStatusType = 5)
    OR (@Filter = N'NotInstalled' AND ISNULL(ad.AppStatusType, 0) <> 1)
+   OR (@Filter = N'InProgress' AND ad.AppStatusType = 2)
+   OR (@Filter = N'NotMet' AND ad.AppStatusType = 3)
+   OR (@Filter = N'Unknown' AND ISNULL(ad.AppStatusType, 0) NOT IN (1, 2, 3, 5))
 ORDER BY
     CASE ad.AppStatusType WHEN 5 THEN 0 WHEN 2 THEN 1 WHEN 3 THEN 2 WHEN 1 THEN 4 ELSE 3 END,
     ad.MachineName,

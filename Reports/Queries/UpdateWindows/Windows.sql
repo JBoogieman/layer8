@@ -52,7 +52,7 @@ SELECT
     w.StartTime AS Starts,
     CASE WHEN w.IsGMT = 1 THEN N'UTC' ELSE N'Device time' END AS Clock,
     CAST(w.Duration / 60.0 AS decimal(9, 1)) AS Hours,
-    n.Devices
+    n.Devices, w.CollectionID
 FROM #Windows AS w
 CROSS JOIN (SELECT ISNULL(NULLIF(TRY_CAST(@MinMinutes AS int), 0), 120) AS MinMinutes) AS d
 INNER JOIN #Counts AS n ON n.CollectionID = w.CollectionID

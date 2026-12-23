@@ -12,7 +12,7 @@
             Query     = 'SoftwareSprawl\Programs.sql'
             Show      = 'Tiles'
             Tiles     = @(
-                @{ Name = 'Devices'; Expr = 'Max(Fields!AllDevices.Value, "Tiles")'; Caption = 'Devices'; NoData = '-' }
+                @{ Name = 'Devices'; Expr = 'Max(Fields!AllDevices.Value, "Tiles")'; Caption = 'Devices'; NoData = '-'; Drill = @{ Report = 'Client health'; Params = @{ Filter = 'All' } } }
                 @{ Name = 'Programs'; Expr = 'Max(Fields!Programs.Value, "Tiles")'; Caption = 'Different programs'; NoData = '0' }
                 @{ Name = 'PerDevice'; Expr = 'Max(Fields!PerDevice.Value, "Tiles")'; Caption = 'Programs a device, average'; Format = '0.0'; NoData = '-' }
                 @{ Name = 'ManyVersions'; Expr = 'Max(Fields!ManyVersions.Value, "Tiles")'; Caption = 'In 3 or more versions'; NoData = '0' }

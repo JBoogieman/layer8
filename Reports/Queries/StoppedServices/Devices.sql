@@ -39,7 +39,9 @@ CREATE CLUSTERED INDEX IX_Services ON #Services (Name, ResourceID);
 
 WITH pat AS (
     SELECT LTRIM(RTRIM(ISNULL(@Service, N''))) AS Typed,
-           N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Service, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@Service, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Service, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Service, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Service, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 ),
 Stats AS (
     SELECT s.Name, MAX(s.Service) AS Service, COUNT(*) AS Devices,

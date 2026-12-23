@@ -1,19 +1,21 @@
 /*
 Purpose:    With @Program set: one row per device in the collection and matching Windows app, its version and how many people
-            on the device have it, at most 1,000. Blank: no rows (the report asks for a name).
+            on the device have it, at most 5,000. Blank: no rows (the report asks for a name).
 Parameters: @UserSIDs, @CollID, @Program (part of an app name, may be blank)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Program nvarchar(200) = N'Clipchamp';
 Times:      InventoryAt = WINDOWS8_APPLICATION.TimeStamp, the site server's local time, shown as is.
 Tier:       default
 Notes:      InstallState0 per person: Installed, Staged (on the disk, for nobody) or Paused (lab, Dec 22, 2026). The system
             account's own entry isn't a person, so S-1-5-18 and NT AUTHORITY don't count.
-Speed:      Members first, then their apps, then the names that match, then user rows for the 1,000 devices shown only.
+Speed:      Members first, then their apps, then the names that match, then user rows for the 5,000 devices shown only.
 */
 SET NOCOUNT ON;
 DROP TABLE IF EXISTS #Settings, #Members, #All, #Names, #Apps, #Users;
 
 SELECT LTRIM(RTRIM(ISNULL(@Program, N''))) AS Typed,
-       N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+       -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+       CASE WHEN LTRIM(RTRIM(ISNULL(@Program, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Program, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Program, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+            ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 INTO #Settings;
 
 SELECT sys.ResourceID, sys.Name0 AS Device
@@ -43,7 +45,7 @@ INTO #Names
 FROM (SELECT DISTINCT a.AppName FROM #All AS a) AS n
 WHERE n.AppName COLLATE DATABASE_DEFAULT LIKE (SELECT s.Pattern FROM #Settings AS s) ESCAPE N'!';
 
-SELECT TOP (1000) a.ResourceID, m.Device, a.AppName, a.FullName, a.Version, a.TimeStamp
+SELECT TOP (5000) a.ResourceID, m.Device, a.AppName, a.FullName, a.Version, a.TimeStamp
 INTO #Apps
 FROM #All AS a
 INNER JOIN #Names AS n ON n.AppName = a.AppName

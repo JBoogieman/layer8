@@ -81,6 +81,8 @@ SELECT
     CASE WHEN c.CNIsOnline = 1 AND ROW_NUMBER() OVER (PARTITION BY m.ResourceID ORDER BY p.Place) = 1 THEN 1 ELSE 0 END AS OnlineOnce,
     CASE WHEN c.CNIsOnInternet = 1 AND ROW_NUMBER() OVER (PARTITION BY m.ResourceID ORDER BY p.Place) = 1 THEN 1 ELSE 0 END AS InternetOnce,
     CASE WHEN c.BoundaryGroups IS NULL AND h.ClientActiveStatus = 1 AND ROW_NUMBER() OVER (PARTITION BY m.ResourceID ORDER BY p.Place) = 1 THEN 1 ELSE 0 END AS NoGroupOnce,
+    CASE WHEN c.CNIsOnInternet = 1 THEN 1 ELSE 0 END AS IsInternet,
+    CASE WHEN c.BoundaryGroups IS NULL AND h.ClientActiveStatus = 1 THEN 1 ELSE 0 END AS IsNoGroup,
     m.LastUser,
     DATEADD(MINUTE, DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()), h.LastActiveTime) AS LastActive
 FROM #Members AS m

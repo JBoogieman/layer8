@@ -15,8 +15,8 @@
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.6
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Field = 'PrimaryUsers';   Header = 'Primary users';        Width = 2.6 }
-                @{ Field = 'LastUser';       Header = 'Last signed-in user';  Width = 1.8 }
-                @{ Field = 'TopConsoleUser'; Header = 'Top console user';     Width = 1.8 }
+                @{ Field = 'LastUser';       Header = 'Last signed-in user';  Width = 1.8; User = $true }
+                @{ Field = 'TopConsoleUser'; Header = 'Top console user';     Width = 1.8; User = $true }
                 @{ Field = 'LastConsoleUse'; Header = 'Last console use (device time)'; Format = 'g'; Width = 1.6 }
             )
         }

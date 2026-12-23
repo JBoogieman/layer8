@@ -1,6 +1,7 @@
 /*
 Purpose:    One row per valid client device in the collection with startup data: how many programs start with
-            Windows on it and, with @Program set, which of them match. Blank lists the 200 devices with the most.
+            Windows on it and, with @Program set, which of them match. Blank lists the 200 devices with the most;
+            with a name, at most 5,000.
 Parameters: @UserSIDs, @CollID, @Program (part of a program, file or publisher name, may be blank)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Program nvarchar(200) = N'';
 Times:      InventoryAt = AUTOSTART_SOFTWARE.TimeStamp, the site server's local time, shown as is.
@@ -43,13 +44,15 @@ CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
 
 WITH pat AS (
     SELECT LTRIM(RTRIM(ISNULL(@Program, N''))) AS Typed,
-           N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@Program, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Program, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Program, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 ),
 Per_device AS (
     SELECT a.ResourceID,
            COUNT(*) AS Items,
-           SUM(CASE WHEN pat.Typed <> N'' AND (a.Program LIKE pat.Pattern ESCAPE N'!' OR a.FileName LIKE pat.Pattern ESCAPE N'!'
-                                               OR a.Publisher LIKE pat.Pattern ESCAPE N'!') THEN 1 ELSE 0 END) AS Matches,
+           SUM(CASE WHEN pat.Typed <> N'' AND (a.Program LIKE pat.Pattern ESCAPE N'!' OR (LEFT(pat.Typed, 1) <> N'"' AND a.FileName LIKE pat.Pattern ESCAPE N'!')
+                                               OR (LEFT(pat.Typed, 1) <> N'"' AND a.Publisher LIKE pat.Pattern ESCAPE N'!')) THEN 1 ELSE 0 END) AS Matches,
            MAX(a.TimeStamp) AS InventoryAt
     FROM #Auto AS a
     CROSS JOIN pat
@@ -63,11 +66,11 @@ Matched AS (
         FROM #Auto AS a
         CROSS JOIN pat
         WHERE pat.Typed <> N''
-          AND (a.Program LIKE pat.Pattern ESCAPE N'!' OR a.FileName LIKE pat.Pattern ESCAPE N'!' OR a.Publisher LIKE pat.Pattern ESCAPE N'!')
+          AND (a.Program LIKE pat.Pattern ESCAPE N'!' OR (LEFT(pat.Typed, 1) <> N'"' AND a.FileName LIKE pat.Pattern ESCAPE N'!') OR (LEFT(pat.Typed, 1) <> N'"' AND a.Publisher LIKE pat.Pattern ESCAPE N'!'))
     ) AS d
     GROUP BY d.ResourceID
 )
-SELECT TOP (200)
+SELECT TOP (SELECT CASE WHEN p.Typed = N'' THEN 200 ELSE 5000 END FROM pat AS p)
     m.Device,
     NULLIF(LTRIM(RTRIM(u.TopConsoleUser0)), N'') AS TopUser,
     pd.Items,

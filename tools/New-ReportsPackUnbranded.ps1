@@ -214,7 +214,9 @@ function Test-Pack([string]$Root, [string]$Label) {
         $sets = @($x.SelectNodes('//r:DataSet', $ns)).Count
         if (@($x.SelectNodes('//r:Query/r:Timeout', $ns)).Count -ne $sets) { $bad += "$($f.Name): a dataset without a timeout" }
         foreach ($d in @($x.SelectNodes('//r:Drillthrough/r:ReportName', $ns))) {
-            if ($names -notcontains $d.InnerText) { $bad += "$($f.Name): drills to '$($d.InnerText)', not in the pack" }
+            # A link only some rows have is written =IIf(<condition>, "<report>", Nothing).
+            $to = if ($d.InnerText -match '^=IIf\(.+, "([^"]+)", Nothing\)$') { $Matches[1] } else { $d.InnerText }
+            if ($names -notcontains $to) { $bad += "$($f.Name): drills to '$to', not in the pack" }
         }
         if ($b.Name) {
             if ($text -notmatch [regex]::Escape("$($b.Name) $version")) { $bad += "$($f.Name): footer or description without '$($b.Name) $version'" }

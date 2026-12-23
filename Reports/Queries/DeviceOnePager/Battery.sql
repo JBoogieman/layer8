@@ -2,8 +2,8 @@
 Purpose:    The device's battery as two short lines for the one-pager's properties: status and health (full charge
             over design capacity), then points lost in the last 90 days and cycles. One row whenever the device is
             found, saying so when it reports no battery (two lines, not a table, so the report prints on one page).
-Parameters: @UserSIDs, @DeviceName
-SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @DeviceName nvarchar(256) = N'DEV02';
+Parameters: @UserSIDs, @DeviceName, @RecordID (one record's ResourceID, or blank; used only if its name is @DeviceName)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @DeviceName nvarchar(256) = N'DEV02', @RecordID nvarchar(20) = N'';
 Times:      Inventoried: the inventory TimeStamp, the site server's local time, shown as is.
 Tier:       extra for wear (Reports\Inventory\Battery-Health.mof), like Battery health; else the stock Battery class.
 Notes:      Same verdict as the Battery health report (shared BatteryVerdict CTE), at its defaults: worn under 60%,
@@ -19,9 +19,8 @@ BEGIN
         SELECT TOP (1) sys.ResourceID
         FROM dbo.fn_rbac_R_System(@UserSIDs) AS sys
         WHERE sys.Name0 = @DeviceName
-          AND ISNULL(sys.Obsolete0, 0) = 0
-          AND ISNULL(sys.Decommissioned0, 0) = 0
-        ORDER BY ISNULL(sys.Client0, 0) DESC, sys.ResourceID DESC
+          AND ((ISNULL(sys.Obsolete0, 0) = 0 AND ISNULL(sys.Decommissioned0, 0) = 0) OR sys.ResourceID = TRY_CAST(@RecordID AS int))
+        ORDER BY CASE WHEN sys.ResourceID = TRY_CAST(@RecordID AS int) THEN 0 ELSE 1 END, ISNULL(sys.Client0, 0) DESC, sys.ResourceID DESC
     ),
     --#include BatteryWmiPacks
     ,
@@ -59,9 +58,8 @@ BEGIN
         SELECT TOP (1) sys.ResourceID
         FROM dbo.fn_rbac_R_System(@UserSIDs) AS sys
         WHERE sys.Name0 = @DeviceName
-          AND ISNULL(sys.Obsolete0, 0) = 0
-          AND ISNULL(sys.Decommissioned0, 0) = 0
-        ORDER BY ISNULL(sys.Client0, 0) DESC, sys.ResourceID DESC
+          AND ((ISNULL(sys.Obsolete0, 0) = 0 AND ISNULL(sys.Decommissioned0, 0) = 0) OR sys.ResourceID = TRY_CAST(@RecordID AS int))
+        ORDER BY CASE WHEN sys.ResourceID = TRY_CAST(@RecordID AS int) THEN 0 ELSE 1 END, ISNULL(sys.Client0, 0) DESC, sys.ResourceID DESC
     ),
     --#include BatteryStockPacks
     , Packs AS (

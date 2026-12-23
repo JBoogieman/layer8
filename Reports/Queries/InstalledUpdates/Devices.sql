@@ -45,7 +45,9 @@ CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
 
 WITH pat AS (
     SELECT LTRIM(RTRIM(ISNULL(@KB, N''))) AS Typed,
-           N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@KB, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern,
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@KB, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@KB, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@KB, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@KB, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern,
            ISNULL(NULLIF(TRY_CAST(@Days AS int), 0), 45) AS Days
 ),
 Per_device AS (

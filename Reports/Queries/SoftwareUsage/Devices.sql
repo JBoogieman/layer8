@@ -1,10 +1,10 @@
 /*
 Purpose:    With @Program set: one row per valid client device in the collection that has run a matching
-            program, when it was last run there and by whom, unused ones first (at most 2,000 rows). Blank: no rows (the report asks
+            program, when it was last run there and by whom, unused ones first (at most 5,000 rows). Blank: no rows (the report asks
             for a name).
 Parameters: @UserSIDs, @CollID, @Program (part of a name, may be blank), @Days (text; unused after this many days,
-            90 if blank)
-SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Program nvarchar(200) = N'App 4', @Days nvarchar(5) = N'90';
+            90 if blank), @Show (All, Used or NotUsed)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Program nvarchar(200) = N'App 4', @Days nvarchar(5) = N'90', @Show nvarchar(10) = N'All';
 Times:      LastUsed compared with GETUTCDATE() as in Programs.sql, shown as a date.
 Tier:       extra (Recently Used Applications class, off by default; see Programs.sql)
 Notes:      Same names and matching as Programs.sql.
@@ -16,7 +16,9 @@ DROP TABLE IF EXISTS #Settings, #Members, #Apps;
 SELECT ISNULL(NULLIF(TRY_CAST(@Days AS int), 0), 90) AS Days,
        DATEADD(DAY, -ISNULL(NULLIF(TRY_CAST(@Days AS int), 0), 90), GETUTCDATE()) AS Since,
        LTRIM(RTRIM(ISNULL(@Program, N''))) AS Typed,
-       N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+       -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+       CASE WHEN LTRIM(RTRIM(ISNULL(@Program, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Program, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Program, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+            ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 INTO #Settings;
 
 SELECT sys.ResourceID, sys.Name0 AS Device
@@ -46,8 +48,8 @@ FROM (
 ) AS a
 CROSS JOIN #Settings AS s
 WHERE a.Program LIKE s.Pattern ESCAPE N'!'
-   OR a.FileName LIKE s.Pattern ESCAPE N'!'
-   OR a.Publisher LIKE s.Pattern ESCAPE N'!'
+   OR (LEFT(s.Typed, 1) <> N'"' AND a.FileName LIKE s.Pattern ESCAPE N'!')
+   OR (LEFT(s.Typed, 1) <> N'"' AND a.Publisher LIKE s.Pattern ESCAPE N'!')
 OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
 
 WITH Latest AS (
@@ -55,7 +57,7 @@ WITH Latest AS (
            ROW_NUMBER() OVER (PARTITION BY a.ResourceID, a.Program ORDER BY a.LastUsedTime0 DESC) AS rn
     FROM #Apps AS a
 )
-SELECT TOP (2000)
+SELECT TOP (5000)
     m.Device,
     l.Program,
     CAST(l.LastUsedTime0 AS date) AS LastUsed,
@@ -67,6 +69,7 @@ FROM Latest AS l
 INNER JOIN #Members AS m ON m.ResourceID = l.ResourceID
 CROSS JOIN #Settings AS s
 WHERE l.rn = 1
+  AND (ISNULL(@Show, N'All') = N'All' OR (@Show = N'Used' AND l.LastUsedTime0 >= s.Since) OR (@Show = N'NotUsed' AND ISNULL(l.LastUsedTime0, 0) < s.Since))
 ORDER BY CASE WHEN l.LastUsedTime0 >= s.Since THEN 1 ELSE 0 END, l.LastUsedTime0, m.Device;
 
 DROP TABLE IF EXISTS #Settings, #Members, #Apps;

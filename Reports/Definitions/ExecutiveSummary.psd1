@@ -27,13 +27,15 @@
             Name  = 'OsBuilds'
             Query = 'FleetAtAGlance\OsBuilds.sql'
             Show  = 'Bar'
-            Chart = @{ Title = 'Devices by Windows build'; Category = '=Replace(Fields!OperatingSystem.Value, "Microsoft ", "") & " " & Fields!Build.Value'; Value = 'Devices' }
+            Chart = @{ Title = 'Devices by Windows build'; Category = '=Replace(Fields!OperatingSystem.Value, "Microsoft ", "") & " " & Fields!Build.Value'; Value = 'Devices'
+                        Drill = @{ Report = 'Windows releases'; Params = @{ CollID = '=Parameters!CollID.Value' } } }
         }
         @{
             Name  = 'ClientStatus'
             Query = 'ExecutiveSummary\ClientStatus.sql'
             Show  = 'Bar'
-            Chart = @{ Title = 'Clients by status'; Category = '=Fields!Status.Value'; Value = 'Devices' }
+            Chart = @{ Title = 'Clients by status'; Category = '=Fields!Status.Value'; Value = 'Devices'
+                        Drill = @{ Report = 'Client health'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = '=IIf(Fields!Status.Value = "Active", "Active", IIf(Fields!Status.Value = "Inactive", "InactiveOnly", "NoData"))' } } }
         }
     )
 }

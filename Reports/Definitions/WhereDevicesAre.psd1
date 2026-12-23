@@ -5,6 +5,8 @@
     Parameters  = @(
         @{ Name = 'GroupBy'; Prompt = 'Group by'; Default = 'BoundaryGroup'
            Values = @(@('BoundaryGroup', 'Boundary group'), @('ADSite', 'Active Directory site'), @('Subnet', 'IP subnet'), @('OU', 'OU')) }
+        @{ Name = 'Show'; Prompt = 'Show'; Default = 'All'
+           Values = @(@('All', 'All devices'), @('Online', 'Online now'), @('Internet', 'On the internet'), @('NoGroup', 'Active, in no boundary group')) }
     )
     DataSets    = @(
         @{
@@ -12,11 +14,11 @@
             Query = 'WhereDevicesAre\Devices.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Name = 'Devices';  Expr = 'Sum(Fields!OneRow.Value, "Devices")'; Caption = 'Devices' }
+                @{ Name = 'Devices';  Expr = 'Sum(Fields!OneRow.Value, "Devices")'; Caption = 'Devices'; Drill = @{ Self = @{ Show = 'All' } } }
                 @{ Name = 'Places';   Expr = 'CountDistinct(Fields!Place.Value, "Devices")'; Caption = 'Places' }
-                @{ Name = 'Online';   Expr = 'Sum(Fields!OnlineOnce.Value, "Devices")'; Caption = 'Online now' }
-                @{ Name = 'Internet'; Expr = 'Sum(Fields!InternetOnce.Value, "Devices")'; Caption = 'On the internet' }
-                @{ Name = 'NoGroup';  Expr = 'Sum(Fields!NoGroupOnce.Value, "Devices")'; Caption = 'Active, in no boundary group'; Target = 0; Amber = 50; LowerIsBetter = $true }
+                @{ Name = 'Online';   Expr = 'Sum(Fields!OnlineOnce.Value, "Devices")'; Caption = 'Online now'; Drill = @{ Self = @{ Show = 'Online' } } }
+                @{ Name = 'Internet'; Expr = 'Sum(Fields!InternetOnce.Value, "Devices")'; Caption = 'On the internet'; Drill = @{ Self = @{ Show = 'Internet' } } }
+                @{ Name = 'NoGroup';  Expr = 'Sum(Fields!NoGroupOnce.Value, "Devices")'; Caption = 'Active, in no boundary group'; Target = 0; Amber = 50; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'NoGroup' } } }
             )
         }
         @{
@@ -26,6 +28,7 @@
             Heading   = 'Places and their devices'
             Note      = 'Click a place to see its devices. A client in no boundary group can''t find nearby content, so it may fail to install or use a slow link.'
             EmptyText = 'No devices in this collection.'
+            Filter    = '=IIf(Parameters!Show.Value = "Online", Fields!IsOnline.Value, IIf(Parameters!Show.Value = "Internet", Fields!IsInternet.Value, IIf(Parameters!Show.Value = "NoGroup", Fields!IsNoGroup.Value, 1)))'
             Groups    = @(@{ Field = 'Place'; Sort = '=Count(Fields!Device.Value)'; Descending = $true })
             DetailSort = '=Fields!Device.Value'
             Columns   = @(
@@ -38,7 +41,7 @@
                 @{ Field = 'BoundaryGroups'; Header = 'Boundary groups'; Width = 1.5 }
                 @{ Field = 'ADSite';        Header = 'AD site';        Width = 1.0 }
                 @{ Field = 'LastActive';    Header = 'Last active';    Format = 'g'; Agg = 'Max'; Width = 1.1 }
-                @{ Field = 'LastUser';      Header = 'Last user';      Width = 0.75 }
+                @{ Field = 'LastUser';      Header = 'Last user';      Width = 0.75; Drill = @{ Report = 'Users and devices'; Params = @{ UserName = '=Fields!LastUser.Value' } } }
             )
         }
     )

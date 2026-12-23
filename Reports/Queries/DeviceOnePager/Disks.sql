@@ -1,7 +1,7 @@
 /*
 Purpose:    The fixed disks of one device, picked by name: size, free space and BitLocker per drive.
-Parameters: @UserSIDs, @DeviceName
-SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @DeviceName nvarchar(256) = N'DEV02';
+Parameters: @UserSIDs, @DeviceName, @RecordID (one record's ResourceID, or blank; used only if its name is @DeviceName)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @DeviceName nvarchar(256) = N'DEV02', @RecordID nvarchar(20) = N'';
 Times:      none
 Tier:       default (BitLocker needs the ENCRYPTABLE_VOLUME inventory class; without it it says no data)
 Notes:      Same device pick as Identity.sql. LOGICAL_DISK sizes are in MB. DriveType0 3 = fixed disk.
@@ -10,9 +10,8 @@ WITH pick AS (
     SELECT TOP (1) sys.ResourceID
     FROM dbo.fn_rbac_R_System(@UserSIDs) AS sys
     WHERE sys.Name0 = @DeviceName
-      AND ISNULL(sys.Obsolete0, 0) = 0
-      AND ISNULL(sys.Decommissioned0, 0) = 0
-    ORDER BY ISNULL(sys.Client0, 0) DESC, sys.ResourceID DESC
+      AND ((ISNULL(sys.Obsolete0, 0) = 0 AND ISNULL(sys.Decommissioned0, 0) = 0) OR sys.ResourceID = TRY_CAST(@RecordID AS int))
+    ORDER BY CASE WHEN sys.ResourceID = TRY_CAST(@RecordID AS int) THEN 0 ELSE 1 END, ISNULL(sys.Client0, 0) DESC, sys.ResourceID DESC
 )
 SELECT
     ld.DeviceID0 AS Drive,

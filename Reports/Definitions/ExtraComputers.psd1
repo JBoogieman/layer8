@@ -8,7 +8,7 @@
         @{ Name = 'Virtual'; Prompt = 'Virtual machines'; Default = 'No'
            Values = @(@('No', 'Leave out'), @('Yes', 'Count them too')) }
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Idle'
-           Values = @(@('Idle', 'People with one they don''t use'), @('All', 'Everyone with more than one')) }
+           Values = @(@('Idle', 'People with one they don''t use'), @('Extra', 'Extra computers only'), @('IdleOnly', 'Computers not used only'), @('All', 'Everyone with more than one')) }
     )
     DataSets    = @(
         @{
@@ -16,9 +16,9 @@
             Query = 'ExtraComputers\Devices.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Name = 'People';  Expr = 'CountDistinct(Fields!UserName.Value, "Devices")'; Caption = 'People with more than one computer' }
-                @{ Name = 'Extra';   Expr = 'Sum(Fields!IsExtra.Value, "Devices")'; Caption = 'Extra computers' }
-                @{ Name = 'Idle';    Expr = 'Sum(Fields!IsIdle.Value, "Devices")'; Caption = 'Of those, not used'; Target = 0; Amber = 25; LowerIsBetter = $true }
+                @{ Name = 'People';  Expr = 'CountDistinct(Fields!UserName.Value, "Devices")'; Caption = 'People with more than one computer'; Drill = @{ Self = @{ Show = 'All' } } }
+                @{ Name = 'Extra';   Expr = 'Sum(Fields!IsExtra.Value, "Devices")'; Caption = 'Extra computers'; Drill = @{ Self = @{ Show = 'Extra' } } }
+                @{ Name = 'Idle';    Expr = 'Sum(Fields!IsIdle.Value, "Devices")'; Caption = 'Of those, not used'; Target = 0; Amber = 25; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'IdleOnly' } } }
             )
         }
         @{
@@ -27,7 +27,7 @@
             Show      = 'Grouped'
             Heading   = 'People and their computers'
             Note      = 'Click a person to see their computers. No sign-in data means the device''s sign-in record is missing or too short to tell.'
-            Filter    = '=IIf(Parameters!Show.Value = "All" Or Fields!UserIdle.Value > 0, 1, 0)'
+            Filter    = '=IIf(Parameters!Show.Value = "Idle", IIf(Fields!UserIdle.Value > 0, 1, 0), IIf(Parameters!Show.Value = "Extra", Fields!IsExtra.Value, IIf(Parameters!Show.Value = "IdleOnly", Fields!IsIdle.Value, 1)))'
             EmptyText = 'Nobody in this collection has a computer that fits.'
             Groups    = @(@{ Field = 'UserName'; Sort = '=Max(Fields!UserIdle.Value) * 1000 + Max(Fields!Computers.Value)'; Descending = $true })
             DetailSort = '=Fields!Place.Value'

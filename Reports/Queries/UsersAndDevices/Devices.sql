@@ -23,7 +23,9 @@ WITH dev AS (
       AND ISNULL(sys.Decommissioned0, 0) = 0
 ),
 pat AS (
-    SELECT N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@UserName, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+    SELECT -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@UserName, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@UserName, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@UserName, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@UserName, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 ),
 pu AS (
     SELECT umr.MachineResourceID AS ResourceID,
@@ -53,6 +55,8 @@ OUTER APPLY (
 ) AS lc
 WHERE LTRIM(RTRIM(ISNULL(@UserName, N''))) = N''
    OR pu.PrimaryUsers LIKE pat.Pattern ESCAPE N'!'
+   -- An exact name can be one of several primary users.
+   OR (LEFT(LTRIM(@UserName), 1) = N'"' AND CONCAT(N'; ', pu.PrimaryUsers, N'; ') LIKE CONCAT(N'%; ', pat.Pattern, N'; %') ESCAPE N'!')
    OR dev.LastUser LIKE pat.Pattern ESCAPE N'!'
    OR cu.TopConsoleUser0 LIKE pat.Pattern ESCAPE N'!'
 ORDER BY dev.Device

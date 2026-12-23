@@ -2,7 +2,7 @@
 Purpose:    Office add-ins on the valid client devices in the collection, one row per add-in and Office app: devices,
             versions, crashes, load failures and load time, the troublesome first (top 300). Then one row per Office app
             with the documents opened and how many had macros. Always one Totals row for the tiles.
-Parameters: @UserSIDs, @CollID, @Filter (Other = not from Microsoft, Problems, All)
+Parameters: @UserSIDs, @CollID, @Filter (Other = not from Microsoft, Problems, Slow, All)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Filter nvarchar(20) = N'Other';
 Times:      none shown
 Tier:       default (the Office add-in and document classes are on in a stock site)
@@ -56,7 +56,8 @@ Grouped AS (
            SUM(k.Crashes) AS Crashes, SUM(k.LoadFails) AS LoadFails, AVG(k.LoadMs * 1.0) / 1000 AS LoadSeconds,
            COUNT(DISTINCT CASE WHEN k.HasProblem = 1 THEN k.ResourceID END) AS ProblemDevices
     FROM Marked AS k
-    WHERE @Filter = N'All' OR (@Filter = N'Problems' AND (k.HasProblem = 1 OR k.IsSlow = 1)) OR (@Filter NOT IN (N'All', N'Problems') AND k.IsMicrosoft = 0)
+    WHERE @Filter = N'All' OR (@Filter = N'Problems' AND (k.HasProblem = 1 OR k.IsSlow = 1)) OR (@Filter = N'Slow' AND k.IsSlow = 1)
+       OR (@Filter NOT IN (N'All', N'Problems', N'Slow') AND k.IsMicrosoft = 0)
     GROUP BY k.Addin, k.OfficeApp
 ),
 Ranked AS (

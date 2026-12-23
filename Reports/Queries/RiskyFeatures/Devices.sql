@@ -1,7 +1,7 @@
 /*
 Purpose:    One row per valid client device in the collection with a risky Windows feature turned on (or the one picked
-            in @Filter), highest risk and most findings first, at most 1,000.
-Parameters: @UserSIDs, @CollID, @Filter (All, or a feature key from RiskyFeatures.cte.sql)
+            in @Filter), highest risk and most findings first, at most 5,000.
+Parameters: @UserSIDs, @CollID, @Filter (All, HighRisk, or a feature key from RiskyFeatures.cte.sql)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Filter nvarchar(20) = N'All';
 Times:      InventoryAt = OPTIONAL_FEATURE.TimeStamp, the site server's local time, shown as is.
 Tier:       default
@@ -66,7 +66,7 @@ Per_device AS (
     INNER JOIN FeatureWords AS fw ON fw.FeatureKey = f.FeatureKey
     GROUP BY f.ResourceID
 )
-SELECT TOP (1000)
+SELECT TOP (5000)
     m.Device,
     CASE p.Severity WHEN 1 THEN N'High' WHEN 2 THEN N'Medium' ELSE N'Low' END AS Risk,
     p.Findings, p.Features, p.InventoryAt,
@@ -76,7 +76,7 @@ FROM Per_device AS p
 INNER JOIN #Members AS m ON m.ResourceID = p.ResourceID
 LEFT JOIN #OS AS os ON os.ResourceID = p.ResourceID
 LEFT JOIN #Usage AS u ON u.ResourceID = p.ResourceID
-WHERE @Filter = N'All' OR p.HasPicked = 1
+WHERE @Filter = N'All' OR p.HasPicked = 1 OR (@Filter = N'HighRisk' AND p.Severity = 1)
 ORDER BY p.Severity, p.Findings DESC, m.Device;
 
 DROP TABLE IF EXISTS #Members, #OS, #On, #Usage;

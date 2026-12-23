@@ -23,7 +23,7 @@
                 @{ Field = 'PendingRestart'; Caption = 'Waiting for a restart'; Target = 0; Amber = 50; LowerIsBetter = $true
                    Drill = @{ Report = 'Pending restarts'; Params = @{ CollID = '=Parameters!CollID.Value'; Show = 'Pending' } } }
                 @{ Field = 'LowDisk'; Caption = 'Under 10 GB free on C:'; Target = 0; Amber = 10; LowerIsBetter = $true
-                   Drill = @{ Report = 'Disk space'; Params = @{ CollID = '=Parameters!CollID.Value'; LowGB = '10' } } }
+                   Drill = @{ Report = 'Disk space'; Params = @{ CollID = '=Parameters!CollID.Value'; LowGB = '10'; Show = 'Low' } } }
                 @{ Field = 'NotSeen30Days'; Caption = 'Not seen in 30 days'; Target = 0; Amber = 10; LowerIsBetter = $true
                    Drill = @{ Report = 'Client health'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'NotSeen30' } } }
             )

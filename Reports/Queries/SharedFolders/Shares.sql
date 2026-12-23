@@ -42,7 +42,9 @@ CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
 
 WITH pat AS (
     SELECT LTRIM(RTRIM(ISNULL(@Folder, N''))) AS Typed,
-           N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Folder, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@Folder, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Folder, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Folder, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Folder, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 )
 SELECT TOP (5000)
     m.Device, s.Name AS ShareName, s.Path, s.Description,
@@ -56,6 +58,7 @@ INNER JOIN #Members AS m ON m.ResourceID = s.ResourceID
 LEFT JOIN #Usage AS u ON u.ResourceID = s.ResourceID
 CROSS JOIN pat
 WHERE (s.IsWindows = 0 OR @Show = N'All')
+  AND (ISNULL(@Show, N'Made') <> N'Drive' OR s.Path LIKE N'[A-Z]:\')
   AND (pat.Typed = N'' OR s.Name LIKE pat.Pattern ESCAPE N'!' OR s.Path LIKE pat.Pattern ESCAPE N'!' OR s.Description LIKE pat.Pattern ESCAPE N'!')
 ORDER BY s.IsWindows, CASE WHEN s.Path LIKE N'[A-Z]:\' THEN 0 ELSE 1 END, m.Device, s.Name;
 

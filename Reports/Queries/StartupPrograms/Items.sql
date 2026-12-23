@@ -41,7 +41,9 @@ CREATE CLUSTERED INDEX IX_Auto ON #Auto (ResourceID);
 
 WITH pat AS (
     SELECT LTRIM(RTRIM(ISNULL(@Program, N''))) AS Typed,
-           N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@Program, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Program, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Program, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 ),
 Totals AS (
     SELECT (SELECT COUNT(*) FROM #Members) AS Devices,
@@ -58,8 +60,8 @@ Grouped AS (
     CROSS JOIN pat
     WHERE pat.Typed = N''
        OR a.Program LIKE pat.Pattern ESCAPE N'!'
-       OR a.FileName LIKE pat.Pattern ESCAPE N'!'
-       OR a.Publisher LIKE pat.Pattern ESCAPE N'!'
+       OR (LEFT(pat.Typed, 1) <> N'"' AND a.FileName LIKE pat.Pattern ESCAPE N'!')
+       OR (LEFT(pat.Typed, 1) <> N'"' AND a.Publisher LIKE pat.Pattern ESCAPE N'!')
     GROUP BY a.Program, a.FileName, a.Publisher
 )
 SELECT TOP (200)

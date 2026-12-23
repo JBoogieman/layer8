@@ -1,5 +1,5 @@
 /*
-Purpose:    One row per device and service with a weak setup in the collection, at most 1,000. @Filter picks one
+Purpose:    One row per device and service with a weak setup in the collection, at most 5,000. @Filter picks one
             problem; @Program narrows to services whose name or path contains it.
 Parameters: @UserSIDs, @CollID, @Filter (All, Unquoted, UserFolder, Account), @Program (part of a service name or path, may be blank)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Filter nvarchar(20) = N'All', @Program nvarchar(200) = N'';
@@ -62,9 +62,11 @@ CREATE CLUSTERED INDEX IX_Found ON #Found (IssueKey, Name, ResourceID);
 
 WITH pat AS (
     SELECT LTRIM(RTRIM(ISNULL(@Program, N''))) AS Typed,
-           N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@Program, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Program, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Program, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 )
-SELECT TOP (1000)
+SELECT TOP (5000)
     m.Device,
     CASE f.IssueKey WHEN N'Unquoted' THEN N'Path has no quotes' WHEN N'UserFolder' THEN N'Runs from a user folder' ELSE N'Runs as an account' END AS Problem,
     ISNULL(NULLIF(f.DisplayName, N''), f.Name) AS Service,

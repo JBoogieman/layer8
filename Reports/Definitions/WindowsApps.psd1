@@ -13,7 +13,7 @@
             Query     = 'WindowsApps\Apps.sql'
             Show      = 'Tiles'
             Tiles     = @(
-                @{ Name = 'Devices'; Expr = 'Max(Fields!AllDevices.Value, "Tiles")'; Caption = 'Devices'; NoData = '-' }
+                @{ Name = 'Devices'; Expr = 'Max(Fields!AllDevices.Value, "Tiles")'; Caption = 'Devices'; NoData = '-'; Drill = @{ Report = 'Client health'; Params = @{ Filter = 'All' } } }
                 @{ Name = 'Reporting'; Expr = 'Max(Fields!Reporting.Value, "Tiles")'; Caption = 'Reporting Windows apps'; NoData = '0' }
                 @{ Name = 'OtherApps'; Expr = 'Max(Fields!OtherApps.Value, "Tiles")'; Caption = 'Apps not from Microsoft'; NoData = '0'; Drill = @{ Report = 'Windows apps'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'Other' } } }
                 @{ Name = 'DevicesConsumer'; Expr = 'Max(Fields!DevicesConsumer.Value, "Tiles")'; Caption = 'Devices with consumer apps'; NoData = '0'; Drill = @{ Report = 'Windows apps'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'Consumer' } } }
@@ -27,12 +27,12 @@
             Filter    = '=IIf(Fields!Section.Value = "App", 1, 0)'
             EmptyText = 'No apps to show for this choice.'
             Columns   = @(
-                @{ Field = 'AppName'; Header = 'App'; Width = 3.4 }
+                @{ Field = 'AppName'; Header = 'App'; Width = 3.4; Drill = @{ Self = @{ Program = '="""" & Fields!AppName.Value & """"' } } }
                 @{ Field = 'Publisher'; Header = 'Publisher'; Width = 2.2 }
                 @{ Field = 'Maker'; Header = 'From'; Width = 1.1 }
                 @{ Field = 'Consumer'; Header = 'Consumer'; Width = 1.2 }
                 @{ Field = 'Devices'; Header = 'Devices'; Width = 0.7; Format = 'N0'
-                   Drill = @{ Report = 'Windows apps'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = '=Parameters!Filter.Value'; Program = '=Fields!AppName.Value' } } }
+                   Drill = @{ Report = 'Windows apps'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = '=Parameters!Filter.Value'; Program = '="""" & Fields!AppName.Value & """"' } } }
                 @{ Field = 'Share'; Header = 'Share'; Width = 0.6; Format = '0%' }
                 @{ Field = 'Versions'; Header = 'Versions'; Width = 0.7; Format = 'N0' }
             )
@@ -41,15 +41,16 @@
             Name      = 'Devices'
             Query     = 'WindowsApps\Devices.sql'
             Heading   = '=IIf(Parameters!Program.Value = "", "Type an app name above to see its devices", "Devices with: " & Parameters!Program.Value)'
-            Note      = 'People: how many accounts on the device have the app installed; 0 means it is on the disk but nobody has it. Lists the first 1,000; pick a smaller collection for the rest.'
+            Note      = 'People: how many accounts on the device have the app installed; 0 means it is on the disk but nobody has it.'
             EmptyText = '=IIf(Parameters!Program.Value = "", "", "No device in this collection has a matching app.")'
+            Cap       = 5000
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.3
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Field = 'AppName'; Header = 'App'; Width = 3.2 }
                 @{ Field = 'Version'; Header = 'Version'; Width = 1.6 }
                 @{ Field = 'People'; Header = 'People'; Width = 0.7; Format = 'N0' }
-                @{ Field = 'OnePerson'; Header = 'One of them'; Width = 1.8 }
+                @{ Field = 'OnePerson'; Header = 'One of them'; Width = 1.8; User = $true }
                 @{ Field = 'InventoryAt'; Header = 'Inventory'; Width = 1.2; Format = 'g' }
             )
         }

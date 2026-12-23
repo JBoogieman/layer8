@@ -1,8 +1,8 @@
 /*
 Purpose:    One row per device and Microsoft product that is out of support or ending within @Days, the longest out of
-            support first, at most 1,000. @Program narrows to one product; with it set, supported ones show too.
-Parameters: @UserSIDs, @CollID, @Days (text, 365 if blank), @Program (part of a product name, may be blank)
-SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Days nvarchar(5) = N'365', @Program nvarchar(200) = N'';
+            support first, at most 5,000. @Program narrows to one product; with it set, supported ones show too.
+Parameters: @UserSIDs, @CollID, @Days (text, 365 if blank), @Program (part of a product name, may be blank), @Show (Both, Out or Soon)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Days nvarchar(5) = N'365', @Program nvarchar(200) = N'', @Show nvarchar(10) = N'Both';
 Times:      Support dates as in Products.sql.
 Tier:       default
 Notes:      Same rules as Products.sql.
@@ -64,9 +64,11 @@ CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
 
 WITH pat AS (
     SELECT LTRIM(RTRIM(ISNULL(@Program, N''))) AS Typed,
-           N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@Program, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Program, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Program, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 )
-SELECT TOP (1000)
+SELECT TOP (5000)
     m.Device, r.GroupName AS Product,
     CASE r.StatusNo WHEN 0 THEN N'Out of support' WHEN 1 THEN N'Ending soon' WHEN 2 THEN N'Supported' ELSE N'No date' END AS Status,
     r.EndDate, DATEDIFF(DAY, CAST(GETDATE() AS date), r.EndDate) AS DaysLeft,
@@ -75,7 +77,7 @@ FROM #Rows AS r
 INNER JOIN #Members AS m ON m.ResourceID = r.ResourceID
 LEFT JOIN #Usage AS u ON u.ResourceID = r.ResourceID
 CROSS JOIN pat
-WHERE (pat.Typed = N'' AND r.StatusNo <= 1)
+WHERE (pat.Typed = N'' AND r.StatusNo <= 1 AND (ISNULL(@Show, N'Both') = N'Both' OR r.StatusNo = CASE @Show WHEN N'Out' THEN 0 ELSE 1 END))
    OR (pat.Typed <> N'' AND r.GroupName LIKE pat.Pattern ESCAPE N'!')
 ORDER BY r.StatusNo, r.EndDate, r.GroupName, m.Device;
 

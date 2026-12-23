@@ -1,8 +1,8 @@
 /*
-Purpose:    The devices in the collection with the most failed application deployments, and which apps (top 500). A device
+Purpose:    The devices in the collection with the most failed application deployments, and which apps (top 5,000). A device
             failing many apps usually has a client or disk problem, not an app problem.
-Parameters: @UserSIDs, @CollID
-SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001';
+Parameters: @UserSIDs, @CollID, @ErrorCode (as Apps.sql shows it, or blank)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @ErrorCode nvarchar(20) = N'';
 Times:      none shown
 Tier:       default
 Notes:      Same rows as Apps.sql.
@@ -40,9 +40,17 @@ WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
 OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
 CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
 
-WITH Per_app AS (
-    SELECT f.MachineID, f.AppName, COUNT(DISTINCT f.AssignmentID) AS Deployments
+WITH Picked AS (
+    -- @ErrorCode as Apps.sql shows it: an installer's own exit code as it is, the rest as 0x hex.
+    SELECT f.AssignmentID, f.MachineID, f.AppName
     FROM #Fail AS f
+    WHERE ISNULL(@ErrorCode, N'') = N''
+       OR @ErrorCode = CASE WHEN f.Code IS NULL OR f.Code = 0 THEN N'(none)' WHEN f.Code < 65536 THEN CAST(f.Code AS nvarchar(10))
+                            ELSE N'0x' + RIGHT(CONVERT(nvarchar(18), CAST(f.Code AS binary(8)), 1), 8) END
+),
+Per_app AS (
+    SELECT f.MachineID, f.AppName, COUNT(DISTINCT f.AssignmentID) AS Deployments
+    FROM Picked AS f
     GROUP BY f.MachineID, f.AppName
 ),
 Per_device AS (
@@ -51,7 +59,7 @@ Per_device AS (
     FROM Per_app AS p
     GROUP BY p.MachineID
 )
-SELECT TOP (500) m.Device, d.Apps, d.Deployments, d.AppNames, NULLIF(LTRIM(RTRIM(u.TopConsoleUser0)), N'') AS TopUser
+SELECT TOP (5000) m.Device, d.Apps, d.Deployments, d.AppNames, NULLIF(LTRIM(RTRIM(u.TopConsoleUser0)), N'') AS TopUser
 FROM Per_device AS d
 INNER JOIN #Members AS m ON m.ResourceID = d.MachineID
 LEFT JOIN #Usage AS u ON u.ResourceID = d.MachineID

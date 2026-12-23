@@ -15,12 +15,12 @@
             Query = 'ConsoleCleanup\Leftovers.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Name = 'All';           Expr = 'CountRows("Leftovers")'; Caption = 'Things to look at' }
-                @{ Name = 'Collections';   Expr = 'Sum(Fields!IsCollection.Value, "Leftovers")'; Caption = 'Empty collections'; NoData = '0' }
-                @{ Name = 'Deployments';   Expr = 'Sum(Fields!IsDeployment.Value, "Leftovers")'; Caption = 'Deployments to nobody'; NoData = '0' }
-                @{ Name = 'Apps';          Expr = 'Sum(Fields!IsApp.Value, "Leftovers")'; Caption = 'Applications'; NoData = '0' }
-                @{ Name = 'Packages';      Expr = 'Sum(Fields!IsPackage.Value, "Leftovers")'; Caption = 'Packages'; NoData = '0' }
-                @{ Name = 'TaskSequences'; Expr = 'Sum(Fields!IsTaskSequence.Value, "Leftovers")'; Caption = 'Task sequences'; NoData = '0' }
+                @{ Name = 'All';           Expr = 'CountRows("Leftovers")'; Caption = 'Things to look at'; Drill = @{ Self = @{ Show = 'All' } } }
+                @{ Name = 'Collections';   Expr = 'Sum(Fields!IsCollection.Value, "Leftovers")'; Caption = 'Empty collections'; NoData = '0'; Drill = @{ Self = @{ Show = 'Collections' } } }
+                @{ Name = 'Deployments';   Expr = 'Sum(Fields!IsDeployment.Value, "Leftovers")'; Caption = 'Deployments to nobody'; NoData = '0'; Drill = @{ Self = @{ Show = 'Deployments' } } }
+                @{ Name = 'Apps';          Expr = 'Sum(Fields!IsApp.Value, "Leftovers")'; Caption = 'Applications'; NoData = '0'; Drill = @{ Self = @{ Show = 'Apps' } } }
+                @{ Name = 'Packages';      Expr = 'Sum(Fields!IsPackage.Value, "Leftovers")'; Caption = 'Packages'; NoData = '0'; Drill = @{ Self = @{ Show = 'Packages' } } }
+                @{ Name = 'TaskSequences'; Expr = 'Sum(Fields!IsTaskSequence.Value, "Leftovers")'; Caption = 'Task sequences'; NoData = '0'; Drill = @{ Self = @{ Show = 'TaskSequences' } } }
             )
         }
         @{

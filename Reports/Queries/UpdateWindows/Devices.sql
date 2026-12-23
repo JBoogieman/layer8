@@ -1,8 +1,8 @@
 /*
 Purpose:    One row per device in the collection: which maintenance windows decide when it installs updates, and
             whether they work: no window, only windows that are over, windows too short, or fine.
-Parameters: @UserSIDs, @CollID, @MinMinutes (text; a window shorter than this counts as too short, 120 if blank)
-SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @MinMinutes nvarchar(5) = N'120';
+Parameters: @UserSIDs, @CollID, @MinMinutes (text; a window shorter than this counts as too short, 120 if blank), @WindowColl (a collection ID, or blank)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @MinMinutes nvarchar(5) = N'120', @WindowColl nvarchar(8) = N'';
 Times:      A window's StartTime is UTC when IsGMT is set, else the device's own local time; compared with
             GETUTCDATE() or GETDATE() to match. Nothing is shown as a time here.
 Tier:       default
@@ -70,7 +70,7 @@ WITH Per_device AS (
     GROUP BY p.ResourceID
 ),
 Judged AS (
-    SELECT m.Device, m.OsName, ISNULL(p.Windows, 0) AS Windows, p.LongestMinutes, p.UseType, p.Names,
+    SELECT m.ResourceID, m.Device, m.OsName, ISNULL(p.Windows, 0) AS Windows, p.LongestMinutes, p.UseType, p.Names,
            CASE
                WHEN p.ResourceID IS NULL            THEN N'No window'
                WHEN p.Coming = 0                    THEN N'All over'
@@ -97,7 +97,9 @@ SELECT
     CASE WHEN j.Status = N'No window' THEN 1 ELSE 0 END AS IsNone,
     CASE WHEN j.Status = N'All over' THEN 1 ELSE 0 END AS IsOver,
     CASE WHEN j.Status = N'Too short' THEN 1 ELSE 0 END AS IsShort,
-    CASE WHEN j.Status = N'OK' THEN 1 ELSE 0 END AS IsOk
+    CASE WHEN j.Status = N'OK' THEN 1 ELSE 0 END AS IsOk,
+    -- In the collection whose window was clicked (that window may be one that doesn't count for updates).
+    CASE WHEN EXISTS (SELECT 1 FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS w WHERE w.CollectionID = @WindowColl AND w.ResourceID = j.ResourceID) THEN 1 ELSE 0 END AS InWindowColl
 FROM Judged AS j
 ORDER BY CASE j.Status WHEN N'All over' THEN 0 WHEN N'Too short' THEN 1 WHEN N'No window' THEN 2 ELSE 3 END, j.Device;
 

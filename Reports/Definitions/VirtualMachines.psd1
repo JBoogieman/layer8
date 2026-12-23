@@ -6,7 +6,7 @@
         @{ Name = 'IdleDays'; Prompt = 'Quiet means'; Default = '30'
            Values = @(@('14', 'No contact for 14 days'), @('30', 'No contact for 30 days'), @('60', 'No contact for 60 days'), @('90', 'No contact for 90 days')) }
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'All'
-           Values = @(@('All', 'Every virtual machine'), @('Quiet', 'Quiet ones')) }
+           Values = @(@('All', 'Every virtual machine'), @('Servers', 'Servers'), @('Desktops', 'Desktops'), @('Quiet', 'Quiet ones')) }
     )
     DataSets    = @(
         @{
@@ -14,10 +14,10 @@
             Query = 'VirtualMachines\Devices.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Name = 'Devices';  Expr = 'CountRows("Devices")'; Caption = 'Virtual machines' }
-                @{ Name = 'Servers';  Expr = 'Sum(Fields!IsServer.Value, "Devices")'; Caption = 'Servers' }
-                @{ Name = 'Desktops'; Expr = 'Sum(Fields!IsDesktop.Value, "Devices")'; Caption = 'Desktops' }
-                @{ Name = 'Quiet';    Expr = 'Sum(Fields!IsQuiet.Value, "Devices")'; Caption = 'Quiet'; Target = 0; Amber = 25; LowerIsBetter = $true }
+                @{ Name = 'Devices';  Expr = 'CountRows("Devices")'; Caption = 'Virtual machines'; Drill = @{ Self = @{ Show = 'All' } } }
+                @{ Name = 'Servers';  Expr = 'Sum(Fields!IsServer.Value, "Devices")'; Caption = 'Servers'; Drill = @{ Self = @{ Show = 'Servers' } } }
+                @{ Name = 'Desktops'; Expr = 'Sum(Fields!IsDesktop.Value, "Devices")'; Caption = 'Desktops'; Drill = @{ Self = @{ Show = 'Desktops' } } }
+                @{ Name = 'Quiet';    Expr = 'Sum(Fields!IsQuiet.Value, "Devices")'; Caption = 'Quiet'; Target = 0; Amber = 25; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'Quiet' } } }
                 @{ Name = 'Cpus';     Expr = 'Sum(Fields!Cpus.Value, "Devices")'; Caption = 'Processors given out' }
                 @{ Name = 'Ram';      Expr = 'Sum(Fields!RamGB.Value, "Devices")'; Caption = 'Memory given out'; Suffix = ' GB' }
             )
@@ -28,7 +28,7 @@
             Show      = 'Grouped'
             Heading   = 'Platforms, hosts and machines'
             Note      = 'Click a platform for its hosts, and a host for its machines.'
-            Filter    = '=IIf(Parameters!Show.Value = "Quiet", Fields!IsQuiet.Value, 1)'
+            Filter    = '=IIf(Parameters!Show.Value = "Servers", Fields!IsServer.Value, IIf(Parameters!Show.Value = "Desktops", Fields!IsDesktop.Value, IIf(Parameters!Show.Value = "Quiet", Fields!IsQuiet.Value, 1)))'
             EmptyText = 'No virtual machine in this collection fits.'
             Groups    = @(@{ Field = 'Platform'; Sort = '=Count(Fields!Device.Value)'; Descending = $true }, @{ Field = 'HostName' })
             DetailSort = '=Fields!Device.Value'

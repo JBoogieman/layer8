@@ -6,7 +6,8 @@
         @{ Name = 'MinMinutes'; Prompt = 'Shortest useful window'; Default = '120'
            Values = @(@('60', '1 hour'), @('90', '1.5 hours'), @('120', '2 hours'), @('180', '3 hours'), @('240', '4 hours')) }
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Problems'
-           Values = @(@('Problems', 'All over or too short'), @('None', 'No window'), @('All', 'All devices')) }
+           Values = @(@('Problems', 'All over or too short'), @('Ok', 'With a useful window'), @('Over', 'All over'), @('Short', 'Too short'), @('None', 'No window'), @('All', 'All devices')) }
+        @{ Name = 'WindowColl'; Prompt = 'Window on collection ID (blank for all)'; Default = ''; AllowBlank = $true }
     )
     DataSets    = @(
         @{
@@ -14,11 +15,11 @@
             Query = 'UpdateWindows\Devices.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Name = 'Devices'; Expr = 'CountRows("Devices")'; Caption = 'Devices' }
-                @{ Name = 'Ok';      Expr = 'Sum(Fields!IsOk.Value, "Devices")'; Caption = 'With a useful window' }
-                @{ Name = 'Over';    Expr = 'Sum(Fields!IsOver.Value, "Devices")'; Caption = 'All over'; Target = 0; Amber = 10; LowerIsBetter = $true }
-                @{ Name = 'Short';   Expr = 'Sum(Fields!IsShort.Value, "Devices")'; Caption = 'Too short'; Target = 0; Amber = 10; LowerIsBetter = $true }
-                @{ Name = 'None';    Expr = 'Sum(Fields!IsNone.Value, "Devices")'; Caption = 'No window' }
+                @{ Name = 'Devices'; Expr = 'CountRows("Devices")'; Caption = 'Devices'; Drill = @{ Self = @{ Show = 'All'; WindowColl = '' } } }
+                @{ Name = 'Ok';      Expr = 'Sum(Fields!IsOk.Value, "Devices")'; Caption = 'With a useful window'; Drill = @{ Self = @{ Show = 'Ok'; WindowColl = '' } } }
+                @{ Name = 'Over';    Expr = 'Sum(Fields!IsOver.Value, "Devices")'; Caption = 'All over'; Target = 0; Amber = 10; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'Over'; WindowColl = '' } } }
+                @{ Name = 'Short';   Expr = 'Sum(Fields!IsShort.Value, "Devices")'; Caption = 'Too short'; Target = 0; Amber = 10; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'Short'; WindowColl = '' } } }
+                @{ Name = 'None';    Expr = 'Sum(Fields!IsNone.Value, "Devices")'; Caption = 'No window'; Drill = @{ Self = @{ Show = 'None'; WindowColl = '' } } }
             )
         }
         @{
@@ -27,21 +28,21 @@
             Heading   = 'Windows that reach these devices'
             EmptyText = 'No maintenance window reaches a device in this collection.'
             Columns   = @(
-                @{ Field = 'WindowName';     Header = 'Window';        Width = 1.5 }
+                @{ Field = 'WindowName';     Header = 'Window';        Width = 1.5; Drill = @{ Self = @{ Show = 'All'; WindowColl = '=Fields!CollectionID.Value' } } }
                 @{ Field = 'CollectionName'; Header = 'On collection'; Width = 1.8 }
                 @{ Field = 'WindowType';     Header = 'For';           Width = 1.2 }
                 @{ Field = 'Status';         Header = 'Status';        Width = 0.8 }
                 @{ Field = 'Schedule';       Header = 'Schedule';      Width = 2.3 }
                 @{ Field = 'Clock';          Header = 'Clock';         Width = 0.85 }
                 @{ Field = 'Hours';          Header = 'Hours';         Format = 'N1'; Width = 0.6 }
-                @{ Field = 'Devices';        Header = 'Devices';       Format = 'N0'; Width = 0.7 }
+                @{ Field = 'Devices';        Header = 'Devices';       Format = 'N0'; Width = 0.7; Drill = @{ Self = @{ Show = 'All'; WindowColl = '=Fields!CollectionID.Value' } } }
             )
         }
         @{
             Name      = 'List'
             Source    = 'Devices'
-            Heading   = 'Devices'
-            Filter    = '=IIf(Parameters!Show.Value = "All", 1, IIf(Parameters!Show.Value = "None", Fields!IsNone.Value, Fields!IsOver.Value + Fields!IsShort.Value))'
+            Heading   = '="Devices" & IIf(Parameters!WindowColl.Value = "", "", " in collection " & Parameters!WindowColl.Value)'
+            Filter    = '=IIf(Parameters!WindowColl.Value = "" Or Fields!InWindowColl.Value = 1, IIf(Parameters!Show.Value = "Problems", Fields!IsOver.Value + Fields!IsShort.Value, IIf(Parameters!Show.Value = "Ok", Fields!IsOk.Value, IIf(Parameters!Show.Value = "Over", Fields!IsOver.Value, IIf(Parameters!Show.Value = "Short", Fields!IsShort.Value, IIf(Parameters!Show.Value = "None", Fields!IsNone.Value, 1))))), 0)'
             EmptyText = 'No device in this collection fits.'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.4

@@ -111,6 +111,7 @@ BEGIN
         CASE WHEN x.rn = 1 THEN 1 ELSE 0 END AS IsFirst,
         CASE WHEN x.rn = 1 THEN x.HasScreen ELSE 0 END AS IsReporting,
         CASE WHEN x.rn = 1 AND x.Externals >= 2 THEN 1 ELSE 0 END AS HasTwo,
+        CASE WHEN x.IsExternal = 1 AND x.Externals >= 2 THEN 1 ELSE 0 END AS IsOneOfTwo,
         CASE WHEN x.IsExternal = 1 AND x.MadeIn BETWEEN 1990 AND YEAR(GETDATE()) THEN YEAR(GETDATE()) - x.MadeIn END AS ExternalAge
     FROM Counted AS x
     ORDER BY x.Maker, x.Monitor, x.Device;
@@ -119,7 +120,7 @@ ELSE
 BEGIN
     SELECT m.Device, ISNULL(mn.Model, N'Unknown') AS DeviceModel, 0 AS HasScreen, 0 AS IsBuiltIn, CAST(NULL AS nvarchar(100)) AS Maker,
         CAST(NULL AS nvarchar(100)) AS Monitor, CAST(NULL AS nvarchar(100)) AS Serial, CAST(NULL AS int) AS MadeIn, CAST(NULL AS int) AS Age,
-        CAST(NULL AS datetime) AS Inventoried, 0 AS IsExternal, 1 AS IsFirst, 0 AS IsReporting, 0 AS HasTwo,
+        CAST(NULL AS datetime) AS Inventoried, 0 AS IsExternal, 1 AS IsFirst, 0 AS IsReporting, 0 AS HasTwo, 0 AS IsOneOfTwo,
         CAST(NULL AS int) AS ExternalAge
     FROM #Members AS m
     LEFT JOIN #Models AS mn ON mn.ResourceID = m.ResourceID

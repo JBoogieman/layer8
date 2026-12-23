@@ -13,7 +13,7 @@
             Query = 'StoppedServices\Services.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Name = 'Devices';  Expr = 'First(Fields!AllDevices.Value, "Services")'; Caption = 'Devices' }
+                @{ Name = 'Devices';  Expr = 'First(Fields!AllDevices.Value, "Services")'; Caption = 'Devices'; Drill = @{ Report = 'Client health'; Params = @{ Filter = 'All' } } }
                 @{ Name = 'WithData'; Expr = 'First(Fields!DevicesWithData.Value, "Services")'; Caption = 'Reporting service states' }
                 @{ Name = 'Listed';   Expr = 'Count(Fields!HasRow.Value, "Services")'; Caption = 'Services listed' }
                 @{ Name = 'Stopped';  Expr = 'Sum(Fields!Stopped.Value, "Services")'; Caption = 'Times one was stopped'; NoData = '0' }
@@ -27,9 +27,9 @@
             Filter    = '=IIf(IsNothing(Fields!HasRow.Value), 0, 1)'
             EmptyText = '=IIf(First(Fields!DevicesWithData.Value, "Services") > 0, "None stopped that match.", "No service states reported. Tick State under Services in Default Client Settings > Hardware Inventory > Set Classes, then wait for the next hardware inventory.")'
             Columns   = @(
-                @{ Field = 'Service';      Header = 'Service';           Width = 3.4 }
+                @{ Field = 'Service';      Header = 'Service';           Width = 3.4; Drill = @{ Self = @{ Service = '="""" & Fields!Name.Value & """"' } } }
                 @{ Field = 'Name';         Header = 'Short name';        Width = 2.2 }
-                @{ Field = 'Stopped';      Header = 'Stopped on';        Format = 'N0'; Width = 0.9 }
+                @{ Field = 'Stopped';      Header = 'Stopped on';        Format = 'N0'; Width = 0.9; Drill = @{ Self = @{ Service = '="""" & Fields!Name.Value & """"' } } }
                 @{ Field = 'Devices';      Header = 'Devices with it';   Format = 'N0'; Width = 1.0 }
                 @{ Field = 'RunningShare'; Header = 'Running on';        Format = '0.0%'; Width = 0.9 }
             )
@@ -38,7 +38,7 @@
             Name      = 'Devices'
             Query     = 'StoppedServices\Devices.sql'
             Heading   = 'By device, the most stopped first'
-            Note      = 'At most 5,000 rows. Pick a smaller collection or type a service name to see the rest.'
+            Cap       = 5000
             EmptyText = 'No devices to show.'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.4

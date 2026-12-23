@@ -5,6 +5,8 @@
     Parameters  = @(
         @{ Name = 'IdleDays'; Prompt = 'Recent means the last'; Default = '30'
            Values = @(@('7', '7 days'), @('14', '14 days'), @('30', '30 days'), @('60', '60 days'), @('90', '90 days')) }
+        @{ Name = 'Show'; Prompt = 'Show'; Default = 'All'
+           Values = @(@('All', 'All devices'), @('InUse', 'In use'), @('Unused', 'Unused (to reclaim)'), @('NotSeen', 'Not seen'), @('Unknown', 'No sign-in data')) }
     )
     DataSets    = @(
         @{
@@ -13,12 +15,13 @@
             Show      = 'Grouped'
             Heading   = 'By model'
             EmptyText = 'No devices with a ConfigMgr client in this collection.'
+            Filter    = '=IIf(Parameters!Show.Value = "InUse", Fields!IsInUse.Value, IIf(Parameters!Show.Value = "Unused", Fields!IsUnused.Value, IIf(Parameters!Show.Value = "NotSeen", Fields!IsNotSeen.Value, IIf(Parameters!Show.Value = "Unknown", 1 - Fields!IsInUse.Value - Fields!IsUnused.Value - Fields!IsNotSeen.Value, 1))))'
             Tiles     = @(
-                @{ Name = 'Devices';  Expr = 'CountRows("Devices")'; Caption = 'Devices' }
-                @{ Name = 'InUse';    Expr = 'Sum(Fields!IsInUse.Value, "Devices")'; Caption = 'In use' }
-                @{ Name = 'Unused';   Expr = 'Sum(Fields!IsUnused.Value, "Devices")'; Caption = 'Unused (to reclaim)' }
-                @{ Name = 'NotSeen';  Expr = 'Sum(Fields!IsNotSeen.Value, "Devices")'; Caption = 'Not seen' }
-                @{ Name = 'Unknown';  Expr = 'CountRows("Devices") - Sum(Fields!IsInUse.Value, "Devices") - Sum(Fields!IsUnused.Value, "Devices") - Sum(Fields!IsNotSeen.Value, "Devices")'; Caption = 'No sign-in data' }
+                @{ Name = 'Devices';  Expr = 'CountRows("Devices")'; Caption = 'Devices'; Drill = @{ Self = @{ Show = 'All' } } }
+                @{ Name = 'InUse';    Expr = 'Sum(Fields!IsInUse.Value, "Devices")'; Caption = 'In use'; Drill = @{ Self = @{ Show = 'InUse' } } }
+                @{ Name = 'Unused';   Expr = 'Sum(Fields!IsUnused.Value, "Devices")'; Caption = 'Unused (to reclaim)'; Drill = @{ Self = @{ Show = 'Unused' } } }
+                @{ Name = 'NotSeen';  Expr = 'Sum(Fields!IsNotSeen.Value, "Devices")'; Caption = 'Not seen'; Drill = @{ Self = @{ Show = 'NotSeen' } } }
+                @{ Name = 'Unknown';  Expr = 'CountRows("Devices") - Sum(Fields!IsInUse.Value, "Devices") - Sum(Fields!IsUnused.Value, "Devices") - Sum(Fields!IsNotSeen.Value, "Devices")'; Caption = 'No sign-in data'; Drill = @{ Self = @{ Show = 'Unknown' } } }
             )
             Groups    = @(
                 @{ Field = 'Family' }
@@ -38,7 +41,7 @@
                 @{ Field = 'CFreeGB';  Header = 'C: free GB'; Agg = '=IIf(IsNothing(Min(Fields!CFreeGB.Value)), Nothing, "min " & Format(Min(Fields!CFreeGB.Value), "0.0"))'; Format = '0.0'; Width = 0.8 }
                 @{ Field = 'BiosVersion'; Header = 'BIOS'; Agg = 'One'; Width = 1.0 }
                 @{ Field = 'LastSignIn'; Header = 'Last sign-in'; Agg = 'Max'; Format = 'd'; Width = 0.8 }
-                @{ Field = 'TopUser';  Header = 'Top user'; Width = 1.0 }
+                @{ Field = 'TopUser';  Header = 'Top user'; Width = 1.0; User = $true }
             )
             ExtraFields = @('Status', 'Serial', 'Manufacturer', 'LastActive', 'Virtual', 'IdleDaysUsed')
         }

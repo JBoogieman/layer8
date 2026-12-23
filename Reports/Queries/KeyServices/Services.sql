@@ -30,8 +30,10 @@ SELECT x.ResourceID, x.Name0 AS Name, x.StartMode0 AS StartMode, x.TimeStamp
 INTO #Svc
 FROM dbo.fn_rbac_GS_SERVICE(@UserSIDs) AS x
 WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
-  AND x.Name0 IN (N'CcmExec', N'Winmgmt', N'gpsvc', N'Schedule', N'mpssvc', N'WinDefend', N'EventLog', N'CryptSvc', N'wuauserv',
-                  N'UsoSvc', N'BITS', N'TrustedInstaller', N'msiserver', N'W32Time', N'Dnscache', N'LanmanWorkstation', N'Netlogon')
+  -- Not a plain IN: with that, SQL Server looks devices up one by one for a limited admin and takes 17 s at 24,500 devices instead of 3.
+  AND CHARINDEX(N'|' + LOWER(x.Name0) COLLATE Latin1_General_BIN2 + N'|',
+      N'|ccmexec|winmgmt|gpsvc|schedule|mpssvc|windefend|eventlog|cryptsvc|wuauserv'
+    + N'|usosvc|bits|trustedinstaller|msiserver|w32time|dnscache|lanmanworkstation|netlogon|') > 0
 OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
 CREATE CLUSTERED INDEX IX_Svc ON #Svc (ResourceID);
 

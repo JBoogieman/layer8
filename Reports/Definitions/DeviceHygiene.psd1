@@ -14,11 +14,11 @@
             Query = 'DeviceHygiene\Records.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Name = 'Records';   Expr = 'CountRows("Records")'; Caption = 'Records with an issue'; Target = 0; Amber = 100; LowerIsBetter = $true }
-                @{ Name = 'NoClient';  Expr = 'Sum(Fields!IsNoClient.Value, "Records")'; Caption = 'No client' }
-                @{ Name = 'Dupes';     Expr = 'Sum(Fields!IsDuplicate.Value, "Records")'; Caption = 'Duplicate name or serial' }
-                @{ Name = 'Stale';     Expr = 'Sum(Fields!IsStale.Value, "Records")'; Caption = 'Inactive or no contact' }
-                @{ Name = 'Obsolete';  Expr = 'Sum(Fields!IsObsolete.Value, "Records")'; Caption = 'Obsolete or decommissioned' }
+                @{ Name = 'Records';   Expr = 'CountRows("Records")'; Caption = 'Records with an issue'; Target = 0; Amber = 100; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'All' } } }
+                @{ Name = 'NoClient';  Expr = 'Sum(Fields!IsNoClient.Value, "Records")'; Caption = 'No client'; Drill = @{ Self = @{ Show = 'NoClient' } } }
+                @{ Name = 'Dupes';     Expr = 'Sum(Fields!IsDuplicate.Value, "Records")'; Caption = 'Duplicate name or serial'; Drill = @{ Self = @{ Show = 'Duplicates' } } }
+                @{ Name = 'Stale';     Expr = 'Sum(Fields!IsStale.Value, "Records")'; Caption = 'Inactive or no contact'; Drill = @{ Self = @{ Show = 'Stale' } } }
+                @{ Name = 'Obsolete';  Expr = 'Sum(Fields!IsObsolete.Value, "Records")'; Caption = 'Obsolete or decommissioned'; Drill = @{ Self = @{ Show = 'Obsolete' } } }
             )
         }
         @{
@@ -29,7 +29,7 @@
             EmptyText = 'No record in this collection has this issue.'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.2
-                   Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
+                   Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value'; RecordID = '=Fields!ResourceID.Value & ""' } } }
                 @{ Field = 'Issues';      Header = 'Issues';        Width = 2.6 }
                 @{ Field = 'LastActive';  Header = 'Last active';   Format = 'g'; Width = 1.05 }
                 @{ Field = 'ADLastLogon'; Header = 'AD sign-in';    Format = 'd'; Width = 0.8 }

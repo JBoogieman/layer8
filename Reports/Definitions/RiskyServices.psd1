@@ -13,7 +13,7 @@
             Query     = 'RiskyServices\Services.sql'
             Show      = 'Tiles'
             Tiles     = @(
-                @{ Name = 'Devices'; Expr = 'Max(Fields!AllDevices.Value, "Tiles")'; Caption = 'Devices'; NoData = '-' }
+                @{ Name = 'Devices'; Expr = 'Max(Fields!AllDevices.Value, "Tiles")'; Caption = 'Devices'; NoData = '-'; Drill = @{ Report = 'Client health'; Params = @{ Filter = 'All' } } }
                 @{ Name = 'Reporting'; Expr = 'Max(Fields!Reporting.Value, "Tiles")'; Caption = 'Reporting services'; NoData = '0' }
                 @{ Name = 'UserFolder'; Expr = 'Max(Fields!UserFolder.Value, "Tiles")'; Caption = 'Service in a user folder'; Target = 0; Amber = 2; LowerIsBetter = $true; NoData = 'no data'; Drill = @{ Report = 'Risky services'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'UserFolder' } } }
                 @{ Name = 'Unquoted'; Expr = 'Max(Fields!Unquoted.Value, "Tiles")'; Caption = 'Path without quotes'; Target = 0; Amber = 10; LowerIsBetter = $true; NoData = 'no data'; Drill = @{ Report = 'Risky services'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'Unquoted' } } }
@@ -32,7 +32,7 @@
                 @{ Field = 'Service'; Header = 'Service'; Width = 2.3 }
                 @{ Field = 'Name'; Header = 'Name'; Width = 1.3 }
                 @{ Field = 'Devices'; Header = 'Devices'; Width = 0.7; Format = 'N0'
-                   Drill = @{ Report = 'Risky services'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = '=Fields!IssueKey.Value'; Program = '=Fields!Name.Value' } } }
+                   Drill = @{ Report = 'Risky services'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = '=Fields!IssueKey.Value'; Program = '="""" & Fields!Name.Value & """"' } } }
                 @{ Field = 'Detail'; Header = 'Path or account'; Width = 4.2 }
             )
         }
@@ -40,8 +40,9 @@
             Name      = 'Devices'
             Query     = 'RiskyServices\Devices.sql'
             Heading   = 'Devices'
-            Note      = 'One row per device and service. Lists the first 1,000; pick a smaller collection for the rest.'
+            Note      = 'One row per device and service.'
             EmptyText = 'No device in this collection has a matching service.'
+            Cap       = 5000
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.3
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }

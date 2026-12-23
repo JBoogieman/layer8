@@ -1,8 +1,10 @@
 /*
 Purpose:    With @Program set: one row per device in the collection and matching add-in. Blank: the devices where an add-in
-            crashed or failed to load. At most 1,000 rows, most trouble first.
-Parameters: @UserSIDs, @CollID, @Program (part of an add-in or company name, may be blank)
-SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Program nvarchar(200) = N'';
+            crashed or failed to load. At most 5,000 rows, most trouble first.
+Parameters: @UserSIDs, @CollID, @Program (part of an add-in or company name, may be blank), @App (one Office app, or blank),
+            @Filter (Slow = blank @Program lists the slow ones instead)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Program nvarchar(200) = N'', @App nvarchar(100) = N'',
+            @Filter nvarchar(20) = N'Other';
 Times:      InventoryAt = OFFICE_ADDIN.TimeStamp, the site server's local time, shown as is.
 Tier:       default
 Notes:      Same names as Addins.sql. @Program is matched as plain text: % _ and [ in it are escaped.
@@ -42,9 +44,11 @@ CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
 
 WITH pat AS (
     SELECT LTRIM(RTRIM(ISNULL(@Program, N''))) AS Typed,
-           N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@Program, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Program, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Program, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 )
-SELECT TOP (1000)
+SELECT TOP (5000)
     m.Device, a.Addin, a.OfficeApp, a.Company, a.Version,
     CASE a.LoadBehavior WHEN 3 THEN N'Yes' ELSE N'No' END AS StartsWithOffice,
     a.Crashes, a.LoadFails, CAST(a.LoadMs / 1000.0 AS decimal(9, 1)) AS LoadSeconds, a.TimeStamp AS InventoryAt,
@@ -53,8 +57,10 @@ FROM #Addins AS a
 INNER JOIN #Members AS m ON m.ResourceID = a.ResourceID
 LEFT JOIN #Usage AS u ON u.ResourceID = a.ResourceID
 CROSS JOIN pat
-WHERE (pat.Typed = N'' AND (a.Crashes > 0 OR a.LoadFails > 0))
-   OR (pat.Typed <> N'' AND (a.Addin LIKE pat.Pattern ESCAPE N'!' OR a.Company LIKE pat.Pattern ESCAPE N'!'))
+WHERE (pat.Typed = N'' AND @Filter <> N'Slow' AND (a.Crashes > 0 OR a.LoadFails > 0))
+   OR (pat.Typed = N'' AND @Filter = N'Slow' AND a.LoadMs >= 1000)
+   OR (pat.Typed <> N'' AND (a.Addin LIKE pat.Pattern ESCAPE N'!' OR (LEFT(pat.Typed, 1) <> N'"' AND a.Company LIKE pat.Pattern ESCAPE N'!'))
+       AND (ISNULL(@App, N'') = N'' OR a.OfficeApp = @App))
 ORDER BY a.Crashes DESC, a.LoadFails DESC, m.Device, a.Addin;
 
 DROP TABLE IF EXISTS #Members, #Addins, #Usage;

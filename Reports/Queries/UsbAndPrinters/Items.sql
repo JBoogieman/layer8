@@ -59,7 +59,9 @@ WHERE i.IsPlain = 0 OR @Show = N'All';
 
 WITH pat AS (
     SELECT LTRIM(RTRIM(ISNULL(@Item, N''))) AS Typed,
-           N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Item, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@Item, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Item, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Item, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Item, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
 ),
 Totals AS (
     SELECT (SELECT COUNT(*) FROM #Members) AS Devices,
@@ -71,7 +73,7 @@ Grouped AS (
     SELECT TOP (300) i.Kind, i.Item, MAX(i.Maker) AS Maker, COUNT(DISTINCT i.ResourceID) AS Devices
     FROM #Items AS i
     CROSS JOIN pat
-    WHERE (pat.Typed = N'' OR i.Item LIKE pat.Pattern ESCAPE N'!' OR i.Maker LIKE pat.Pattern ESCAPE N'!' OR i.Detail LIKE pat.Pattern ESCAPE N'!')
+    WHERE (pat.Typed = N'' OR i.Item LIKE pat.Pattern ESCAPE N'!' OR (LEFT(pat.Typed, 1) <> N'"' AND i.Maker LIKE pat.Pattern ESCAPE N'!') OR (LEFT(pat.Typed, 1) <> N'"' AND i.Detail LIKE pat.Pattern ESCAPE N'!'))
     GROUP BY i.Kind, i.Item
     ORDER BY COUNT(DISTINCT i.ResourceID) DESC, i.Kind, i.Item
 )

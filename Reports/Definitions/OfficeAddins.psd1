@@ -4,8 +4,9 @@
     Description = 'Add-ins in Office on the devices in the collection: how many devices have each one, which crash, fail to load or slow Office down, and where people still open files with macros. Type a name for its devices.'
     Parameters  = @(
         @{ Name = 'Filter'; Prompt = 'Show add-ins'; Default = 'Other'
-           Values = @(@('Other', 'Not from Microsoft'), @('Problems', 'With crashes, failures or slow starts'), @('All', 'All add-ins')) }
+           Values = @(@('Other', 'Not from Microsoft'), @('Problems', 'With crashes, failures or slow starts'), @('Slow', 'Over 1 second to load'), @('All', 'All add-ins')) }
         @{ Name = 'Program'; Prompt = 'Add-in or company contains (device list)'; Default = ''; AllowBlank = $true }
+        @{ Name = 'App'; Prompt = 'Office app (blank for all)'; Default = ''; AllowBlank = $true }
     )
     DataSets    = @(
         @{
@@ -13,11 +14,11 @@
             Query     = 'OfficeAddins\Addins.sql'
             Show      = 'Tiles'
             Tiles     = @(
-                @{ Name = 'Devices'; Expr = 'Max(Fields!AllDevices.Value, "Tiles")'; Caption = 'Devices'; NoData = '-' }
+                @{ Name = 'Devices'; Expr = 'Max(Fields!AllDevices.Value, "Tiles")'; Caption = 'Devices'; NoData = '-'; Drill = @{ Report = 'Client health'; Params = @{ Filter = 'All' } } }
                 @{ Name = 'Reporting'; Expr = 'Max(Fields!Reporting.Value, "Tiles")'; Caption = 'Reporting add-ins'; NoData = '0' }
-                @{ Name = 'OtherAddins'; Expr = 'Max(Fields!OtherAddins.Value, "Tiles")'; Caption = 'Add-ins not from Microsoft'; NoData = '0' }
-                @{ Name = 'DevicesProblem'; Expr = 'Max(Fields!DevicesProblem.Value, "Tiles")'; Caption = 'With an add-in crash or failure'; Target = 0; Amber = 5; LowerIsBetter = $true; NoData = 'no data' }
-                @{ Name = 'DevicesSlow'; Expr = 'Max(Fields!DevicesSlow.Value, "Tiles")'; Caption = 'With an add-in over 1 second'; NoData = 'no data' }
+                @{ Name = 'OtherAddins'; Expr = 'Max(Fields!OtherAddins.Value, "Tiles")'; Caption = 'Add-ins not from Microsoft'; NoData = '0'; Drill = @{ Self = @{ Filter = 'Other'; Program = ''; App = '' } } }
+                @{ Name = 'DevicesProblem'; Expr = 'Max(Fields!DevicesProblem.Value, "Tiles")'; Caption = 'With an add-in crash or failure'; Target = 0; Amber = 5; LowerIsBetter = $true; NoData = 'no data'; Drill = @{ Self = @{ Filter = 'Problems'; Program = ''; App = '' } } }
+                @{ Name = 'DevicesSlow'; Expr = 'Max(Fields!DevicesSlow.Value, "Tiles")'; Caption = 'With an add-in over 1 second'; NoData = 'no data'; Drill = @{ Self = @{ Filter = 'Slow'; Program = ''; App = '' } } }
                 @{ Name = 'DevicesMacros'; Expr = 'Max(Fields!DevicesMacros.Value, "Tiles")'; Caption = 'Opening files with macros'; NoData = 'no data' }
             )
         }
@@ -29,11 +30,11 @@
             Filter    = '=IIf(Fields!Section.Value = "Addin", 1, 0)'
             EmptyText = 'No add-ins to show for this choice.'
             Columns   = @(
-                @{ Field = 'Addin'; Header = 'Add-in'; Width = 2.5 }
+                @{ Field = 'Addin'; Header = 'Add-in'; Width = 2.5; Drill = @{ Self = @{ App = '=Fields!OfficeApp.Value'; Program = '="""" & Fields!Addin.Value & """"' } } }
                 @{ Field = 'OfficeApp'; Header = 'App'; Width = 0.9 }
                 @{ Field = 'Company'; Header = 'Company'; Width = 1.6 }
                 @{ Field = 'Devices'; Header = 'Devices'; Width = 0.7; Format = 'N0'
-                   Drill = @{ Report = 'Office add-ins'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = '=Parameters!Filter.Value'; Program = '=Fields!Addin.Value' } } }
+                   Drill = @{ Report = 'Office add-ins'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = '=Parameters!Filter.Value'; App = '=Fields!OfficeApp.Value'; Program = '="""" & Fields!Addin.Value & """"' } } }
                 @{ Field = 'StartsWithOffice'; Header = 'Starts with Office'; Width = 1.1; Format = 'N0' }
                 @{ Field = 'Versions'; Header = 'Versions'; Width = 0.7; Format = 'N0' }
                 @{ Field = 'Crashes'; Header = 'Crashes'; Width = 0.7; Format = 'N0' }
@@ -58,9 +59,10 @@
         @{
             Name      = 'Devices'
             Query     = 'OfficeAddins\Devices.sql'
-            Heading   = '=IIf(Parameters!Program.Value = "", "Devices where an add-in crashed or failed to load", "Devices with: " & Parameters!Program.Value)'
-            Note      = 'Most trouble first. Lists the first 1,000; pick a smaller collection for the rest.'
+            Heading   = '=IIf(Parameters!Program.Value = "", IIf(Parameters!Filter.Value = "Slow", "Devices with an add-in over 1 second", "Devices where an add-in crashed or failed to load"), "Devices with: " & Parameters!Program.Value)'
+            Note      = 'Most trouble first.'
             EmptyText = 'No device to list.'
+            Cap       = 5000
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.3
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
@@ -71,7 +73,7 @@
                 @{ Field = 'Crashes'; Header = 'Crashes'; Width = 0.6; Format = 'N0' }
                 @{ Field = 'LoadFails'; Header = 'Load failures'; Width = 0.7; Format = 'N0' }
                 @{ Field = 'LoadSeconds'; Header = 'Load time (s)'; Width = 0.7; Format = '0.0' }
-                @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.5 }
+                @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.5; User = $true }
             )
         }
     )
