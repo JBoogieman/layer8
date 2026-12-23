@@ -1,7 +1,7 @@
 # Restarts and uptime: how long devices go between restarts. Build-Layer8Reports.ps1 turns this into Rdl\Restarts and uptime.rdl.
 @{
     Name        = 'Restarts and uptime'
-    Description = 'How long each device in the collection has been up since Windows last started, and how many restarts hardware inventory saw in the last 90 days, longest up first, by model. Restarts seen undercounts: two restarts between inventory runs count as one. ConfigMgr does not record how long a boot takes. Click a device name for its one-pager.'
+    Description = 'How long each device in the collection has been up since Windows last started, and how many restarts hardware inventory saw in the last 90 days, longest up first, by model. Restarts seen undercounts: two restarts between inventory runs count as one. ConfigMgr does not collect how long a boot takes by default. Click a device name for its one-pager.'
     Parameters  = @(
         @{ Name = 'UpDays'; Prompt = 'Up too long from'; Default = '7'
            Values = @(@('7', '7 days'), @('14', '14 days'), @('30', '30 days')) }

@@ -8,8 +8,8 @@ Times:      LastBoot = OPERATING_SYSTEM.LastBootUpTime0, the device's own local 
             restarts does. The history's TimeStamp is the site server's local time. LastActive =
             CH_ClientSummary.LastActiveTime (UTC), shown in the database server's time zone.
 Tier:       default (history needs nothing extra: inventory keeps it until Delete Aged Inventory History, 90 days)
-Notes:      ConfigMgr never records how long a boot takes (that is in the event log, which only the Layer8 collector
-            reads). What inventory does keep is LastBootUpTime: every distinct value in the current row and the
+Notes:      ConfigMgr doesn't collect how long a boot takes by default (the Layer8 collector reads it from the
+            event log). What inventory does keep is LastBootUpTime: every distinct value in the current row and the
             history (v_HS_OPERATING_SYSTEM) from the last 90 days is a restart. It undercounts: two restarts between
             hardware inventory runs look like one. Values within 5 minutes of each other count once (a time zone
             or clock change can move the reported boot time slightly). History is read for the collection's
