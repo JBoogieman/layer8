@@ -14,3 +14,7 @@ HardwareChanges\Devices.sql|v_HS_X86_PC_MEMORY|no fn_rbac_HS_ version returns hi
 HardwareChanges\Devices.sql|v_HS_PHYSICAL_DISK|no fn_rbac_HS_ version returns history when tested with disabled (as Disk space's v_HS_LOGICAL_DISK); read only for the collection's members, which fn_rbac_FullCollectionMembership already scopes
 SiteHealth\Parts.sql|v_ComponentSummarizer|no fn_rbac_ version; every row is joined to the sites fn_rbac_SummarizerSiteStatus lets the reader see
 SiteHealth\Parts.sql|v_SiteSystemSummarizer|no fn_rbac_ version; every row is joined to the sites fn_rbac_SummarizerSiteStatus lets the reader see
+OutOfSupport\Products.sql|v_LU_LifecycleProductGroups|Microsoft's lifecycle dates, the same for everyone; there is no fn_rbac_ version
+OutOfSupport\Products.sql|v_LifecycleDetectedResourceIdsByGroupName|no fn_rbac_ version; read only for the collection's members, which fn_rbac_FullCollectionMembership already scopes
+OutOfSupport\Devices.sql|v_LU_LifecycleProductGroups|Microsoft's lifecycle dates, the same for everyone; there is no fn_rbac_ version
+OutOfSupport\Devices.sql|v_LifecycleDetectedResourceIdsByGroupName|no fn_rbac_ version; read only for the collection's members, which fn_rbac_FullCollectionMembership already scopes

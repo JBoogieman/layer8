@@ -132,6 +132,10 @@ foreach ($n in 'Where devices are', 'Virtual machines', 'Old user profiles', 'Up
 }
 # Extra computers lists only people with more than one: count the names in its table.
 $counters['Extra computers'] = { param($x) @(Get-DeviceNames $x).Count }
+# So do the security and software reports.
+foreach ($n in 'Risky Windows features', 'Risky services', 'Key services off', 'Out of support', 'Software sprawl', 'Browsers', 'Office add-ins', 'Windows apps', 'Failing apps') {
+    $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+}
 # Device hygiene lists only records with an issue: count the names in its table.
 $counters['Device hygiene'] = { param($x) @(Get-DeviceNames $x).Count }
 # Battery health counts laptops (tile_Laptops); a site whose devices are all desktops or VMs (the lab) has none.

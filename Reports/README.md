@@ -27,6 +27,15 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Restarts and uptime | How long each device has been up since Windows last started, and how many restarts hardware inventory saw in the last 90 days (a minimum: two restarts between inventory runs count as one), by status and model. ConfigMgr doesn't collect how long a boot takes by default; Boot times and crashes does, with the collector. | default |
 | Microsoft 365 Apps | Office version and update channel per device, and the devices behind the newest build seen on their channel in the collection (no internet lookup). | default |
 | Power and usage hours | Hours a day each device is on, in use and has its monitor on, and how many nights it stays on, from ConfigMgr power management; devices left on overnight and devices nobody uses. | default |
+| Risky Windows features | Old or unsafe Windows features still on (SMB 1.0, PowerShell 2.0, Telnet and others), why each matters, and which devices. | default hardware inventory |
+| Risky services | Services with a path without quotes, a program in a user folder, or a real account; which devices. | default hardware inventory |
+| Key services off | Services that Windows, security and ConfigMgr need but are disabled, what stops working, and which devices. | default hardware inventory |
+| Out of support | Windows, Office, SQL Server and ConfigMgr clients past or near the end of Microsoft support, with dates. | default hardware inventory |
+| Software sprawl | Programs with many versions, on only a few devices, or new in the last 30 days. | default hardware inventory |
+| Browsers | Browsers installed, how far behind, which is the default and which people use. | default hardware inventory |
+| Office add-ins | Office add-ins that crash, fail or load slowly, and where people open files with macros. | default hardware inventory |
+| Windows apps | Store apps, the consumer ones many organisations remove, and which devices and people have them. | default hardware inventory |
+| Failing apps | Every application deployment that fails in the collection, with the errors in plain words. | none |
 | Startup programs | Programs that start with Windows, on how many devices and from where; type part of a name for the devices that have it. | extra: tick **AutoStart Software** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
 | Software usage | Programs people run, and on how many devices each hasn't been run in 30 to 180 days (licences to take back); type a name for each device, when it last ran and by whom. | extra: tick **Recently Used Applications** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
 | Disk health | Internal disks Windows reports as failing or in trouble, with model and serial number for the warranty claim, devices still on spinning disks, and trouble by disk model and firmware. Windows' own answer, not a prediction. | default |
