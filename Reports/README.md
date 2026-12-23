@@ -29,6 +29,16 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Power and usage hours | Hours a day each device is on, in use and has its monitor on, and how many nights it stays on, from ConfigMgr power management; devices left on overnight and devices nobody uses. | default |
 | Startup programs | Programs that start with Windows, on how many devices and from where; type part of a name for the devices that have it. | extra: tick **AutoStart Software** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
 | Software usage | Programs people run, and on how many devices each hasn't been run in 30 to 180 days (licences to take back); type a name for each device, when it last ran and by whom. | extra: tick **Recently Used Applications** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
+| Disk health | Internal disks Windows reports as failing or in trouble, with model and serial number for the warranty claim, devices still on spinning disks, and trouble by disk model and firmware. Windows' own answer, not a prediction. | default |
+| Driver problems | Parts Device Manager shows with a problem (no driver, can't start, stopped): by hardware ID and the models that have it, with what to try, then by device. | default |
+| Failed client checks | Why clients are unhealthy: each daily client check that fails, on how many devices, the error, and which devices. | default |
+| Client health trend | Active clients and clients passing their checks, day by day, for as long as the site keeps client status (31 days unless changed). | default |
+| Update source | Devices whose Windows Update policy points at an update server (WSUS or ConfigMgr), and the ones that may be getting updates straight from Microsoft. Works on sites that patch with plain WSUS. | default |
+| Update scan errors | Devices whose scan for ConfigMgr updates fails, grouped by error in plain words with what to try, and devices not scanned in 14 days. | default (needs ConfigMgr software updates) |
+| Graphics drivers | The graphics driver on each card, the devices behind the newest seen on the same card in the collection (no internet lookup), drivers over 2 years old, and devices with no graphics driver. | default |
+| Defender health | Microsoft Defender protection turned off, definitions over 7 days old, no scan in 30 days, or a threat that still needs something done. | default (needs Endpoint Protection turned on in Client Settings) |
+| Memory and disk upgrades | Devices more memory or an SSD would speed up, by model with the sticks fitted now; pick 8, 16 or 32 GB as the least. | default |
+| Hardware changes | Memory that went missing or was added, and disks removed, added or replaced, from hardware inventory's own history (90 days by default). | default |
 | Fleet at a glance | Valid client devices in a collection, active and inactive clients, Windows builds. | default |
 
 ![Executive summary](../docs/images/reports-executive-summary.png)

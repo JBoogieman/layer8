@@ -118,6 +118,10 @@ foreach ($n in 'Windows releases', 'Fleet by model', 'Hardware lifecycle', 'BIOS
 foreach ($n in 'Dashboard', 'Pending restarts', 'Restarts and uptime', 'Microsoft 365 Apps', 'Power and usage hours', 'Startup programs', 'Software usage') {
     $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
 }
+# The endpoint health reports too (Client health trend's is the newest day's client count).
+foreach ($n in 'Disk health', 'Driver problems', 'Failed client checks', 'Client health trend', 'Update source', 'Update scan errors', 'Graphics drivers', 'Defender health', 'Memory and disk upgrades', 'Hardware changes') {
+    $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+}
 # Device hygiene lists only records with an issue: count the names in its table.
 $counters['Device hygiene'] = { param($x) @(Get-DeviceNames $x).Count }
 # Battery health counts laptops (tile_Laptops); a site whose devices are all desktops or VMs (the lab) has none.
@@ -127,7 +131,8 @@ $counters['Battery health'] = { param($x) $v = $x.DocumentElement.GetAttribute('
 # Startup programs and Software usage read classes a stock site has off (their Devices tile is empty with no rows).
 $optionalData = @('Boot times and crashes', 'Battery health', 'Startup programs', 'Software usage')
 # Reports whose rows are only problems: the limited user's clean collection may rightly show none.
-$mayBeEmpty = @('Device hygiene')
+# Memory and disk upgrades leaves virtual machines out, so a collection of only those is empty too.
+$mayBeEmpty = @('Device hygiene', 'Memory and disk upgrades')
 # Device names anywhere a report lists devices: Devices_Device, or <table>_Device in the M3b reports' second tables.
 function Get-DeviceNames($Xml) {
     @($Xml.SelectNodes("//@*[local-name()='Devices_Device' or local-name()='ByModel_Device' or local-name()='Behind_Device' or local-name()='Crashes_Device' or local-name()='List_Device' or local-name()='FixHealth_Device' or local-name()='FixDisk_Device' or local-name()='FixRestart_Device']") |
