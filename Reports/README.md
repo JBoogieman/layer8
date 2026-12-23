@@ -9,7 +9,8 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Dashboard | The page to open first: eight tiles (devices, client health, patched, Windows 11, BitLocker, waiting for a restart, low disk, not seen in 30 days), Windows builds, client status, hardware age, Windows 11 week by week, the devices to fix first, and a link to every other report. One query feeds the whole page. Click a tile, bar or device for the detail. | default (the Windows 11 trend needs hardware inventory history, which sites keep for 90 days by default) |
 | Executive summary | One page for management: devices, client health, patched, Windows 11 and BitLocker against targets, devices not seen in 30 days, Windows builds and client status. Click a tile for the detail. | default (BitLocker shows "no data" until ConfigMgr BitLocker management or the Encryptable Volume inventory class has data) |
 | Client health | Every client in a collection with its status and last contact times, worst first; filter to inactive, failing or not seen in 30 days. Click a name for its one-pager. | default |
-| Device one-pager | Everything about one device: model, serial, Windows, users, client, firmware, TPM, BitLocker, disks, collections and programs. | default |
+| Device one-pager | Everything about one device: model, serial, Windows, users, client, firmware, TPM, BitLocker, disks, collections and programs. Click Programs, Collections, a person or one of the links under it for the full list. | default |
+| Device details | One device's lists, one at a time: installed programs, programs it ran, updates missing, updates installed, app deployments, services, startup programs, collections, people who signed in. Opens from the Device one-pager; click a line for every other device with the same one. | default (programs it ran, updates installed, startup programs and stopped services need an inventory class ticked in Client Settings) |
 | Software updates | How patched a collection is: patched percent, the updates missing on the most devices, and each device worst first with its last scan and pending restart. Says "no ConfigMgr update data" where updates come from WSUS alone or Intune. | default (needs ConfigMgr software updates) |
 | Application deployments | Pick an application deployment to the collection: installed, in progress, failed, requirements not met, and each device's error in plain words for the common codes. | default |
 | Installed software | Type part of a program name: its versions, the devices that have it, or the devices that don't. Blank lists the 200 programs on the most devices. | default |
@@ -77,6 +78,15 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 Tier **default** works on any site. **extra** needs something a stock site doesn't collect, named in the report's entry: a class to tick in Client Settings, or the Layer8 collector.
 
 Six of these came from the separate layer8-reports project, which they replace: installing these over it replaces its reports of the same names in the Layer8 folder.
+
+## Click in
+
+Anything blue and underlined opens the list behind it. A number opens the rows it counted, a device opens its one-pager, a person opens their devices, and a program, model, version, service or update opens the devices that have it. The report server's back arrow takes you back.
+
+- The boxes at the top of a report show what the click picked. Change them, or clear them, to widen the list again.
+- A name in double quotes, such as `"Google Chrome"`, means exactly that name. Without quotes it's any part of the name.
+- Lists of devices stop at 5,000 and say so. Pick a smaller collection for the rest.
+- Nothing extra runs until you click, so the reports open as fast as before.
 
 ## Battery wear
 
