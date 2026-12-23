@@ -78,6 +78,7 @@ $sqlRules = @(
     @{ Id = 'L13'; Name = 'model names and Windows releases come from the shared includes'; Test = { param($c, $k, $f)
         if ($f -notmatch '^_Shared\\' -and ($k -match "(?i)PATINDEX\s*\(\s*N?'% Gen \[0-9\]%'|PATINDEX\s*\(\s*N?'% G\[0-9\]%'" -or $k -match "(?i)\(\s*\d{5}\s*,\s*\d\s*,\s*N?'Windows 1[01] ")) { 'use --#include ModelNames or --#include ReleaseNames' } } }
     @{ Id = 'L12'; Name = 'never recovery keys or LAPS passwords'; Test = { param($c, $k) if ($c -match '(?i)\b\w*(?:Recovery|AdmPwd|Password)\w*\b|(?:\b|_)LAPS(?:\b|_)\w*') { $Matches[0] } } }
+    @{ Id = 'L14'; Name = 'never any part of a product key'; Test = { param($c, $k) if ($c -match '(?i)\b\w*(?:ProductKey|OfflineInstallationId|DigitalProductId)\w*\b') { $Matches[0] } } }
 )
 
 function Test-QueryFile([string]$Path, [string]$Rel) {
