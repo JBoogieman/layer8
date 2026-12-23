@@ -6393,7 +6393,8 @@ function Test-Log {
         if (-not $line) { Add-Result FAIL "$($row.Device) in the run" 'no line for it'; continue }
         $logged = $line.Text.Substring($line.Text.IndexOf(': ') + 2)
         switch ($row.State) {
-            'Offline' { if ($logged -like 'Offline*') { Add-Result PASS "$($row.Device) in the run" $logged } else { Add-Result FAIL "$($row.Device) in the run" "expected it offline, got '$logged'" } }
+            # A device with no DNS record counts as offline too, and its line says that instead.
+            'Offline' { if ($logged -like 'Offline*' -or $logged -like 'Not found in DNS*') { Add-Result PASS "$($row.Device) in the run" $logged } else { Add-Result FAIL "$($row.Device) in the run" "expected it offline, got '$logged'" } }
             'Failed' { Add-Result INFO "$($row.Device) in the run" "logged '$logged'; this script couldn't connect: $($row.Status)" }
             default {
                 $want = Get-IssueText $row
