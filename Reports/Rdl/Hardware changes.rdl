@@ -1,0 +1,222 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition" xmlns:rd="http://schemas.microsoft.com/SQLServer/reporting/reportdesigner">
+<Description>Layer8 1.6.0. Memory that went missing or was added, and disks that were removed, added or replaced, found by comparing hardware inventory with its own history. The site keeps that history for 90 days by default. The date is when inventory noticed, not when it happened. Click a device name for its one-pager.</Description>
+<AutoRefresh>0</AutoRefresh>
+<DataSources><DataSource Name="AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_"><DataSourceReference>{5C6358F2-4BB6-4a1b-A16E-8D96795D8602}</DataSourceReference><rd:SecurityType>None</rd:SecurityType><rd:DataSourceID>5c6358f2-4bb6-4a1b-a16e-8d96795d8602</rd:DataSourceID></DataSource></DataSources>
+<DataSets>
+<DataSet Name="AdminID"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserTokenSIDs"><Value>=Parameters!UserTokenSIDs.Value</Value></QueryParameter></QueryParameters><CommandText>SELECT dbo.fn_rbac_GetAdminIDsfromUserSIDs(@UserTokenSIDs) AS UserSIDs</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="UserSIDs"><DataField>UserSIDs</DataField></Field></Fields></DataSet>
+<DataSet Name="Collections"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter></QueryParameters><CommandText>SELECT
+    col.CollectionID,
+    col.Name + N&apos; (&apos; + col.CollectionID + N&apos;)&apos; AS Label
+FROM dbo.fn_rbac_Collection(@UserSIDs) AS col
+WHERE col.CollectionType = 2
+ORDER BY col.Name</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="CollectionID"><DataField>CollectionID</DataField></Field><Field Name="Label"><DataField>Label</DataField></Field></Fields></DataSet>
+<DataSet Name="CollectionInfo"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@CollID"><Value>=Parameters!CollID.Value</Value></QueryParameter></QueryParameters><CommandText>SELECT
+    col.Name AS CollectionName,
+    col.MemberCount
+FROM dbo.fn_rbac_Collection(@UserSIDs) AS col
+WHERE col.CollectionID = @CollID</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="CollectionName"><DataField>CollectionName</DataField></Field><Field Name="MemberCount"><DataField>MemberCount</DataField></Field></Fields></DataSet>
+<DataSet Name="Devices"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@CollID"><Value>=Parameters!CollID.Value</Value></QueryParameter><QueryParameter Name="@Days"><Value>=Parameters!Days.Value</Value></QueryParameter></QueryParameters><CommandText>SET NOCOUNT ON;
+DROP TABLE IF EXISTS #Members, #Models, #Mem, #DiskNow, #DiskOld, #Usage;
+
+SELECT sys.ResourceID, sys.Name0 AS Device
+INTO #Members
+FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
+INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
+    ON sys.ResourceID = fcm.ResourceID
+WHERE fcm.CollectionID = @CollID
+  AND sys.Client0 = 1
+  AND ISNULL(sys.Obsolete0, 0) = 0
+  AND ISNULL(sys.Decommissioned0, 0) = 0
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Members ON #Members (ResourceID);
+
+WITH
+ModelNames AS (
+    SELECT
+        mn.ResourceID, mn.Manufacturer, mn.Model, mn.MachineType, mn.IsVirtual,
+        CASE
+            WHEN mn.Manufacturer = N&apos;Lenovo&apos; AND PATINDEX(N&apos;% Gen [0-9]%&apos;, mn.Model) &gt; 0 THEN LEFT(mn.Model, PATINDEX(N&apos;% Gen [0-9]%&apos;, mn.Model) - 1)
+            WHEN mn.Manufacturer = N&apos;HP&apos; AND PATINDEX(N&apos;% G[0-9]%&apos;, mn.Model) &gt; 0       THEN LEFT(mn.Model, PATINDEX(N&apos;% G[0-9]%&apos;, mn.Model) - 1)
+            ELSE mn.Model
+        END AS Family,
+        CASE
+            WHEN mn.Manufacturer = N&apos;Lenovo&apos; AND PATINDEX(N&apos;% Gen [0-9]%&apos;, mn.Model) &gt; 0
+                THEN LTRIM(SUBSTRING(mn.Model, PATINDEX(N&apos;% Gen [0-9]%&apos;, mn.Model) + 1, 6))
+            WHEN mn.Manufacturer = N&apos;HP&apos; AND PATINDEX(N&apos;% G[0-9]%&apos;, mn.Model) &gt; 0
+                THEN LEFT(LTRIM(SUBSTRING(mn.Model, PATINDEX(N&apos;% G[0-9]%&apos;, mn.Model) + 1, 4)) + N&apos; &apos;,
+                          CHARINDEX(N&apos; &apos;, LTRIM(SUBSTRING(mn.Model, PATINDEX(N&apos;% G[0-9]%&apos;, mn.Model) + 1, 4)) + N&apos; &apos;) - 1)
+            ELSE N&apos;&apos;
+        END AS Generation
+    FROM (
+        SELECT
+            cs.ResourceID,
+            CASE
+                WHEN cs.Manufacturer0 LIKE N&apos;LENOVO%&apos;                                  THEN N&apos;Lenovo&apos;
+                WHEN cs.Manufacturer0 LIKE N&apos;Dell%&apos;                                    THEN N&apos;Dell&apos;
+                WHEN cs.Manufacturer0 LIKE N&apos;HP%&apos; OR cs.Manufacturer0 LIKE N&apos;Hewlett%&apos; THEN N&apos;HP&apos;
+                WHEN cs.Manufacturer0 LIKE N&apos;Microsoft%&apos;                               THEN N&apos;Microsoft&apos;
+                WHEN cs.Manufacturer0 LIKE N&apos;VMware%&apos;                                  THEN N&apos;VMware&apos;
+                ELSE ISNULL(NULLIF(LTRIM(RTRIM(cs.Manufacturer0)), N&apos;&apos;), N&apos;Unknown&apos;)
+            END AS Manufacturer,
+            CASE
+                WHEN cs.Manufacturer0 LIKE N&apos;LENOVO%&apos; AND NULLIF(LTRIM(RTRIM(csp.Version0)), N&apos;&apos;) IS NOT NULL
+                     AND csp.Version0 NOT LIKE N&apos;Lenovo&apos; THEN LTRIM(RTRIM(csp.Version0))
+                ELSE ISNULL(NULLIF(LTRIM(RTRIM(cs.Model0)), N&apos;&apos;), N&apos;Unknown&apos;)
+            END AS Model,
+            CASE WHEN cs.Manufacturer0 LIKE N&apos;LENOVO%&apos; THEN LEFT(cs.Model0, 4) END AS MachineType,
+            -- The site&apos;s own flag misses some hypervisors (Proxmox/KVM, for one), so the hardware&apos;s name counts too.
+            CASE WHEN cs.Manufacturer0 LIKE N&apos;QEMU%&apos; OR cs.Manufacturer0 LIKE N&apos;VMware%&apos; OR cs.Manufacturer0 LIKE N&apos;Xen%&apos;
+                      OR cs.Manufacturer0 LIKE N&apos;innotek%&apos; OR cs.Manufacturer0 LIKE N&apos;Parallels%&apos;
+                      OR cs.Model0 LIKE N&apos;Virtual Machine%&apos; OR cs.Model0 LIKE N&apos;VirtualBox%&apos; OR cs.Model0 LIKE N&apos;KVM%&apos;
+                 THEN 1 ELSE 0 END AS IsVirtual
+        FROM dbo.fn_rbac_GS_COMPUTER_SYSTEM(@UserSIDs) AS cs
+        LEFT JOIN dbo.fn_rbac_GS_COMPUTER_SYSTEM_PRODUCT(@UserSIDs) AS csp
+            ON csp.ResourceID = cs.ResourceID
+    ) AS mn
+)
+SELECT mn.ResourceID, mn.Model, mn.IsVirtual
+INTO #Models
+FROM ModelNames AS mn
+WHERE mn.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Models ON #Models (ResourceID);
+
+SELECT x.ResourceID, x.TimeStamp, x.TotalPhysicalMemory0 AS TotalKB
+INTO #Mem
+FROM dbo.fn_rbac_GS_X86_PC_MEMORY(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+  AND x.TotalPhysicalMemory0 &gt; 0
+UNION
+SELECT h.ResourceID, h.TimeStamp, h.TotalPhysicalMemory0
+FROM dbo.v_HS_X86_PC_MEMORY AS h
+WHERE h.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+  AND h.TotalPhysicalMemory0 &gt; 0
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Mem ON #Mem (ResourceID, TimeStamp);
+
+SELECT x.ResourceID, UPPER(LTRIM(RTRIM(x.SerialNumber0))) AS Serial,
+       MAX(COALESCE(NULLIF(LTRIM(RTRIM(x.Model0)), N&apos;&apos;), x.FriendlyName0, N&apos;Unknown disk&apos;)) AS DiskModel,
+       MAX(x.Size0) AS Size, MIN(x.TimeStamp) AS SeenAt
+INTO #DiskNow
+FROM dbo.fn_rbac_GS_PHYSICAL_DISK(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+  AND ISNULL(x.BusType0, 0) NOT IN (7, 12, 14, 15)
+  AND NULLIF(LTRIM(RTRIM(x.SerialNumber0)), N&apos;&apos;) IS NOT NULL
+GROUP BY x.ResourceID, UPPER(LTRIM(RTRIM(x.SerialNumber0)))
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_DiskNow ON #DiskNow (ResourceID, Serial);
+
+SELECT h.ResourceID, UPPER(LTRIM(RTRIM(h.SerialNumber0))) AS Serial,
+       MAX(COALESCE(NULLIF(LTRIM(RTRIM(h.Model0)), N&apos;&apos;), h.FriendlyName0, N&apos;Unknown disk&apos;)) AS DiskModel,
+       MAX(h.Size0) AS Size, MIN(h.TimeStamp) AS FirstSeen, MAX(h.TimeStamp) AS LastSeen
+INTO #DiskOld
+FROM dbo.v_HS_PHYSICAL_DISK AS h
+WHERE h.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+  AND ISNULL(h.BusType0, 0) NOT IN (7, 12, 14, 15)
+  AND NULLIF(LTRIM(RTRIM(h.SerialNumber0)), N&apos;&apos;) IS NOT NULL
+GROUP BY h.ResourceID, UPPER(LTRIM(RTRIM(h.SerialNumber0)))
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_DiskOld ON #DiskOld (ResourceID, Serial);
+
+SELECT x.ResourceID, x.TopConsoleUser0
+INTO #Usage
+FROM dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
+
+WITH cut AS (
+    SELECT DATEADD(DAY, -ISNULL(TRY_CAST(@Days AS int), 90), GETDATE()) AS Since
+),
+Mem_steps AS (
+    SELECT s.ResourceID, s.TimeStamp, s.TotalKB, LAG(s.TotalKB) OVER (PARTITION BY s.ResourceID ORDER BY s.TimeStamp) AS BeforeKB
+    FROM #Mem AS s
+),
+Mem_changes AS (
+    SELECT s.ResourceID, N&apos;Memory&apos; AS Part, CASE WHEN s.TotalKB &lt; s.BeforeKB THEN N&apos;Less memory&apos; ELSE N&apos;More memory&apos; END AS Change,
+           s.TimeStamp AS SeenAt,
+           CONCAT(CAST(CEILING(s.BeforeKB / 1048576.0) AS int), N&apos; GB&apos;) AS Before,
+           CONCAT(CAST(CEILING(s.TotalKB / 1048576.0) AS int), N&apos; GB&apos;) AS Now
+    FROM Mem_steps AS s
+    CROSS JOIN cut
+    WHERE ABS(s.TotalKB - s.BeforeKB) &gt;= 1048576
+      AND s.TimeStamp &gt;= cut.Since
+),
+Gone AS (
+    SELECT o.ResourceID, MAX(o.LastSeen) AS SeenAt,
+           STRING_AGG(CONCAT(o.DiskModel, N&apos; (&apos;, CAST(ROUND(o.Size / 1000000000.0, 0) AS int), N&apos; GB, &apos;, o.Serial, N&apos;)&apos;), N&apos;; &apos;) AS Disks
+    FROM #DiskOld AS o
+    CROSS JOIN cut
+    WHERE o.LastSeen &gt;= cut.Since
+      AND NOT EXISTS (SELECT 1 FROM #DiskNow AS n WHERE n.ResourceID = o.ResourceID AND n.Serial = o.Serial)
+      AND EXISTS (SELECT 1 FROM #DiskNow AS n WHERE n.ResourceID = o.ResourceID)
+    GROUP BY o.ResourceID
+),
+Older AS (
+    -- The oldest disk row each device has, now or in history: a disk seen later than this one came later.
+    SELECT a.ResourceID, MIN(a.SeenAt) AS FirstSeen
+    FROM (SELECT n.ResourceID, n.SeenAt FROM #DiskNow AS n UNION ALL SELECT o.ResourceID, o.FirstSeen FROM #DiskOld AS o) AS a
+    GROUP BY a.ResourceID
+),
+Came AS (
+    SELECT n.ResourceID, MAX(n.SeenAt) AS SeenAt,
+           STRING_AGG(CONCAT(n.DiskModel, N&apos; (&apos;, CAST(ROUND(n.Size / 1000000000.0, 0) AS int), N&apos; GB, &apos;, n.Serial, N&apos;)&apos;), N&apos;; &apos;) AS Disks
+    FROM #DiskNow AS n
+    INNER JOIN Older AS f ON f.ResourceID = n.ResourceID
+    CROSS JOIN cut
+    WHERE n.SeenAt &gt;= cut.Since
+      AND n.SeenAt &gt; f.FirstSeen
+      AND NOT EXISTS (SELECT 1 FROM #DiskOld AS o WHERE o.ResourceID = n.ResourceID AND o.Serial = n.Serial)
+    GROUP BY n.ResourceID
+),
+Disk_changes AS (
+    SELECT ISNULL(c.ResourceID, g.ResourceID) AS ResourceID, N&apos;Disk&apos; AS Part,
+           CASE WHEN c.ResourceID IS NULL THEN N&apos;Disk removed&apos; WHEN g.ResourceID IS NULL THEN N&apos;Disk added&apos; ELSE N&apos;Disk replaced&apos; END AS Change,
+           ISNULL(c.SeenAt, g.SeenAt) AS SeenAt,
+           ISNULL(g.Disks, N&apos;&apos;) AS Before,
+           ISNULL(c.Disks, N&apos;&apos;) AS Now
+    FROM Came AS c
+    FULL OUTER JOIN Gone AS g ON g.ResourceID = c.ResourceID
+),
+Changes AS (
+    SELECT x.ResourceID, x.Part, x.Change, x.SeenAt, x.Before, x.Now FROM Mem_changes AS x
+    UNION ALL
+    SELECT y.ResourceID, y.Part, y.Change, y.SeenAt, y.Before, y.Now FROM Disk_changes AS y
+)
+SELECT
+    m.Device,
+    ISNULL(mn.Model, N&apos;Unknown&apos;) AS Model,
+    NULLIF(LTRIM(RTRIM(u.TopConsoleUser0)), N&apos;&apos;) AS TopUser,
+    c.Part, c.Change, c.SeenAt, c.Before, c.Now,
+    CASE WHEN ROW_NUMBER() OVER (PARTITION BY m.ResourceID ORDER BY c.SeenAt DESC) = 1 THEN 1 ELSE 0 END AS IsDevice,
+    CASE WHEN c.ResourceID IS NOT NULL THEN 1 ELSE 0 END AS IsChange,
+    CASE WHEN c.Change = N&apos;Less memory&apos; THEN 1 ELSE 0 END AS IsLess,
+    CASE WHEN c.Change = N&apos;More memory&apos; THEN 1 ELSE 0 END AS IsMore,
+    CASE WHEN c.Change = N&apos;Disk replaced&apos; THEN 1 ELSE 0 END AS IsReplaced,
+    CASE WHEN c.Change IN (N&apos;Disk removed&apos;, N&apos;Disk added&apos;) THEN 1 ELSE 0 END AS IsAddedOrRemoved
+FROM #Members AS m
+LEFT JOIN Changes AS c ON c.ResourceID = m.ResourceID
+LEFT JOIN #Models AS mn ON mn.ResourceID = m.ResourceID
+LEFT JOIN #Usage AS u ON u.ResourceID = m.ResourceID
+ORDER BY CASE c.Change WHEN N&apos;Less memory&apos; THEN 0 WHEN N&apos;Disk removed&apos; THEN 1 WHEN N&apos;Disk replaced&apos; THEN 2 WHEN N&apos;Disk added&apos; THEN 3 WHEN N&apos;More memory&apos; THEN 4 ELSE 5 END,
+         c.SeenAt DESC, m.Device;
+
+DROP TABLE IF EXISTS #Members, #Models, #Mem, #DiskNow, #DiskOld, #Usage;</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="IsDevice"><DataField>IsDevice</DataField></Field><Field Name="IsLess"><DataField>IsLess</DataField></Field><Field Name="IsMore"><DataField>IsMore</DataField></Field><Field Name="IsReplaced"><DataField>IsReplaced</DataField></Field><Field Name="IsAddedOrRemoved"><DataField>IsAddedOrRemoved</DataField></Field><Field Name="Device"><DataField>Device</DataField></Field><Field Name="Change"><DataField>Change</DataField></Field><Field Name="SeenAt"><DataField>SeenAt</DataField></Field><Field Name="Before"><DataField>Before</DataField></Field><Field Name="Now"><DataField>Now</DataField></Field><Field Name="Model"><DataField>Model</DataField></Field><Field Name="TopUser"><DataField>TopUser</DataField></Field><Field Name="IsChange"><DataField>IsChange</DataField></Field><Field Name="Part"><DataField>Part</DataField></Field></Fields></DataSet>
+</DataSets>
+<ReportSections><ReportSection><Body><ReportItems>
+<Textbox Name="Title"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Hardware changes</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>16pt</FontSize><FontWeight>Bold</FontWeight><Color>#2E7D32</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Top>0in</Top><Left>0in</Left><Height>0.4in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="Scope"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=&quot;Collection: &quot; &amp; First(Fields!CollectionName.Value, &quot;CollectionInfo&quot;) &amp; &quot; (&quot; &amp; Parameters!CollID.Value &amp; &quot;), &quot; &amp; Format(First(Fields!MemberCount.Value, &quot;CollectionInfo&quot;), &quot;N0&quot;) &amp; &quot; members&quot;</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Top>0.45in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="About"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Memory that went missing or was added, and disks that were removed, added or replaced, found by comparing hardware inventory with its own history. The site keeps that history for 90 days by default. The date is when inventory noticed, not when it happened. Click a device name for its one-pager.</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Top>0.7in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="tile_Devices"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(IsNothing((Sum(Fields!IsDevice.Value, &quot;Devices&quot;))), &quot;no data&quot;, Format((Sum(Fields!IsDevice.Value, &quot;Devices&quot;)), &quot;N0&quot;) &amp; &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>22pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>1.1in</Top><Left>0in</Left><Height>0.6in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign><VerticalAlign>Middle</VerticalAlign></Style></Textbox><Textbox Name="tile_Devices_caption"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Devices</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>1.7in</Top><Left>0in</Left><Height>0.4in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign></Style></Textbox><Textbox Name="tile_Less"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(IsNothing((Sum(Fields!IsLess.Value, &quot;Devices&quot;))), &quot;no data&quot;, Format((Sum(Fields!IsLess.Value, &quot;Devices&quot;)), &quot;N0&quot;) &amp; &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>22pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>1.1in</Top><Left>2.02in</Left><Height>0.6in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>=IIf(IsNothing((Sum(Fields!IsLess.Value, &quot;Devices&quot;))), &quot;#9E9E9E&quot;, IIf((Sum(Fields!IsLess.Value, &quot;Devices&quot;)) &lt;= 0, &quot;#2E7D32&quot;, IIf((Sum(Fields!IsLess.Value, &quot;Devices&quot;)) &lt;= 1, &quot;#F9A825&quot;, &quot;#C62828&quot;)))</BackgroundColor><TextAlign>Center</TextAlign><VerticalAlign>Middle</VerticalAlign></Style></Textbox><Textbox Name="tile_Less_caption"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Lost memory</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>1.7in</Top><Left>2.02in</Left><Height>0.4in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>=IIf(IsNothing((Sum(Fields!IsLess.Value, &quot;Devices&quot;))), &quot;#9E9E9E&quot;, IIf((Sum(Fields!IsLess.Value, &quot;Devices&quot;)) &lt;= 0, &quot;#2E7D32&quot;, IIf((Sum(Fields!IsLess.Value, &quot;Devices&quot;)) &lt;= 1, &quot;#F9A825&quot;, &quot;#C62828&quot;)))</BackgroundColor><TextAlign>Center</TextAlign></Style></Textbox><Textbox Name="tile_More"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(IsNothing((Sum(Fields!IsMore.Value, &quot;Devices&quot;))), &quot;no data&quot;, Format((Sum(Fields!IsMore.Value, &quot;Devices&quot;)), &quot;N0&quot;) &amp; &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>22pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>1.1in</Top><Left>4.04in</Left><Height>0.6in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign><VerticalAlign>Middle</VerticalAlign></Style></Textbox><Textbox Name="tile_More_caption"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Gained memory</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>1.7in</Top><Left>4.04in</Left><Height>0.4in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign></Style></Textbox><Textbox Name="tile_Replaced"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(IsNothing((Sum(Fields!IsReplaced.Value, &quot;Devices&quot;))), &quot;no data&quot;, Format((Sum(Fields!IsReplaced.Value, &quot;Devices&quot;)), &quot;N0&quot;) &amp; &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>22pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>1.1in</Top><Left>6.06in</Left><Height>0.6in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign><VerticalAlign>Middle</VerticalAlign></Style></Textbox><Textbox Name="tile_Replaced_caption"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Disk replaced</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>1.7in</Top><Left>6.06in</Left><Height>0.4in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign></Style></Textbox><Textbox Name="tile_AddedRemoved"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(IsNothing((Sum(Fields!IsAddedOrRemoved.Value, &quot;Devices&quot;))), &quot;no data&quot;, Format((Sum(Fields!IsAddedOrRemoved.Value, &quot;Devices&quot;)), &quot;N0&quot;) &amp; &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>22pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>1.1in</Top><Left>8.08in</Left><Height>0.6in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign><VerticalAlign>Middle</VerticalAlign></Style></Textbox><Textbox Name="tile_AddedRemoved_caption"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Disk added or removed</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>1.7in</Top><Left>8.08in</Left><Height>0.4in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign></Style></Textbox><Textbox Name="head_List"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Changes</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>11pt</FontSize><FontWeight>Bold</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Top>2.35in</Top><Left>0in</Left><Height>0.3in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="note_List"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Virtual machines change memory often, that is normal. A disk that was removed shows the last time inventory still had it.</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Top>2.67in</Top><Left>0in</Left><Height>0.3in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Tablix Name="tbl_List"><TablixBody><TablixColumns><TablixColumn><Width>1.25in</Width></TablixColumn><TablixColumn><Width>0.95in</Width></TablixColumn><TablixColumn><Width>1.05in</Width></TablixColumn><TablixColumn><Width>2.2in</Width></TablixColumn><TablixColumn><Width>2.2in</Width></TablixColumn><TablixColumn><Width>1.25in</Width></TablixColumn><TablixColumn><Width>1.05in</Width></TablixColumn></TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells><TablixCell><CellContents><Textbox Name="List_h_Device"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Device</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_Change"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Change</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_SeenAt"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Noticed</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_Before"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Before</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_Now"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Now</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_Model"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Model</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_TopUser"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Top user</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell></TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells><TablixCell><CellContents><Textbox Name="List_Device"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Device.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#1565C0</Color><TextDecoration>Underline</TextDecoration></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>Device one-pager</ReportName><Parameters><Parameter Name="DeviceName"><Value>=Fields!Device.Value</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_Change"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Change.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_SeenAt"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!SeenAt.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color><Format>g</Format></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_Before"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Before.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_Now"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Now.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_Model"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Model.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_TopUser"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!TopUser.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell></TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /></TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="List_Details" /></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>No memory or disk changes seen in this window.</NoRowsMessage><DataSetName>Devices</DataSetName><Filters><Filter><FilterExpression>=IIf(Parameters!Show.Value = &quot;Lost&quot;, IIf(Fields!Change.Value = &quot;Less memory&quot; Or Fields!Change.Value = &quot;Disk removed&quot;, 1, 0), Fields!IsChange.Value)</FilterExpression><Operator>Equal</Operator><FilterValues><FilterValue>=1</FilterValue></FilterValues></Filter></Filters><Top>3.02in</Top><Left>0in</Left><Height>0.5in</Height><Width>9.95in</Width><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>#555555</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
+</ReportItems><Height>4.12in</Height><Style /></Body><Width>10in</Width><Page><PageFooter><Height>0.35in</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage><ReportItems><Textbox Name="Footer"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=&quot;Layer8 1.6.0  |  free and open source: github.com/JBoogieman/layer8  |  run &quot; &amp; Format(Globals!ExecutionTime, &quot;g&quot;) &amp; &quot;  |  page &quot; &amp; Globals!PageNumber &amp; &quot; of &quot; &amp; Globals!TotalPages</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#666666</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Top>0.05in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox></ReportItems><Style /></PageFooter><PageHeight>8.5in</PageHeight><PageWidth>11in</PageWidth><LeftMargin>0.5in</LeftMargin><RightMargin>0.5in</RightMargin><TopMargin>0.5in</TopMargin><BottomMargin>0.5in</BottomMargin><Style /></Page></ReportSection></ReportSections>
+<ReportParameters>
+<ReportParameter Name="UserTokenSIDs"><DataType>String</DataType><DefaultValue><Values><Value>=SrsResources.UserIdentity.GetUserSIDs(User!UserID)</Value></Values></DefaultValue></ReportParameter>
+<ReportParameter Name="UserSIDs"><DataType>String</DataType><DefaultValue><DataSetReference><DataSetName>AdminID</DataSetName><ValueField>UserSIDs</ValueField></DataSetReference></DefaultValue></ReportParameter>
+<ReportParameter Name="CollID"><DataType>String</DataType><DefaultValue><Values><Value>SMS00001</Value></Values></DefaultValue><Prompt>Collection</Prompt><ValidValues><DataSetReference><DataSetName>Collections</DataSetName><ValueField>CollectionID</ValueField><LabelField>Label</LabelField></DataSetReference></ValidValues></ReportParameter>
+<ReportParameter Name="Days"><DataType>String</DataType><DefaultValue><Values><Value>90</Value></Values></DefaultValue><Prompt>In the last</Prompt><ValidValues><ParameterValues><ParameterValue><Value>7</Value><Label>7 days</Label></ParameterValue><ParameterValue><Value>30</Value><Label>30 days</Label></ParameterValue><ParameterValue><Value>90</Value><Label>90 days</Label></ParameterValue><ParameterValue><Value>365</Value><Label>All history kept</Label></ParameterValue></ParameterValues></ValidValues></ReportParameter>
+<ReportParameter Name="Show"><DataType>String</DataType><DefaultValue><Values><Value>Changes</Value></Values></DefaultValue><Prompt>Show</Prompt><ValidValues><ParameterValues><ParameterValue><Value>Changes</Value><Label>All changes</Label></ParameterValue><ParameterValue><Value>Lost</Value><Label>Less memory or a disk removed</Label></ParameterValue></ParameterValues></ValidValues></ReportParameter>
+</ReportParameters>
+<ReportParametersLayout><GridLayoutDefinition><NumberOfColumns>5</NumberOfColumns><NumberOfRows>1</NumberOfRows><CellDefinitions><CellDefinition><ColumnIndex>0</ColumnIndex><RowIndex>0</RowIndex><ParameterName>UserTokenSIDs</ParameterName></CellDefinition><CellDefinition><ColumnIndex>1</ColumnIndex><RowIndex>0</RowIndex><ParameterName>UserSIDs</ParameterName></CellDefinition><CellDefinition><ColumnIndex>2</ColumnIndex><RowIndex>0</RowIndex><ParameterName>CollID</ParameterName></CellDefinition><CellDefinition><ColumnIndex>3</ColumnIndex><RowIndex>0</RowIndex><ParameterName>Days</ParameterName></CellDefinition><CellDefinition><ColumnIndex>4</ColumnIndex><RowIndex>0</RowIndex><ParameterName>Show</ParameterName></CellDefinition></CellDefinitions></GridLayoutDefinition></ReportParametersLayout>
+<CodeModules><CodeModule>SrsResources, culture=neutral</CodeModule></CodeModules>
+<Language>=User!Language</Language>
+<ConsumeContainerWhitespace>true</ConsumeContainerWhitespace>
+<rd:ReportUnitType>Inch</rd:ReportUnitType>
+</Report>
