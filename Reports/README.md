@@ -33,6 +33,7 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Key services off | Services that Windows, security and ConfigMgr need but are disabled, what stops working, and which devices. | default hardware inventory |
 | Out of support | Windows, Office, SQL Server and ConfigMgr clients past or near the end of Microsoft support, with dates. | default hardware inventory |
 | Software sprawl | Programs with many versions, on only a few devices, or new in the last 30 days. | default hardware inventory |
+| Exploited vulnerabilities | Security flaws attackers are known to use (CISA's list) that are open on your devices: what to update, which flaws, and which devices, for Windows and 15 programs such as Chrome, Firefox and Acrobat. No scanner needed and nothing goes online: the list is inside the report, shows its date, and [a new one comes with each release](#exploited-vulnerabilities). | default |
 | Browsers | Browsers installed, how far behind, which is the default and which people use. | default hardware inventory |
 | Office add-ins | Office add-ins that crash, fail or load slowly, and where people open files with macros. | default hardware inventory |
 | Windows apps | Store apps, the consumer ones many organisations remove, and which devices and people have them. | default hardware inventory |
@@ -87,6 +88,18 @@ Anything blue and underlined opens the list behind it. A number opens the rows i
 - A name in double quotes, such as `"Google Chrome"`, means exactly that name. Without quotes it's any part of the name.
 - Lists of devices stop at 5,000 and say so. Pick a smaller collection for the rest.
 - Nothing extra runs until you click, so the reports open as fast as before.
+
+## Exploited vulnerabilities
+
+The report compares two things ConfigMgr already collects, the Windows build (heartbeat discovery) and program versions (hardware inventory), with the versions that fix each flaw on [CISA's list](https://www.cisa.gov/known-exploited-vulnerabilities-catalog). It isn't a vulnerability scanner:
+
+- It names the products it checks, and says nothing about any other. Office, .NET and Defender are out because their public records don't give a version inventory can be compared with.
+- It goes by the last heartbeat and inventory, so a device patched since then still shows.
+- Windows releases that get no more fixes have their own number: there's no build that would close anything on them.
+- Edge counts are at least: Google's records give Chrome's version only, so an Edge on the same major version as the fix isn't counted. A hotpatched Windows can look behind, because hotpatches have lower build numbers.
+- The list has a date, and the report says so in capitals once it's more than 35 days old.
+
+To refresh the list yourself, on a PC with internet and the whole repository: `.\tools\Update-ExploitedList.ps1`, then `.\Reports\Build-Layer8Reports.ps1`, then deploy.
 
 ## Battery wear
 
