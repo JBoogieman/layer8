@@ -36,15 +36,21 @@
     The report folder under ConfigMgr_<site>. Default from Reports\brand.psd1 (Layer8). The unbranded pack's folder
     (Custom Reports) tests the pack after its deploy: the same report names, built from the same queries.
 
+.PARAMETER Only
+    Test just these reports, e.g. after a fix. Skips the collection picker check. Separate names with commas.
+
 .EXAMPLE
     .\Reports\Test\Test-Layer8ReportsRender.ps1 -SiteServer cm01.lab.internal
+.EXAMPLE
+    .\Reports\Test\Test-Layer8ReportsRender.ps1 -SiteServer cm01.lab.internal -Only 'Site health,Slow collections'
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$SiteServer,
     [string]$AnalystCollection = 'Layer8 RBAC Test',
     [System.Management.Automation.PSCredential]$AnalystCredential,
-    [string]$FolderName
+    [string]$FolderName,
+    [string[]]$Only
 )
 
 $ErrorActionPreference = 'Stop'
@@ -79,7 +85,9 @@ function Get-Render {
     # not the report's: it's retried once after 5 seconds.
     param([string]$ReportPath, [string]$Format, [string]$Query, [System.Management.Automation.PSCredential]$Credential, [switch]$NoRetry)
     $escaped = ($ReportPath.Split('/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
-    $url = "$($point.ReportServerUri)?$escaped&rs:Command=Render&rs:Format=$Format&$Query"
+    $url = "$($point.ReportServerUri)?$escaped&rs:Command=Render&rs:Format=$Format"
+    # No stray & when there's no parameter to send: the report server answers a URL that ends in & with a 500.
+    if ($Query) { $url += "&$Query" }
     $req = @{ Uri = $url; UseBasicParsing = $true; TimeoutSec = 600 }
     if ($Credential) { $req.Credential = $Credential } else { $req.UseDefaultCredentials = $true }
     try {
@@ -169,6 +177,13 @@ $items = @($rs.ListChildren($folder, $false) | Where-Object { $_.TypeName -eq 'R
 $others = @($rs.ListChildren($folder, $false) | Where-Object { $_.TypeName -eq 'Report' -and $ours -notcontains $_.Name })
 if ($others) { Add-Result INFO 'Other reports in the folder, not tested' (($others | ForEach-Object Name) -join ', ') }
 if (-not $items) { throw "No reports in $folder. Deploy them first." }
+if ($Only) {
+    # Run with -File, a list arrives as one string: split it here.
+    $names = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $missing = @($names | Where-Object { @($items | ForEach-Object Name) -notcontains $_ })
+    if ($missing) { throw "Not in ${folder}: $($missing -join ', ')" }
+    $items = @($items | Where-Object { $names -contains $_.Name })
+}
 
 # Report-specific parameters, so each report has rows to count. Installed software: programs with Microsoft
 # in the name (every Windows client has some). Application deployments: a deployment to the limited user's
@@ -335,7 +350,8 @@ $proof = $null
 foreach ($n in 'Fleet at a glance', 'Executive summary', 'Client health') {
     if (-not $proof) { $proof = $items | Where-Object { $_.Name -eq $n } | Select-Object -First 1 }
 }
-if (-not $proof) { Add-Result FAIL 'Collection picker' 'none of Fleet at a glance, Executive summary or Client health is deployed' }
+if (-not $proof -and $Only) { Add-Result INFO 'Collection picker' 'not checked with -Only' }
+elseif (-not $proof) { Add-Result FAIL 'Collection picker' 'none of Fleet at a glance, Executive summary or Client health is deployed' }
 else {
     Add-Result INFO 'Collection picker' "checked through $($proof.Name)"
     # The collection picker, as each user sees it.
