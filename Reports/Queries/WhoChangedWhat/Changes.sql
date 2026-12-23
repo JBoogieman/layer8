@@ -72,7 +72,8 @@ SELECT
                   WHEN t.S2 LIKE N'%Baseline%'            THEN N'Baseline'
                   ELSE N'Configuration item' END
          ELSE ISNULL(k.Kind, N'Other') END AS Kind,
-    ISNULL(k.Did, N'Message ' + CAST(m.MessageID AS nvarchar(10))) AS Did,
+    -- COALESCE, not ISNULL: ISNULL would cut the text to the longest k.Did (8 characters) and lose the number.
+    COALESCE(k.Did, N'Message ' + CAST(m.MessageID AS nvarchar(10))) AS Did,
     COALESCE(NULLIF(LTRIM(RTRIM(CASE
         WHEN m.MessageID BETWEEN 30003 AND 30005 THEN t.S1 + N' (' + t.S2 + N')'
         WHEN m.MessageID IN (30034, 30036, 30037, 30038) THEN COALESCE(t.S6, t.S5, t.S4)

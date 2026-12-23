@@ -128,6 +128,11 @@ function Test-RdlFile([string]$Path) {
         $t = $q.SelectSingleNode('r:Timeout', $ns)
         if (-not $t -or [int]$t.InnerText -lt 60) { $bad += "R04 dataset $setName needs a Timeout of at least 60 s" }
         if ($setName -ne 'AdminID' -and $q.SelectSingleNode('r:CommandText', $ns).InnerText -notmatch '@UserSIDs') { $bad += "R09 dataset $setName doesn't use @UserSIDs" }
+        # R12: every field a dataset declares is in its query (the report server logs an error for one that isn't).
+        $sqlText = $q.SelectSingleNode('r:CommandText', $ns).InnerText
+        foreach ($df in $q.ParentNode.SelectNodes('r:Fields/r:Field/r:DataField', $ns)) {
+            if ($sqlText -notmatch ('\b' + [regex]::Escape($df.InnerText) + '\b')) { $bad += "R12 dataset $setName declares field $($df.InnerText), which its query doesn't return" }
+        }
         $sqlFailed = @()
         $c = Remove-SqlNoise $q.SelectSingleNode('r:CommandText', $ns).InnerText
         $k = Remove-SqlNoise $q.SelectSingleNode('r:CommandText', $ns).InnerText -KeepStrings
@@ -224,6 +229,7 @@ if ($SelfTest) {
             @{ Rule = 'R11'; What = 'drillthrough passes UserSIDs'; Sample = 'Executive summary'; From = '<Parameter Name="CollID">'; To = '<Parameter Name="UserSIDs"><Value>x</Value></Parameter><Parameter Name="CollID">' }
             @{ Rule = 'R11'; What = 'drillthrough passes a parameter the target lacks'; Sample = 'Client health'; From = '<Parameter Name="DeviceName">'; To = '<Parameter Name="Colour"><Value>x</Value></Parameter><Parameter Name="DeviceName">' }
             @{ Rule = 'R10'; What = 'a field only a view''s filter uses, not declared'; Sample = 'Dashboard'; From = '<Field Name="Section"><DataField>Section</DataField></Field>'; To = '' }
+            @{ Rule = 'R12'; What = 'a declared field the query does not return'; Sample = 'Shared folders'; From = '<Field Name="ShareName">'; To = '<Field Name="NotThere"><DataField>NotThere</DataField></Field><Field Name="ShareName">' }
             @{ Rule = 'R11'; What = 'a tile or bar drillthrough to a report that does not exist'; Sample = 'Dashboard'; From = '<ReportName>Pending restarts</ReportName>'; To = '<ReportName>Restarts</ReportName>' }
         )
         $tmp = Join-Path $rdlDir ('l8lint-selftest-' + [guid]::NewGuid().ToString('N') + '.rdl')

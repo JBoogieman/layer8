@@ -134,8 +134,18 @@ function New-Tablix {
     $xml = @"
 <Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells>$detailXml</TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="$($name)_Details" /></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$(Get-SetName $DataSet)</DataSetName>$(New-Filter $DataSet)<Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>$($Theme.Subtle)</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
 "@
-    $fields = @($cols | ForEach-Object { $_.Field }) + @([regex]::Matches($xml, 'Fields!(\w+)\.Value') | ForEach-Object { $_.Groups[1].Value })
+    $fields = @($cols | ForEach-Object { $_.Field }) + @(Get-OwnFields $xml $name)
     [pscustomobject]@{ Xml = $xml; Width = $width; Height = 0.75; Fields = @($fields | Select-Object -Unique) }
+}
+
+function Get-OwnFields([string]$Xml, [string]$Name) {
+    # The fields a part reads from its own dataset. One that names another dataset, First(Fields!X.Value, "Set"), is
+    # that dataset's: declared here too, the report server logs an error for a field the query doesn't return.
+    foreach ($m in [regex]::Matches($Xml, 'Fields!(\w+)\.Value(?:,\s*(?:"|&quot;)(\w+)(?:"|&quot;))?')) {
+        $set = $m.Groups[2].Value
+        if ($set -and $set -ne $Name -and $script:reportSets -contains $set) { continue }
+        $m.Groups[1].Value
+    }
 }
 
 function New-GroupedTablix {
@@ -250,7 +260,7 @@ function New-GroupedTablix {
 <Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows>$rowsXml</TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember>$inner$totalMember</TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$src</DataSetName>$filter<Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>$($Theme.Subtle)</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
 "@
     $fields = @($groups | ForEach-Object { $_.Field }) + @($cols | Where-Object { $_.ContainsKey('Field') } | ForEach-Object { $_.Field })
-    $fields += @([regex]::Matches($xml, 'Fields!(\w+)\.Value') | ForEach-Object { $_.Groups[1].Value })
+    $fields += @(Get-OwnFields $xml $name)
     [pscustomobject]@{ Xml = $xml; Width = $width; Height = 0.25 * (2 + $groups.Count + [int]$total) + 0.1; Fields = @($fields | Select-Object -Unique) }
 }
 
@@ -440,6 +450,7 @@ function Build-Report {
 
     $maxWidth = $bodyWidth
     $chartLeft = $null; $chartHeight = 0   # bar charts sit two to a row
+    $script:reportSets = @($def.DataSets | ForEach-Object { $_.Name })
     $setOrder = @(); $setFields = @{}; $setSql = @{}; $noteRefs = @()
     foreach ($d in $def.DataSets) {
         if ($d.ContainsKey('Source')) {
@@ -508,6 +519,8 @@ function Build-Report {
         if (-not $isChart) { $top += $part.Height + 0.15 }
     }
     if ($null -ne $chartLeft) { $top += $chartHeight }
+    # A part's text can read another dataset too (EmptyText does): First(Fields!X.Value, "Set") is Set's field.
+    $noteRefs += @([regex]::Matches(($body -join ''), 'Fields!(\w+)\.Value,\s*&quot;(\w+)&quot;') | Where-Object { $setFields.ContainsKey($_.Groups[2].Value) })
     foreach ($m in $noteRefs) { $setFields[$m.Groups[2].Value] = @($setFields[$m.Groups[2].Value]) + $m.Groups[1].Value }
     foreach ($n in $setOrder) {
         $sql = $setSql[$n]

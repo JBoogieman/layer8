@@ -77,6 +77,8 @@ if (-not $AnalystCredential) {
     $pw = Read-Host "Password for $user" -AsSecureString
     $AnalystCredential = New-Object System.Management.Automation.PSCredential($user, $pw)
 }
+# A blank password would fail every limited-user check (and count as a bad logon each time).
+if (-not $AnalystCredential.GetNetworkCredential().Password) { throw 'No password given for the limited user. Nothing was tested; run it again.' }
 Write-Host "Site $($site.SiteCode), $($point.ReportServerUri), folder $folder, limited user $($AnalystCredential.UserName) on '$AnalystCollection' ($($coll.CollectionID))." -ForegroundColor Cyan
 
 function Get-Render {
@@ -98,7 +100,9 @@ function Get-Render {
         $msg = $_.Exception.Message
         $resp = $null
         if ($_.Exception.PSObject.Properties['Response']) { $resp = $_.Exception.Response }
-        if ($resp) {
+        # Windows PowerShell has already read the server's answer into ErrorDetails; the stream is empty by now.
+        if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $msg += ' ' + ($_.ErrorDetails.Message -replace '<[^>]+>', ' ' -replace '\s+', ' ').Trim() }
+        elseif ($resp) {
             try { $msg += ' ' + ((New-Object System.IO.StreamReader($resp.GetResponseStream())).ReadToEnd() -replace '<[^>]+>', ' ' -replace '\s+', ' ').Trim() } catch { }
         }
         if (-not $NoRetry -and $msg -match 'rsReportServerDatabaseError') {
@@ -106,9 +110,20 @@ function Get-Render {
             Start-Sleep -Seconds 5
             return Get-Render -ReportPath $ReportPath -Format $Format -Query $Query -Credential $Credential -NoRetry
         }
+        # The server's own reason, e.g. "... is read-only and cannot be modified. (rsReadOnlyReportParameter)".
+        $why = [regex]::Matches($msg, '[^)]{0,250}\(rs\w+\)')
+        if ($why.Count) { $msg = (($why | ForEach-Object { $_.Value.Trim(' ', ')') + ')' }) -join ' ') }
         if ($msg.Length -gt 300) { $msg = $msg.Substring(0, 300) }
         @{ Ok = $false; Bytes = $null; Text = ''; Error = $msg }
     }
+}
+
+# A limited user's render the server refused is a pass only when it says so: parameter locked, value not allowed,
+# or no access. Anything else (a query that failed, no reason given) is a FAIL.
+function Add-Refusal([string]$Check, [string]$Reason) {
+    if ($Reason -match 'rsErrorExecutingCommand|rsProcessingAborted') { Add-Result FAIL $Check "the report failed, it wasn't refused: $Reason" }
+    elseif ($Reason -match 'read-only and cannot be modified|not a valid value|rsReadOnly\w*Parameter|rsInvalidReportParameter|rsParameterError|rsAccessDenied') { Add-Result PASS $Check "refused: $Reason" }
+    else { Add-Result FAIL $Check "no render, and not a refusal the test knows: $Reason" }
 }
 
 # How many devices a report shows, read from its XML render (textbox and cell names come from the build).
@@ -239,7 +254,7 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
     $own = Get-Render -ReportPath $item.Path -Format XML -Query ("CollID=$ownColl" + $x) -Credential $AnalystCredential
     if ($ownColl -ne $coll.CollectionID) {
         # Not the limited user's collection: it may refuse, or show only devices the user may see.
-        if (-not $own.Ok) { Add-Result PASS "$rn, limited user, $ownColl" "refused: $($own.Error)"; $ownCount = $ownNames.Count }
+        if (-not $own.Ok) { Add-Refusal "$rn, limited user, $ownColl" $own.Error; $ownCount = $ownNames.Count }
         else { $ownCount = $ownNames.Count; Add-Result PASS "$rn, limited user, $ownColl" "$(Get-DeviceCount $rn $own.Text) device(s); names checked below" }
     }
     elseif (-not $own.Ok) { Add-Result FAIL "$rn, limited user, own collection" $own.Error; $ownCount = -1 }
@@ -274,7 +289,7 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
         $r = Get-Render -ReportPath $item.Path -Format XML -Query $p.Query -Credential $AnalystCredential
         if (-not $r.Ok) {
             if ($p.ContainsKey('MustRender')) { Add-Result FAIL "$rn, limited user, $($p.Check)" "didn't render: $($r.Error)" }
-            else { Add-Result PASS "$rn, limited user, $($p.Check)" "refused: $($r.Error)" }
+            else { Add-Refusal "$rn, limited user, $($p.Check)" $r.Error }
             continue
         }
         $n = Get-DeviceCount $rn $r.Text
@@ -310,7 +325,7 @@ foreach ($item in @($items | Where-Object { $siteReports -contains $_.Name })) {
     } else { Add-Result INFO "$rn, limited user" "$b row(s) vs your $a (ConfigMgr decides these by role, not by collection)" }
     foreach ($pn in 'UserSIDs', 'UserTokenSIDs') {
         $r = Get-Render -ReportPath $item.Path -Format XML -Query ("$q&$pn=disabled").TrimStart('&') -Credential $AnalystCredential
-        if (-not $r.Ok) { Add-Result PASS "$rn, limited user, $pn=disabled on the URL" "refused: $($r.Error)" }
+        if (-not $r.Ok) { Add-Refusal "$rn, limited user, $pn=disabled on the URL" $r.Error }
         elseif ((Get-SiteCount $r.Text) -le $b) { Add-Result PASS "$rn, limited user, $pn=disabled on the URL" 'no more than without it' }
         else { Add-Result FAIL "$rn, limited user, $pn=disabled on the URL" "$(Get-SiteCount $r.Text) row(s): more than without it ($b). Role-based access leaks." }
     }
@@ -338,7 +353,7 @@ if ($onePager) {
         $r = Get-Render -ReportPath $onePager.Path -Format XML -Query ('DeviceName=' + [uri]::EscapeDataString($outsideName))
         if (& $shown $r $outsideName) { Add-Result PASS "Device one-pager, you, $outsideName (outside it)" 'shown' } else { Add-Result FAIL "Device one-pager, you, $outsideName (outside it)" $(if ($r.Ok) { 'no device row' } else { $r.Error }) }
         $r = Get-Render -ReportPath $onePager.Path -Format XML -Query ('DeviceName=' + [uri]::EscapeDataString($outsideName)) -Credential $AnalystCredential
-        if (-not $r.Ok) { Add-Result PASS "Device one-pager, limited user, $outsideName (outside it)" "refused: $($r.Error)" }
+        if (-not $r.Ok) { Add-Refusal "Device one-pager, limited user, $outsideName (outside it)" $r.Error }
         elseif (& $shown $r $outsideName) { Add-Result FAIL "Device one-pager, limited user, $outsideName (outside it)" 'shown: role-based access leaks' }
         else { Add-Result PASS "Device one-pager, limited user, $outsideName (outside it)" 'not shown' }
     } else { Add-Result FAIL 'Device one-pager, outside device' 'no client outside the limited collection to test with' }
