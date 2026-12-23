@@ -6,7 +6,7 @@
     Lab test, read-only (it only renders reports; nothing is saved on the server).
     For every report in ConfigMgr_<site>/Layer8 that's one of ours (in Reports\Rdl; others are listed, not tested):
       - renders as XML, CSV and PDF as you, for All Systems (SMS00001): each must come back without an error.
-    For every collection report (all but the Device one-pager), the role-based access
+    For every collection report (all but the Device one-pager and Device details), the role-based access
     checks, as the limited user (-AnalystCredential, e.g. LAB\l8analyst, a Read-only Analyst limited to one
     collection):
       - its own collection: fewer devices than you see in All Systems, and at least one,
@@ -20,7 +20,7 @@
     collections must list fewer collections for the limited user than for you.
     and once: its collection picker has fewer collections than yours, and no All Systems.
     The Device one-pager renders for a device in the limited user's collection (as you and as them), and must
-    come back empty or refused for the limited user on a device outside it.
+    come back empty or refused for the limited user on a device outside it. Device details is checked the same way.
     Writes PASS/FAIL to the screen and Reports\Test\Results\Render-<time>.md. Exit code = FAILs.
 
 .PARAMETER SiteServer
@@ -228,7 +228,7 @@ $extra['Who changed what'] = '&Days=180'
 $extra['Extra computers'] = '&Show=All&Virtual=Yes'
 function Get-DefaultQuery([string]$Report) {
     if ($siteReports -contains $Report) { return (Get-Extra $Report).TrimStart('&') }
-    if ($Report -eq 'Device one-pager') { 'DeviceName=' + [uri]::EscapeDataString($insideName) } else { 'CollID=' + (Get-CollFor $Report 'SMS00001') + (Get-Extra $Report) }
+    if ($Report -in 'Device one-pager', 'Device details') { 'DeviceName=' + [uri]::EscapeDataString($insideName) } else { 'CollID=' + (Get-CollFor $Report 'SMS00001') + (Get-Extra $Report) }
 }
 foreach ($item in $items) {
     foreach ($fmt in 'XML', 'CSV', 'PDF') {
@@ -359,6 +359,25 @@ if ($onePager) {
         elseif (& $shown $r $outsideName) { Add-Result FAIL "Device one-pager, limited user, $outsideName (outside it)" 'shown: role-based access leaks' }
         else { Add-Result PASS "Device one-pager, limited user, $outsideName (outside it)" 'not shown' }
     } else { Add-Result FAIL 'Device one-pager, outside device' 'no client outside the limited collection to test with' }
+}
+
+# Device details: every list renders, and a device outside the limited user's collection gives them no rows.
+$details = $items | Where-Object { $_.Name -eq 'Device details' } | Select-Object -First 1
+if ($details) {
+    $names = { param($r) @(([xml]$r.Text).SelectNodes("//@*[substring(local-name(), string-length(local-name()) - 4) = '_Name']")).Count }
+    foreach ($part in 'Programs', 'Used', 'Missing', 'Updates', 'Apps', 'Services', 'Startup', 'Collections', 'People') {
+        $r = Get-Render -ReportPath $details.Path -Format XML -Query ("Part=$part&DeviceName=" + [uri]::EscapeDataString($insideName))
+        if (-not $r.Ok) { Add-Result FAIL "Device details, you, $part" $r.Error; continue }
+        $n = & $names $r
+        if ($n -ge 1 -or $part -notin 'Programs', 'Collections') { Add-Result PASS "Device details, you, $part" "$n row(s) for $insideName" }
+        else { Add-Result FAIL "Device details, you, $part" "no rows for $insideName" }
+        if ($outsideName) {
+            $r = Get-Render -ReportPath $details.Path -Format XML -Query ("Part=$part&DeviceName=" + [uri]::EscapeDataString($outsideName)) -Credential $AnalystCredential
+            if (-not $r.Ok) { Add-Result PASS "Device details, limited user, $part, $outsideName (outside)" "refused: $($r.Error)" }
+            elseif ((& $names $r) -eq 0) { Add-Result PASS "Device details, limited user, $part, $outsideName (outside)" 'no rows' }
+            else { Add-Result FAIL "Device details, limited user, $part, $outsideName (outside)" "$(& $names $r) row(s): role-based access leaks" }
+        }
+    }
 }
 
 # Any report with the collection picker will do: Fleet at a glance in the Layer8 folder; the unbranded pack leaves it
