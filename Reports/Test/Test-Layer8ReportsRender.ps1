@@ -15,6 +15,9 @@
         collection (the internal parameters can't be set from a URL),
     and every device name the limited user sees in a Devices table must be in its collection. Free-text
     parameters (Installed software, Users and devices) are probed with %, a quote and an injection attempt.
+    Whole-site reports (no collection picker) render as you and as the limited user; with UserSIDs or
+    UserTokenSIDs=disabled on the URL the limited user must be refused, or see no more than without it. Slow
+    collections must list fewer collections for the limited user than for you.
     and once: its collection picker has fewer collections than yours, and no All Systems.
     The Device one-pager renders for a device in the limited user's collection (as you and as them), and must
     come back empty or refused for the limited user on a device outside it.
@@ -122,6 +125,12 @@ foreach ($n in 'Dashboard', 'Pending restarts', 'Restarts and uptime', 'Microsof
 foreach ($n in 'Disk health', 'Driver problems', 'Failed client checks', 'Client health trend', 'Update source', 'Update scan errors', 'Graphics drivers', 'Defender health', 'Memory and disk upgrades', 'Hardware changes') {
     $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
 }
+# So do the device and site round's reports about a collection (Virtual machines: its tile counts virtual ones).
+foreach ($n in 'Where devices are', 'Virtual machines', 'Old user profiles', 'Update windows') {
+    $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+}
+# Extra computers lists only people with more than one: count the names in its table.
+$counters['Extra computers'] = { param($x) @(Get-DeviceNames $x).Count }
 # Device hygiene lists only records with an issue: count the names in its table.
 $counters['Device hygiene'] = { param($x) @(Get-DeviceNames $x).Count }
 # Battery health counts laptops (tile_Laptops); a site whose devices are all desktops or VMs (the lab) has none.
@@ -130,9 +139,11 @@ $counters['Battery health'] = { param($x) $v = $x.DocumentElement.GetAttribute('
 # has no laptops (Battery health).
 # Startup programs and Software usage read classes a stock site has off (their Devices tile is empty with no rows).
 $optionalData = @('Boot times and crashes', 'Battery health', 'Startup programs', 'Software usage')
+# Virtual machines and Extra computers are empty in a site with no virtual machine, or nobody with two computers.
+$optionalData += 'Virtual machines', 'Extra computers'
 # Reports whose rows are only problems: the limited user's clean collection may rightly show none.
 # Memory and disk upgrades leaves virtual machines out, so a collection of only those is empty too.
-$mayBeEmpty = @('Device hygiene', 'Memory and disk upgrades')
+$mayBeEmpty = @('Device hygiene', 'Memory and disk upgrades', 'Extra computers', 'Virtual machines')
 # Device names anywhere a report lists devices: Devices_Device, or <table>_Device in the M3b reports' second tables.
 function Get-DeviceNames($Xml) {
     @($Xml.SelectNodes("//@*[local-name()='Devices_Device' or local-name()='ByModel_Device' or local-name()='Behind_Device' or local-name()='Crashes_Device' or local-name()='List_Device' or local-name()='FixHealth_Device' or local-name()='FixDisk_Device' or local-name()='FixRestart_Device']") |
@@ -173,7 +184,13 @@ if (-not $extra.ContainsKey('Application deployments')) { Add-Result INFO 'Appli
 function Get-CollFor([string]$Report, [string]$Default) { if ($Report -eq 'Application deployments') { $depColl } else { $Default } }
 function Get-Extra([string]$Report) { if ($extra.ContainsKey($Report)) { $extra[$Report] } else { '' } }
 
+# Whole-site reports: no collection picker and no device name.
+$siteReports = @(Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filter '*.rdl' |
+    Where-Object { [System.IO.File]::ReadAllText($_.FullName) -notmatch '<ReportParameter Name="(CollID|DeviceName)">' } | ForEach-Object { $_.BaseName })
+$extra['Who changed what'] = '&Days=180'
+$extra['Extra computers'] = '&Show=All&Virtual=Yes'
 function Get-DefaultQuery([string]$Report) {
+    if ($siteReports -contains $Report) { return (Get-Extra $Report).TrimStart('&') }
     if ($Report -eq 'Device one-pager') { 'DeviceName=' + [uri]::EscapeDataString($insideName) } else { 'CollID=' + (Get-CollFor $Report 'SMS00001') + (Get-Extra $Report) }
 }
 foreach ($item in $items) {
@@ -196,7 +213,7 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
     if (-not $mine.Ok) { Add-Result FAIL "$rn, you, $(Get-CollFor $rn 'All Systems')" "didn't render: $($mine.Error)"; continue }
     $all = Get-DeviceCount $rn $mine.Text
     Add-Result INFO "$rn, you, $(Get-CollFor $rn 'All Systems')" "$all device(s)"
-    if ($all -eq 0 -and $optionalData -contains $rn) { Add-Result INFO "$rn, no data" $(if ($rn -eq 'Battery health') { 'no laptops in this site; role-based checks skipped' } elseif ($rn -in 'Startup programs', 'Software usage') { 'no rows: its inventory class is off in this site; role-based checks skipped' } else { 'none in this site (optional collector not added); role-based checks skipped' }); continue }
+    if ($all -eq 0 -and $optionalData -contains $rn) { Add-Result INFO "$rn, no data" $(if ($rn -eq 'Battery health') { 'no laptops in this site; role-based checks skipped' } elseif ($rn -in 'Startup programs', 'Software usage') { 'no rows: its inventory class is off in this site; role-based checks skipped' } elseif ($rn -in 'Virtual machines', 'Extra computers') { 'none in this site; role-based checks skipped' } else { 'none in this site (optional collector not added); role-based checks skipped' }); continue }
 
     $ownColl = Get-CollFor $rn $coll.CollectionID
     $own = Get-Render -ReportPath $item.Path -Format XML -Query ("CollID=$ownColl" + $x) -Credential $AnalystCredential
@@ -251,6 +268,41 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
         $strangers = @(Get-DeviceNames ([xml]$own.Text) | Where-Object { $ownNames -notcontains $_ })
         if ($strangers.Count) { Add-Result FAIL "$rn, limited user, $ownColl, device names" "$($strangers.Count) device(s) outside its collection. Role-based access leaks." }
         else { Add-Result PASS "$rn, limited user, $ownColl, device names" 'only devices in its collection' }
+    }
+}
+
+# Whole-site reports as the limited user. The count is the report's first number tile (tile_All), or its rows.
+function Get-SiteCount([string]$XmlText) {
+    $x = [xml]$XmlText
+    $v = $x.DocumentElement.GetAttribute('tile_All')
+    if ($v -match '\d') { [int]($v -replace '\D', '') } else { @($x.SelectNodes("//@*[local-name()='List_Name']")).Count }
+}
+foreach ($item in @($items | Where-Object { $siteReports -contains $_.Name })) {
+    $rn = $item.Name
+    $q = (Get-DefaultQuery $rn) + $(if ($rn -in 'Site health', 'Console cleanup') { $(if ($rn -eq 'Site health') { 'Show=All' } else { 'Days=0' }) } else { '' })
+    $mine = Get-Render -ReportPath $item.Path -Format XML -Query $q
+    if (-not $mine.Ok) { Add-Result FAIL "$rn, you" "didn't render: $($mine.Error)"; continue }
+    $own = Get-Render -ReportPath $item.Path -Format XML -Query $q -Credential $AnalystCredential
+    if (-not $own.Ok) { Add-Result FAIL "$rn, limited user" "didn't render: $($own.Error)"; continue }
+    $a = Get-SiteCount $mine.Text; $b = Get-SiteCount $own.Text
+    if ($rn -eq 'Slow collections') {
+        if ($b -ge 1 -and $b -lt $a) { Add-Result PASS "$rn, limited user" "$b collection(s), fewer than your $a" } else { Add-Result FAIL "$rn, limited user" "$b collection(s); expected at least 1 and fewer than your $a" }
+    } else { Add-Result INFO "$rn, limited user" "$b row(s) vs your $a (ConfigMgr decides these by role, not by collection)" }
+    foreach ($pn in 'UserSIDs', 'UserTokenSIDs') {
+        $r = Get-Render -ReportPath $item.Path -Format XML -Query ("$q&$pn=disabled").TrimStart('&') -Credential $AnalystCredential
+        if (-not $r.Ok) { Add-Result PASS "$rn, limited user, $pn=disabled on the URL" "refused: $($r.Error)" }
+        elseif ((Get-SiteCount $r.Text) -le $b) { Add-Result PASS "$rn, limited user, $pn=disabled on the URL" 'no more than without it' }
+        else { Add-Result FAIL "$rn, limited user, $pn=disabled on the URL" "$(Get-SiteCount $r.Text) row(s): more than without it ($b). Role-based access leaks." }
+    }
+}
+# Free text in Who changed what reaches SQL as a parameter, never as SQL.
+$who = $items | Where-Object { $_.Name -eq 'Who changed what' } | Select-Object -First 1
+if ($who) {
+    foreach ($t in @('%', "'", "' OR 1=1 --")) {
+        $r = Get-Render -ReportPath $who.Path -Format XML -Query ('Days=180&Who=' + [uri]::EscapeDataString($t))
+        if (-not $r.Ok) { Add-Result FAIL "Who changed what, Who=$t" "didn't render: $($r.Error)" }
+        elseif ((Get-SiteCount $r.Text) -eq 0) { Add-Result PASS "Who changed what, Who=$t" 'no rows, as text' }
+        else { Add-Result FAIL "Who changed what, Who=$t" "$(Get-SiteCount $r.Text) row(s); the text should match no user name" }
     }
 }
 
