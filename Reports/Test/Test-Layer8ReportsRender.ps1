@@ -373,7 +373,7 @@ if ($details) {
         else { Add-Result FAIL "Device details, you, $part" "no rows for $insideName" }
         if ($outsideName) {
             $r = Get-Render -ReportPath $details.Path -Format XML -Query ("Part=$part&DeviceName=" + [uri]::EscapeDataString($outsideName)) -Credential $AnalystCredential
-            if (-not $r.Ok) { Add-Result PASS "Device details, limited user, $part, $outsideName (outside)" "refused: $($r.Error)" }
+            if (-not $r.Ok) { Add-Refusal "Device details, limited user, $part, $outsideName (outside)" $r.Error }
             elseif ((& $names $r) -eq 0) { Add-Result PASS "Device details, limited user, $part, $outsideName (outside)" 'no rows' }
             else { Add-Result FAIL "Device details, limited user, $part, $outsideName (outside)" "$(& $names $r) row(s): role-based access leaks" }
         }
