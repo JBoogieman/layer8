@@ -5,7 +5,7 @@
 // root\wmi: each connected screen's maker, model name, serial number and year, read from the screen itself (EDID).
 // Nothing runs on the devices. Virtual machines have no such screen and report nothing. To stop, untick the class.
 //
-// Names arrive as lists of character codes; the report turns them into text.
+// Windows keeps the names as lists of character codes; inventory stores them as text.
 
 #pragma namespace ("\\\\.\\root\\cimv2\\SMS")
 

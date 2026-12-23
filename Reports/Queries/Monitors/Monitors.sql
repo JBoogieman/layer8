@@ -6,12 +6,13 @@ SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = 
 Times:      Inventoried = the class's TimeStamp, the site server's local time, shown as is.
 Tier:       extra (the class in Reports\Inventory\Monitors.mof, imported once in Client Settings; nothing runs on
             devices). Without it every device shows as having no data.
-Notes:      From WmiMonitorID (root\wmi), what each screen says about itself (EDID). Names, makers and serials arrive as
-            lists of character codes ("68, 69, 76, 0"), turned into text here once per different list. A maker is a three
+Notes:      From WmiMonitorID (root\wmi), what each screen says about itself (EDID). Windows
+            keeps names, makers and serials as lists of character codes; inventory stores them as text (lab, Dec 23, 2026:
+            "AUS", "VG245"). A value that is still a list ("68, 69, 76, 0") is turned into text here. A maker is a three
             letter code; the common ones are spelled out. Built in: a laptop panel maker's code, or no model name
             (panels rarely have one). A device lists only the screens connected when inventory ran, so a laptop on the
             road shows its own screen alone. Virtual machines have none.
-Speed:      Members first, then the class's rows for those members into a temp table; each different list is decoded once.
+Speed:      Members first, then the class's rows for those members into a temp table; each different value is read once.
             No STRING_SPLIT: it needs compatibility level 130, and some sites run lower.
 */
 SET NOCOUNT ON;
@@ -41,17 +42,20 @@ CREATE CLUSTERED INDEX IX_Models ON #Models (ResourceID);
 IF OBJECT_ID(N'dbo.fn_rbac_GS_CUSTOM_MONITOR_DETAILS0') IS NOT NULL
 BEGIN
     SELECT x.ResourceID, x.InstanceName0 AS InstanceName, x.TimeStamp, x.YearOfManufacture0 AS MadeIn,
-        REPLACE(REPLACE(REPLACE(ISNULL(x.ManufacturerName0, N''), N' ', N''), N'{', N''), N'}', N'') AS MakerCodes,
-        REPLACE(REPLACE(REPLACE(ISNULL(x.UserFriendlyName0, N''), N' ', N''), N'{', N''), N'}', N'') AS NameCodes,
-        REPLACE(REPLACE(REPLACE(ISNULL(x.SerialNumberID0, N''), N' ', N''), N'{', N''), N'}', N'') AS SerialCodes
+        LTRIM(RTRIM(ISNULL(x.ManufacturerName0, N''))) AS MakerCodes,
+        LTRIM(RTRIM(ISNULL(x.UserFriendlyName0, N''))) AS NameCodes,
+        LTRIM(RTRIM(ISNULL(x.SerialNumberID0, N''))) AS SerialCodes
     INTO #Raw
     FROM dbo.fn_rbac_GS_CUSTOM_MONITOR_DETAILS0(@UserSIDs) AS x
     WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
     OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
 
-    SELECT CAST(c.Codes AS nvarchar(300)) AS Codes
+    -- List: the value with its spaces and braces out when it is a list of codes (only digits and commas, at least one
+    -- comma), else NULL and the value is already the text.
+    SELECT c.Codes, CASE WHEN l.Bare LIKE N'%,%' AND l.Bare NOT LIKE N'%[^0-9,]%' THEN CAST(l.Bare AS nvarchar(300)) END AS List
     INTO #Codes
     FROM (SELECT r.MakerCodes AS Codes FROM #Raw AS r UNION SELECT r.NameCodes FROM #Raw AS r UNION SELECT r.SerialCodes FROM #Raw AS r) AS c
+    CROSS APPLY (SELECT REPLACE(REPLACE(REPLACE(c.Codes, N' ', N''), N'{', N''), N'}', N'') AS Bare) AS l
     WHERE c.Codes <> N'';
 
     SELECT ones.n + 10 * tens.n + 100 * hundreds.n + 1 AS Pos
@@ -60,15 +64,20 @@ BEGIN
     CROSS JOIN (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9)) AS tens (n)
     CROSS JOIN (VALUES (0), (1), (2)) AS hundreds (n);
 
-    -- Each code starts where a comma (or the start) is; codes under 32 are padding.
+    -- Each code starts where a comma (or the start) is; codes under 32 are padding. SQL Server may work out the length
+    -- before it drops the positions past the end, so a missing next comma gives length 0, never a negative one.
     SELECT c.Codes,
-        CAST(LTRIM(RTRIM(STRING_AGG(NCHAR(t.Code), N'') WITHIN GROUP (ORDER BY n.Pos))) AS nvarchar(100)) AS Txt
+        CAST(LTRIM(RTRIM(STRING_AGG(NCHAR(t.Code), N'') WITHIN GROUP (ORDER BY n.Pos))) AS nvarchar(255)) AS Txt
     INTO #Texts
     FROM #Codes AS c
-    INNER JOIN #Numbers AS n ON n.Pos <= LEN(c.Codes) AND SUBSTRING(N',' + c.Codes, n.Pos, 1) = N','
-    CROSS APPLY (SELECT TRY_CAST(SUBSTRING(c.Codes, n.Pos, CHARINDEX(N',', c.Codes + N',', n.Pos) - n.Pos) AS int) AS Code) AS t
+    INNER JOIN #Numbers AS n ON n.Pos <= LEN(c.List) AND SUBSTRING(N',' + c.List, n.Pos, 1) = N','
+    CROSS APPLY (SELECT TRY_CAST(SUBSTRING(c.List, n.Pos, ISNULL(NULLIF(CHARINDEX(N',', c.List + N',', n.Pos), 0), n.Pos) - n.Pos) AS int) AS Code) AS t
     WHERE t.Code BETWEEN 32 AND 65535
-    GROUP BY c.Codes;
+    GROUP BY c.Codes
+    UNION ALL
+    SELECT c.Codes, CAST(c.Codes AS nvarchar(255))
+    FROM #Codes AS c
+    WHERE c.List IS NULL;
 
     WITH Screens AS (
         SELECT r.ResourceID, r.TimeStamp, NULLIF(r.MadeIn, 0) AS MadeIn,
