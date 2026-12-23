@@ -79,6 +79,41 @@ somewhere safe, then paste the whole of `Reports\Inventory\Secure-Boot-Certifica
 original between its "Added extensions start" and "Added extensions end" lines. Then import
 `Reports\Inventory\Secure-Boot-Certificates.mof` in Set Classes. To stop, untick the class and take the lines out.
 
+## If you used the Asset Intelligence reports
+
+ConfigMgr 2609 removed its 67 Asset Intelligence reports. These do the same jobs:
+
+| Removed | Use instead |
+|---|---|
+| Hardware 01A, computers in a collection | Fleet by model, Device one-pager |
+| Hardware 03A, 03B, 05A, primary and console users | Users and devices; Device details > People who signed in |
+| Hardware 04A, computers several people share | Users and devices, Devices: Shared by several people |
+| Hardware 06A, no console user known | Users and devices, Devices: No console user known |
+| Hardware 07A to 07D, USB devices | USB devices and printers (tick the class) |
+| Hardware 08A, not ready for an upgrade | Windows releases, Memory and disk upgrades (for Windows) |
+| Hardware 09A, search for computers | Users and devices: type a person, or part of a device name, model or serial number |
+| Hardware 10A, 10B, what changed | Hardware changes (memory and disks only) |
+| Licence 02A to 04B, activation and expiry | Windows activation (Windows, not Office) |
+| Licence 15A, 15B, licences owned against installed | Software usage: type the program and how many licences you own |
+| Lifecycle 01A to 05A, products and support dates | Out of support |
+| Software 01A, 02D, 02E, 06A, 06B, installed software | Installed software, Device details |
+| Software 04A to 04C, starts with Windows | Startup programs (tick the class) |
+| Software 07A to 07C, 09A, 09B, recently and rarely used | Software usage, Device details (tick the class) |
+| Software 08A to 08C, who used it | Software usage: type a program, or a person (tick the class) |
+
+Nothing replaces these: the volume licence ledger (Licence 01A to 01D, 14A, 14B: Microsoft ended its import), KMS servers
+(05A), processor counts (06A, 06B), software families and categories (Software 02A to 02C, 03A: the catalog behind them no
+longer updates), browser helper objects (05A to 05C: Internet Explorer), custom labels (10A to 12A) and software ID tags
+(14A to 14C).
+
+## Exploited vulnerabilities
+
+Compares each device's Windows build and program versions with the versions that fix the flaws attackers are known to
+use (CISA's list, which is inside the report; nothing goes online). It isn't a vulnerability scanner: it names the
+products it checks and says nothing about any other. The report shows the list's date and says so in capitals once it's
+over 35 days old; the newer version of this pack has the newer list. A device patched since its last inventory still
+shows, Edge counts are at least, and a hotpatched Windows can look behind.
+
 ## The reports
 
 {Reports}

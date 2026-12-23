@@ -1,10 +1,10 @@
 /*
-Purpose:    With @Program set: one row per valid client device in the collection that has run a matching
-            program, when it was last run there and by whom, unused ones first (at most 5,000 rows). Blank: no rows (the report asks
-            for a name).
+Purpose:    With @Program or @Person set: one row per valid client device in the collection and matching program it has run,
+            when it was last run there and by whom, unused ones first (at most 5,000 rows). Both blank: no rows (the
+            report asks for a name).
 Parameters: @UserSIDs, @CollID, @Program (part of a name, may be blank), @Days (text; unused after this many days,
-            90 if blank), @Show (All, Used or NotUsed)
-SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Program nvarchar(200) = N'App 4', @Days nvarchar(5) = N'90', @Show nvarchar(10) = N'All';
+            90 if blank), @Show (All, Used or NotUsed), @Person (part of a user name, may be blank)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Program nvarchar(200) = N'App 4', @Days nvarchar(5) = N'90', @Show nvarchar(10) = N'All', @Person nvarchar(200) = N'';
 Times:      LastUsed compared with GETUTCDATE() as in Programs.sql, shown as a date.
 Tier:       extra (Recently Used Applications class, off by default; see Programs.sql)
 Notes:      Same names and matching as Programs.sql.
@@ -18,7 +18,10 @@ SELECT ISNULL(NULLIF(TRY_CAST(@Days AS int), 0), 90) AS Days,
        LTRIM(RTRIM(ISNULL(@Program, N''))) AS Typed,
        -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
        CASE WHEN LTRIM(RTRIM(ISNULL(@Program, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Program, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Program, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
-            ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
+            ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern,
+       LTRIM(RTRIM(ISNULL(@Person, N''))) AS PersonTyped,
+       CASE WHEN LTRIM(RTRIM(ISNULL(@Person, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Person, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Person, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+            ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Person, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS PersonPattern
 INTO #Settings;
 
 SELECT sys.ResourceID, sys.Name0 AS Device
@@ -30,7 +33,7 @@ WHERE fcm.CollectionID = @CollID
   AND sys.Client0 = 1
   AND ISNULL(sys.Obsolete0, 0) = 0
   AND ISNULL(sys.Decommissioned0, 0) = 0
-  AND (SELECT s.Typed FROM #Settings AS s) <> N''
+  AND (SELECT s.Typed + s.PersonTyped FROM #Settings AS s) <> N''
 OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
 CREATE CLUSTERED INDEX IX_Members ON #Members (ResourceID);
 
@@ -47,9 +50,11 @@ FROM (
     WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
 ) AS a
 CROSS JOIN #Settings AS s
-WHERE a.Program LIKE s.Pattern ESCAPE N'!'
-   OR (LEFT(s.Typed, 1) <> N'"' AND a.FileName LIKE s.Pattern ESCAPE N'!')
-   OR (LEFT(s.Typed, 1) <> N'"' AND a.Publisher LIKE s.Pattern ESCAPE N'!')
+WHERE (s.PersonTyped = N'' OR a.LastUserName0 LIKE s.PersonPattern ESCAPE N'!')
+  AND (s.Typed = N''
+       OR a.Program LIKE s.Pattern ESCAPE N'!'
+       OR (LEFT(s.Typed, 1) <> N'"' AND a.FileName LIKE s.Pattern ESCAPE N'!')
+       OR (LEFT(s.Typed, 1) <> N'"' AND a.Publisher LIKE s.Pattern ESCAPE N'!'))
 OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
 
 WITH Latest AS (

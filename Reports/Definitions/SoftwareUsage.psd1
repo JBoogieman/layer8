@@ -1,13 +1,16 @@
 # Software usage: programs installed and run, and where nobody runs them any more. Build-Layer8Reports.ps1 turns this into Rdl\Software usage.rdl.
 @{
     Name        = 'Software usage'
-    Description = 'Which programs people run on the devices in the collection, and on how many devices a program has not been run in the chosen days: the list for taking back licences. Type part of a name to see each device, when it was last run there and by whom. Needs the Recently Used Applications class, which is off by default: tick it in Default Client Settings, Hardware Inventory, Set Classes.'
+    Description = 'Which programs people run on the devices in the collection, and on how many devices a program has not been run in the chosen days: the list for taking back licences. Type part of a program''s name for its devices and people, or a person''s name for what they run; add how many licences you own to see too few or to spare. Needs the Recently Used Applications class, which is off by default: tick it in Default Client Settings, Hardware Inventory, Set Classes.'
     Parameters  = @(
         @{ Name = 'Program'; Prompt = 'Program, file or publisher contains'; Default = ''; AllowBlank = $true }
         @{ Name = 'Days'; Prompt = 'Not used means not run for'; Default = '90'
            Values = @(@('30', '30 days'), @('60', '60 days'), @('90', '90 days'), @('180', '180 days')) }
         @{ Name = 'Show'; Prompt = 'Devices'; Default = 'All'
            Values = @(@('All', 'that have run it'), @('Used', 'that used it in the window'), @('NotUsed', 'that did not use it in the window')) }
+        @{ Name = 'Person'; Prompt = 'Person contains'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Owned'; Prompt = 'Licences you own (blank to skip)'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Price'; Prompt = 'Price per licence (blank to skip)'; Default = ''; AllowBlank = $true }
     )
     DataSets    = @(
         @{
@@ -24,7 +27,7 @@
         @{
             Name      = 'List'
             Source    = 'Programs'
-            Heading   = '=IIf(Parameters!Program.Value = "", "The 200 programs with the most devices not using them", "Programs matching: " & Parameters!Program.Value)'
+            Heading   = '=IIf(Parameters!Program.Value = "", "The 200 programs with the most devices not using them", "Programs matching: " & Parameters!Program.Value) & IIf(Parameters!Person.Value = "", "", ", run by " & Parameters!Person.Value)'
             Note      = 'From the programs each device has run. A program installed but never run is not listed. Not used: run on the device before, but not in the window.'
             EmptyText = 'No program use found. If you expected some, tick Recently Used Applications in Default Client Settings > Hardware Inventory > Set Classes, then wait for the next hardware inventory.'
             Columns   = @(
@@ -40,10 +43,44 @@
             ExtraFields = @('DaysUsed')
         }
         @{
+            Name       = 'Licences'
+            Query      = 'SoftwareUsage\Licences.sql'
+            Show       = 'Properties'
+            Heading    = '=IIf(Parameters!Program.Value = "", "Licences", "Licences: " & Parameters!Program.Value)'
+            EmptyText  = 'Type a program name above, and how many licences you own, to compare them.'
+            Properties = @(
+                @{ Field = 'HaveIt';       Label = 'Devices that have it'; Format = 'N0' }
+                @{ Field = 'Installed';    Label = 'Listed as installed';  Format = 'N0' }
+                @{ Field = 'UsedIt';       Label = 'Used in the window';   Format = 'N0' }
+                @{ Field = 'NotUsed';      Label = 'Not used in the window, or never run'; Format = 'N0' }
+                @{ Field = 'NoData';       Label = 'No program use reported'; Format = 'N0' }
+                @{ Field = 'Owned';        Label = 'Licences you own';     Format = 'N0' }
+                @{ Field = 'TooFew';       Label = 'Too few by';           Format = 'N0' }
+                @{ Field = 'Spare';        Label = 'To spare';             Format = 'N0' }
+                @{ Field = 'NotUsedWorth'; Label = 'Unused copies are worth'; Format = 'N0' }
+                @{ Field = 'TooFewCost';   Label = 'Missing ones would cost'; Format = 'N0' }
+            )
+        }
+        @{
+            Name      = 'People'
+            Query     = 'SoftwareUsage\People.sql'
+            Heading   = '=IIf(Parameters!Program.Value = "" And Parameters!Person.Value = "", "Type a program or a person above to see who runs what", "People")'
+            Note      = 'Latest first, at most 1,000. Click a person for the programs they run and where.'
+            EmptyText = '=IIf(Parameters!Program.Value = "" And Parameters!Person.Value = "", "", "Nobody in this collection has run a matching program.")'
+            Columns   = @(
+                @{ Field = 'Person';   Header = 'Person';    Width = 2.4; Drill = @{ Self = @{ Program = ''; Show = 'All'; Person = '= & Fields!Person.Value & ' } } }
+                @{ Field = 'Status';   Header = 'Status';    Width = 0.8 }
+                @{ Field = 'Programs'; Header = 'Programs';  Width = 0.8; Format = 'N0' }
+                @{ Field = 'Devices';  Header = 'Devices';   Width = 0.8; Format = 'N0' }
+                @{ Field = 'LastUsed'; Header = 'Last run';  Width = 1.0; Format = 'd' }
+                @{ Field = 'Launches'; Header = 'Times run'; Width = 0.9; Format = 'N0' }
+            )
+        }
+        @{
             Name      = 'Devices'
             Query     = 'SoftwareUsage\Devices.sql'
-            Heading   = '=IIf(Parameters!Program.Value = "", "Type a program name above to see each device", IIf(Parameters!Show.Value = "Used", "Devices that used it in the window", IIf(Parameters!Show.Value = "NotUsed", "Devices that have run it, but not in the window", "Devices that have run it, not used first")))'
-            EmptyText = '=IIf(Parameters!Program.Value = "", "", "No device in this collection has run a matching program.")'
+            Heading   = '=IIf(Parameters!Program.Value = "" And Parameters!Person.Value = "", "Type a program or a person above to see each device", IIf(Parameters!Show.Value = "Used", "Devices that used it in the window", IIf(Parameters!Show.Value = "NotUsed", "Devices that have run it, but not in the window", "Devices that have run it, not used first")))'
+            EmptyText = '=IIf(Parameters!Program.Value = "" And Parameters!Person.Value = "", "", "No device in this collection has run a matching program.")'
             Cap       = 5000
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.4

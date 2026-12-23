@@ -14,7 +14,7 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Software updates | How patched a collection is: patched percent, the updates missing on the most devices, and each device worst first with its last scan and pending restart. Says "no ConfigMgr update data" where updates come from WSUS alone or Intune. | default (needs ConfigMgr software updates) |
 | Application deployments | Pick an application deployment to the collection: installed, in progress, failed, requirements not met, and each device's error in plain words for the common codes. | default |
 | Installed software | Type part of a program name: its versions, the devices that have it, or the devices that don't. Blank lists the 200 programs on the most devices. | default |
-| Users and devices | Primary users, last signed-in user and top console user per device; type part of a user name to find their computers. | default |
+| Users and devices | Primary users, last signed-in user and top console user per device, with model and serial. Type part of a user name to find their computers, or part of a device name, model or serial number to find a device; list the computers several people share, and the ones nobody is known to use. | default |
 | BitLocker and TPM | BitLocker on the Windows drive (method, encryption state, policy compliance), TPM version and state, Secure Boot and firmware. Never shows recovery keys. | default for TPM and firmware; BitLocker needs ConfigMgr BitLocker management or the Encryptable Volume class |
 | Windows releases | The Windows release each device runs against a target (by default the one Windows offers most of them): which are behind and why, from Windows' own upgrade check. By release, and by model family and generation. | default |
 | Fleet by model | Devices by model family and generation: in use, unused (to reclaim) or not seen, with Windows release, RAM, C: free and BIOS. | default |
@@ -39,7 +39,7 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Windows apps | Store apps, the consumer ones many organisations remove, and which devices and people have them. | default hardware inventory |
 | Failing apps | Every application deployment that fails in the collection, with the errors in plain words. | none |
 | Startup programs | Programs that start with Windows, on how many devices and from where; type part of a name for the devices that have it. | extra: tick **AutoStart Software** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
-| Software usage | Programs people run, and on how many devices each hasn't been run in 30 to 180 days (licences to take back); type a name for each device, when it last ran and by whom. | extra: tick **Recently Used Applications** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
+| Software usage | Programs people run, and on how many devices each hasn't been run in 30 to 180 days (licences to take back); type a name for each device and person, or a person for what they run. Add how many licences you own, and a price, to see too few or to spare. | extra: tick **Recently Used Applications** in Default Client Settings > Hardware Inventory > Set Classes (no collector) |
 | Disk health | Internal disks Windows reports as failing or in trouble, with model and serial number for the warranty claim, devices still on spinning disks, and trouble by disk model and firmware. Windows' own answer, not a prediction. | default |
 | Driver problems | Parts Device Manager shows with a problem (no driver, can't start, stopped): by hardware ID and the models that have it, with what to try, then by device. | default |
 | Failed client checks | Why clients are unhealthy: each daily client check that fails, on how many devices, the error, and which devices. | default |
@@ -88,6 +88,33 @@ Anything blue and underlined opens the list behind it. A number opens the rows i
 - A name in double quotes, such as `"Google Chrome"`, means exactly that name. Without quotes it's any part of the name.
 - Lists of devices stop at 5,000 and say so. Pick a smaller collection for the rest.
 - Nothing extra runs until you click, so the reports open as fast as before.
+
+## If you used the Asset Intelligence reports
+
+ConfigMgr 2609 removed its 67 Asset Intelligence reports. These do the same jobs:
+
+| Removed | Use instead |
+|---|---|
+| Hardware 01A, computers in a collection | Fleet by model, Device one-pager |
+| Hardware 03A, 03B, 05A, primary and console users | Users and devices; Device details > People who signed in |
+| Hardware 04A, computers several people share | Users and devices, Devices: Shared by several people |
+| Hardware 06A, no console user known | Users and devices, Devices: No console user known |
+| Hardware 07A to 07D, USB devices | USB devices and printers (tick the class) |
+| Hardware 08A, not ready for an upgrade | Windows releases, Memory and disk upgrades (for Windows) |
+| Hardware 09A, search for computers | Users and devices: type a person, or part of a device name, model or serial number |
+| Hardware 10A, 10B, what changed | Hardware changes (memory and disks only) |
+| Licence 02A to 04B, activation and expiry | Windows activation (Windows, not Office) |
+| Licence 15A, 15B, licences owned against installed | Software usage: type the program and how many licences you own |
+| Lifecycle 01A to 05A, products and support dates | Out of support |
+| Software 01A, 02D, 02E, 06A, 06B, installed software | Installed software, Device details |
+| Software 04A to 04C, starts with Windows | Startup programs (tick the class) |
+| Software 07A to 07C, 09A, 09B, recently and rarely used | Software usage, Device details (tick the class) |
+| Software 08A to 08C, who used it | Software usage: type a program, or a person (tick the class) |
+
+Nothing replaces these: the volume licence ledger (Licence 01A to 01D, 14A, 14B: Microsoft ended its import), KMS servers
+(05A), processor counts (06A, 06B), software families and categories (Software 02A to 02C, 03A: the catalog behind them no
+longer updates), browser helper objects (05A to 05C: Internet Explorer), custom labels (10A to 12A) and software ID tags
+(14A to 14C).
 
 ## Exploited vulnerabilities
 
