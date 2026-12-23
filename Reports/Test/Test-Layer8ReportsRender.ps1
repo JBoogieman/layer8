@@ -111,6 +111,8 @@ function Get-Render {
             return Get-Render -ReportPath $ReportPath -Format $Format -Query $Query -Credential $Credential -NoRetry
         }
         # The server's own reason, e.g. "... is read-only and cannot be modified. (rsReadOnlyReportParameter)".
+        # The error page's styles come first; its heading is where the reason starts.
+        $msg = $msg -replace '^[\s\S]*Reporting Services Error\s*', ''
         $why = [regex]::Matches($msg, '[^)]{0,250}\(rs\w+\)')
         if ($why.Count) { $msg = (($why | ForEach-Object { $_.Value.Trim(' ', ')') + ')' }) -join ' ') }
         if ($msg.Length -gt 300) { $msg = $msg.Substring(0, 300) }
