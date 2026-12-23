@@ -1,6 +1,8 @@
 # Boot times and crashes: ported from layer8-reports. Build-Layer8Reports.ps1 turns this into Rdl\Boot times and crashes.rdl.
 @{
     Name        = 'Boot times and crashes'
+    # Needs: something beyond default inventory. The unbranded pack leaves out every report that has it.
+    Needs       = 'the Layer8 boot and crash collector on the devices and its two hardware inventory classes'
     Description = 'How long devices in a collection take to start, and how often they stopped unexpectedly, by model and BIOS version. Boot time is Windows'' own figure (from power on until the desktop is ready and startup has settled); Windows doesn''t time every boot. Needs the Layer8 boot and crash collector on the devices (Reports\Collector in the Layer8 download). Click a model to open it.'
     Parameters  = @(
         @{ Name = 'Days'; Prompt = 'Look back'; Default = '30'

@@ -7,21 +7,23 @@
            Values = @(@('5', '5 GB'), @('10', '10 GB'), @('20', '20 GB'), @('30', '30 GB'), @('50', '50 GB')) }
         @{ Name = 'Days'; Prompt = 'Trend and look-ahead'; Default = '30'
            Values = @(@('14', '14 days'), @('30', '30 days'), @('60', '60 days'), @('90', '90 days')) }
+        @{ Name = 'Show'; Prompt = 'Show'; Default = 'Risk'
+           Values = @(@('Risk', 'Low or running out'), @('Low', 'Low on C:'), @('RunningOut', 'Running out'), @('NoData', 'No disk data'), @('All', 'All devices')) }
     )
     DataSets    = @(
         @{
             Name      = 'Devices'
             Query     = 'DiskSpace\Devices.sql'
             Show      = 'Grouped'
-            Heading   = 'Devices low or running out'
-            Filter    = '=Fields!IsAtRisk.Value'
-            EmptyText = 'No device is low on C: or running out at its recent rate.'
+            Heading   = '=IIf(Parameters!Show.Value = "Risk", "Devices low or running out", "Devices: " & Parameters!Show.Label)'
+            Filter    = '=IIf(Parameters!Show.Value = "Risk", Fields!IsAtRisk.Value, IIf(Parameters!Show.Value = "Low", Fields!IsLow.Value, IIf(Parameters!Show.Value = "RunningOut", Fields!IsRunningOut.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1))))'
+            EmptyText = '=IIf(Parameters!Show.Value = "Risk", "No device is low on C: or running out at its recent rate.", "None.")'
             Tiles     = @(
-                @{ Name = 'Devices';    Expr = 'CountRows("Devices")'; Caption = 'Devices' }
-                @{ Name = 'Low';        Expr = 'Sum(Fields!IsLow.Value, "Devices")'; Caption = 'Low on C:'; Target = 0; Amber = 10; LowerIsBetter = $true }
-                @{ Name = 'RunningOut'; Expr = 'Sum(Fields!IsRunningOut.Value, "Devices")'; Caption = 'Running out'; Target = 0; Amber = 10; LowerIsBetter = $true }
+                @{ Name = 'Devices';    Expr = 'CountRows("Devices")'; Caption = 'Devices'; Drill = @{ Self = @{ Show = 'All' } } }
+                @{ Name = 'Low';        Expr = 'Sum(Fields!IsLow.Value, "Devices")'; Caption = 'Low on C:'; Target = 0; Amber = 10; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'Low' } } }
+                @{ Name = 'RunningOut'; Expr = 'Sum(Fields!IsRunningOut.Value, "Devices")'; Caption = 'Running out'; Target = 0; Amber = 10; LowerIsBetter = $true; Drill = @{ Self = @{ Show = 'RunningOut' } } }
                 @{ Name = 'MedianFree'; Expr = 'First(Fields!AllMedianFreeGB.Value, "Devices")'; Caption = 'GB free on C:, the median'; Format = '0.0' }
-                @{ Name = 'NoData';     Expr = 'Sum(Fields!IsNoData.Value, "Devices")'; Caption = 'No disk data' }
+                @{ Name = 'NoData';     Expr = 'Sum(Fields!IsNoData.Value, "Devices")'; Caption = 'No disk data'; Drill = @{ Self = @{ Show = 'NoData' } } }
             )
             Groups    = @(
                 @{ Field = 'Status' }
@@ -37,7 +39,7 @@
                 @{ Field = 'SizeGB';    Header = 'Size GB';  Format = '0.0'; Width = 0.7 }
                 @{ Field = 'GBPerWeek'; Header = 'GB a week'; Format = '0.0'; Width = 0.8 }
                 @{ Field = 'DaysToLow'; Header = 'Low in (days)'; Format = 'N0'; Width = 0.9 }
-                @{ Field = 'TopUser';   Header = 'Top user'; Width = 2.5 }
+                @{ Field = 'TopUser';   Header = 'Top user'; Width = 2.5; User = $true }
             )
         }
         @{

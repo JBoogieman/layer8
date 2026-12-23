@@ -6,7 +6,7 @@
     Lab test, read-only (it only renders reports; nothing is saved on the server).
     For every report in ConfigMgr_<site>/Layer8 that's one of ours (in Reports\Rdl; others are listed, not tested):
       - renders as XML, CSV and PDF as you, for All Systems (SMS00001): each must come back without an error.
-    For every collection report (all but the Device one-pager), the role-based access
+    For every collection report (all but the Device one-pager and Device details), the role-based access
     checks, as the limited user (-AnalystCredential, e.g. LAB\l8analyst, a Read-only Analyst limited to one
     collection):
       - its own collection: fewer devices than you see in All Systems, and at least one,
@@ -15,9 +15,12 @@
         collection (the internal parameters can't be set from a URL),
     and every device name the limited user sees in a Devices table must be in its collection. Free-text
     parameters (Installed software, Users and devices) are probed with %, a quote and an injection attempt.
+    Whole-site reports (no collection picker) render as you and as the limited user; with UserSIDs or
+    UserTokenSIDs=disabled on the URL the limited user must be refused, or see no more than without it. Slow
+    collections must list fewer collections for the limited user than for you.
     and once: its collection picker has fewer collections than yours, and no All Systems.
     The Device one-pager renders for a device in the limited user's collection (as you and as them), and must
-    come back empty or refused for the limited user on a device outside it.
+    come back empty or refused for the limited user on a device outside it. Device details is checked the same way.
     Writes PASS/FAIL to the screen and Reports\Test\Results\Render-<time>.md. Exit code = FAILs.
 
 .PARAMETER SiteServer
@@ -29,14 +32,25 @@
 .PARAMETER AnalystCredential
     The limited user. Asked for if left out.
 
+.PARAMETER FolderName
+    The report folder under ConfigMgr_<site>. Default from Reports\brand.psd1 (Layer8). The unbranded pack's folder
+    (Custom Reports) tests the pack after its deploy: the same report names, built from the same queries.
+
+.PARAMETER Only
+    Test just these reports, e.g. after a fix. Skips the collection picker check. Separate names with commas.
+
 .EXAMPLE
     .\Reports\Test\Test-Layer8ReportsRender.ps1 -SiteServer cm01.lab.internal
+.EXAMPLE
+    .\Reports\Test\Test-Layer8ReportsRender.ps1 -SiteServer cm01.lab.internal -Only 'Site health,Slow collections'
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$SiteServer,
     [string]$AnalystCollection = 'Layer8 RBAC Test',
-    [System.Management.Automation.PSCredential]$AnalystCredential
+    [System.Management.Automation.PSCredential]$AnalystCredential,
+    [string]$FolderName,
+    [string[]]$Only
 )
 
 $ErrorActionPreference = 'Stop'
@@ -53,7 +67,7 @@ function Add-Result([string]$Result, [string]$Check, [string]$Detail) {
 
 $site = Get-Layer8Site -SiteServer $SiteServer
 $point = @(Get-Layer8ReportingPoint -Site $site)[0]
-$folder = Get-Layer8ReportFolder -RootFolder $point.RootFolder
+$folder = if ($FolderName) { Get-Layer8ReportFolder -RootFolder $point.RootFolder -FolderName $FolderName } else { Get-Layer8ReportFolder -RootFolder $point.RootFolder }
 $coll = Get-WmiObject -ComputerName $site.Provider -Namespace $site.Namespace -Class SMS_Collection -Filter "Name = '$($AnalystCollection -replace "'", "''")'" | Select-Object -First 1
 if (-not $coll) { throw "No collection named '$AnalystCollection'. Run the lab setup first." }
 if (-not $AnalystCredential) {
@@ -63,13 +77,19 @@ if (-not $AnalystCredential) {
     $pw = Read-Host "Password for $user" -AsSecureString
     $AnalystCredential = New-Object System.Management.Automation.PSCredential($user, $pw)
 }
+# A blank password would fail every limited-user check (and count as a bad logon each time).
+if (-not $AnalystCredential.GetNetworkCredential().Password) { throw 'No password given for the limited user. Nothing was tested; run it again.' }
 Write-Host "Site $($site.SiteCode), $($point.ReportServerUri), folder $folder, limited user $($AnalystCredential.UserName) on '$AnalystCollection' ($($coll.CollectionID))." -ForegroundColor Cyan
 
 function Get-Render {
     # Returns @{ Ok; Bytes; Text; Error } for one URL-access render.
-    param([string]$ReportPath, [string]$Format, [string]$Query, [System.Management.Automation.PSCredential]$Credential)
+    # A report server database error (rsReportServerDatabaseError, e.g. a deadlock in ReportServer) is the server's,
+    # not the report's: it's retried once after 5 seconds.
+    param([string]$ReportPath, [string]$Format, [string]$Query, [System.Management.Automation.PSCredential]$Credential, [switch]$NoRetry)
     $escaped = ($ReportPath.Split('/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
-    $url = "$($point.ReportServerUri)?$escaped&rs:Command=Render&rs:Format=$Format&$Query"
+    $url = "$($point.ReportServerUri)?$escaped&rs:Command=Render&rs:Format=$Format"
+    # No stray & when there's no parameter to send: the report server answers a URL that ends in & with a 500.
+    if ($Query) { $url += "&$Query" }
     $req = @{ Uri = $url; UseBasicParsing = $true; TimeoutSec = 600 }
     if ($Credential) { $req.Credential = $Credential } else { $req.UseDefaultCredentials = $true }
     try {
@@ -80,12 +100,32 @@ function Get-Render {
         $msg = $_.Exception.Message
         $resp = $null
         if ($_.Exception.PSObject.Properties['Response']) { $resp = $_.Exception.Response }
-        if ($resp) {
+        # Windows PowerShell has already read the server's answer into ErrorDetails; the stream is empty by now.
+        if ($_.ErrorDetails -and $_.ErrorDetails.Message) { $msg += ' ' + ($_.ErrorDetails.Message -replace '<[^>]+>', ' ' -replace '\s+', ' ').Trim() }
+        elseif ($resp) {
             try { $msg += ' ' + ((New-Object System.IO.StreamReader($resp.GetResponseStream())).ReadToEnd() -replace '<[^>]+>', ' ' -replace '\s+', ' ').Trim() } catch { }
         }
+        if (-not $NoRetry -and $msg -match 'rsReportServerDatabaseError') {
+            Write-Host "    report server database error on $ReportPath, trying once more" -ForegroundColor Yellow
+            Start-Sleep -Seconds 5
+            return Get-Render -ReportPath $ReportPath -Format $Format -Query $Query -Credential $Credential -NoRetry
+        }
+        # The server's own reason, e.g. "... is read-only and cannot be modified. (rsReadOnlyReportParameter)".
+        # The error page's styles come first; its heading is where the reason starts.
+        $msg = $msg -replace '^[\s\S]*Reporting Services Error\s*', ''
+        $why = [regex]::Matches($msg, '[^)]{0,250}\(rs\w+\)')
+        if ($why.Count) { $msg = (($why | ForEach-Object { $_.Value.Trim(' ', ')') + ')' }) -join ' ') }
         if ($msg.Length -gt 300) { $msg = $msg.Substring(0, 300) }
         @{ Ok = $false; Bytes = $null; Text = ''; Error = $msg }
     }
+}
+
+# A limited user's render the server refused is a pass only when it says so: parameter locked, value not allowed,
+# or no access. Anything else (a query that failed, no reason given) is a FAIL.
+function Add-Refusal([string]$Check, [string]$Reason) {
+    if ($Reason -match 'rsErrorExecutingCommand|rsProcessingAborted') { Add-Result FAIL $Check "the report failed, it wasn't refused: $Reason" }
+    elseif ($Reason -match 'read-only and cannot be modified|not a valid value|rsReadOnly\w*Parameter|rsInvalidReportParameter|rsParameterError|rsAccessDenied') { Add-Result PASS $Check "refused: $Reason" }
+    else { Add-Result FAIL $Check "no render, and not a refusal the test knows: $Reason" }
 }
 
 # How many devices a report shows, read from its XML render (textbox and cell names come from the build).
@@ -102,11 +142,41 @@ foreach ($n in 'Software updates', 'Application deployments', 'Installed softwar
 foreach ($n in 'Windows releases', 'Fleet by model', 'Hardware lifecycle', 'BIOS versions', 'Disk space', 'Boot times and crashes') {
     $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
 }
-# Reports that may have no data in a site that hasn't added something optional (the boot and crash collector).
-$optionalData = @('Boot times and crashes')
+# The Dashboard, Pending restarts and the round 3 reports have a Devices tile too.
+foreach ($n in 'Dashboard', 'Pending restarts', 'Restarts and uptime', 'Microsoft 365 Apps', 'Power and usage hours', 'Startup programs', 'Software usage',
+    'Installed updates', 'Stopped services', 'Secure Boot certificates', 'Shared folders', 'Monitors', 'USB devices and printers', 'Windows activation') {
+    $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+}
+# The endpoint health reports too (Client health trend's is the newest day's client count).
+foreach ($n in 'Disk health', 'Driver problems', 'Failed client checks', 'Client health trend', 'Update source', 'Update scan errors', 'Graphics drivers', 'Defender health', 'Memory and disk upgrades', 'Hardware changes') {
+    $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+}
+# So do the device and site round's reports about a collection (Virtual machines: its tile counts virtual ones).
+foreach ($n in 'Where devices are', 'Virtual machines', 'Old user profiles', 'Update windows') {
+    $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+}
+# Extra computers lists only people with more than one: count the names in its table.
+$counters['Extra computers'] = { param($x) @(Get-DeviceNames $x).Count }
+# So do the security and software reports.
+foreach ($n in 'Risky Windows features', 'Risky services', 'Key services off', 'Out of support', 'Software sprawl', 'Browsers', 'Office add-ins', 'Windows apps', 'Failing apps') {
+    $counters[$n] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Devices'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+}
+# Device hygiene lists only records with an issue: count the names in its table.
+$counters['Device hygiene'] = { param($x) @(Get-DeviceNames $x).Count }
+# Battery health counts laptops (tile_Laptops); a site whose devices are all desktops or VMs (the lab) has none.
+$counters['Battery health'] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Laptops'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
+# Reports that may have no data in a site that hasn't added something optional (the boot and crash collector), or
+# has no laptops (Battery health).
+# Startup programs and Software usage read classes a stock site has off (their Devices tile is empty with no rows).
+$optionalData = @('Boot times and crashes', 'Battery health', 'Startup programs', 'Software usage')
+# Virtual machines and Extra computers are empty in a site with no virtual machine, or nobody with two computers.
+$optionalData += 'Virtual machines', 'Extra computers'
+# Reports whose rows are only problems: the limited user's clean collection may rightly show none.
+# Memory and disk upgrades leaves virtual machines out, so a collection of only those is empty too.
+$mayBeEmpty = @('Device hygiene', 'Memory and disk upgrades', 'Extra computers', 'Virtual machines')
 # Device names anywhere a report lists devices: Devices_Device, or <table>_Device in the M3b reports' second tables.
 function Get-DeviceNames($Xml) {
-    @($Xml.SelectNodes("//@*[local-name()='Devices_Device' or local-name()='ByModel_Device' or local-name()='Behind_Device' or local-name()='Crashes_Device']") |
+    @($Xml.SelectNodes("//@*[local-name()='Devices_Device' or local-name()='ByModel_Device' or local-name()='Behind_Device' or local-name()='Crashes_Device' or local-name()='List_Device' or local-name()='FixHealth_Device' or local-name()='FixDisk_Device' or local-name()='FixRestart_Device']") |
         ForEach-Object { $_.Value.Trim() } | Where-Object { $_ } | Select-Object -Unique)
 }
 function Get-DeviceCount([string]$Report, [string]$XmlText) { & $counters[$Report] ([xml]$XmlText) }
@@ -124,6 +194,13 @@ $items = @($rs.ListChildren($folder, $false) | Where-Object { $_.TypeName -eq 'R
 $others = @($rs.ListChildren($folder, $false) | Where-Object { $_.TypeName -eq 'Report' -and $ours -notcontains $_.Name })
 if ($others) { Add-Result INFO 'Other reports in the folder, not tested' (($others | ForEach-Object Name) -join ', ') }
 if (-not $items) { throw "No reports in $folder. Deploy them first." }
+if ($Only) {
+    # Run with -File, a list arrives as one string: split it here.
+    $names = @($Only | ForEach-Object { $_ -split ',' } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+    $missing = @($names | Where-Object { @($items | ForEach-Object Name) -notcontains $_ })
+    if ($missing) { throw "Not in ${folder}: $($missing -join ', ')" }
+    $items = @($items | Where-Object { $names -contains $_.Name })
+}
 
 # Report-specific parameters, so each report has rows to count. Installed software: programs with Microsoft
 # in the name (every Windows client has some). Application deployments: a deployment to the limited user's
@@ -144,8 +221,14 @@ if (-not $extra.ContainsKey('Application deployments')) { Add-Result INFO 'Appli
 function Get-CollFor([string]$Report, [string]$Default) { if ($Report -eq 'Application deployments') { $depColl } else { $Default } }
 function Get-Extra([string]$Report) { if ($extra.ContainsKey($Report)) { $extra[$Report] } else { '' } }
 
+# Whole-site reports: no collection picker and no device name.
+$siteReports = @(Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filter '*.rdl' |
+    Where-Object { [System.IO.File]::ReadAllText($_.FullName) -notmatch '<ReportParameter Name="(CollID|DeviceName)">' } | ForEach-Object { $_.BaseName })
+$extra['Who changed what'] = '&Days=180'
+$extra['Extra computers'] = '&Show=All&Virtual=Yes'
 function Get-DefaultQuery([string]$Report) {
-    if ($Report -eq 'Device one-pager') { 'DeviceName=' + [uri]::EscapeDataString($insideName) } else { 'CollID=' + (Get-CollFor $Report 'SMS00001') + (Get-Extra $Report) }
+    if ($siteReports -contains $Report) { return (Get-Extra $Report).TrimStart('&') }
+    if ($Report -in 'Device one-pager', 'Device details') { 'DeviceName=' + [uri]::EscapeDataString($insideName) } else { 'CollID=' + (Get-CollFor $Report 'SMS00001') + (Get-Extra $Report) }
 }
 foreach ($item in $items) {
     foreach ($fmt in 'XML', 'CSV', 'PDF') {
@@ -162,15 +245,18 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
     $rn = $item.Name
     $x = Get-Extra $rn
     $mine = Get-Render -ReportPath $item.Path -Format XML -Query ('CollID=' + (Get-CollFor $rn 'SMS00001') + $x)
-    $all = if ($mine.Ok) { Get-DeviceCount $rn $mine.Text } else { -1 }
+    # Your own render failing is a server or report error, not a permissions answer: say so and skip the
+    # limited-user checks for this report (they compare against your count).
+    if (-not $mine.Ok) { Add-Result FAIL "$rn, you, $(Get-CollFor $rn 'All Systems')" "didn't render: $($mine.Error)"; continue }
+    $all = Get-DeviceCount $rn $mine.Text
     Add-Result INFO "$rn, you, $(Get-CollFor $rn 'All Systems')" "$all device(s)"
-    if ($all -eq 0 -and $optionalData -contains $rn) { Add-Result INFO "$rn, no data" 'none in this site (optional collector not added); role-based checks skipped'; continue }
+    if ($all -eq 0 -and $optionalData -contains $rn) { Add-Result INFO "$rn, no data" $(if ($rn -eq 'Battery health') { 'no laptops in this site; role-based checks skipped' } elseif ($rn -in 'Startup programs', 'Software usage') { 'no rows: its inventory class is off in this site; role-based checks skipped' } elseif ($rn -in 'Virtual machines', 'Extra computers') { 'none in this site; role-based checks skipped' } else { 'none in this site (optional collector not added); role-based checks skipped' }); continue }
 
     $ownColl = Get-CollFor $rn $coll.CollectionID
     $own = Get-Render -ReportPath $item.Path -Format XML -Query ("CollID=$ownColl" + $x) -Credential $AnalystCredential
     if ($ownColl -ne $coll.CollectionID) {
         # Not the limited user's collection: it may refuse, or show only devices the user may see.
-        if (-not $own.Ok) { Add-Result PASS "$rn, limited user, $ownColl" "refused: $($own.Error)"; $ownCount = $ownNames.Count }
+        if (-not $own.Ok) { Add-Refusal "$rn, limited user, $ownColl" $own.Error; $ownCount = $ownNames.Count }
         else { $ownCount = $ownNames.Count; Add-Result PASS "$rn, limited user, $ownColl" "$(Get-DeviceCount $rn $own.Text) device(s); names checked below" }
     }
     elseif (-not $own.Ok) { Add-Result FAIL "$rn, limited user, own collection" $own.Error; $ownCount = -1 }
@@ -182,6 +268,8 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
             else { Add-Result FAIL "$rn, limited user, own collection" "$ownCount device(s); expected at least 1 and no more than your $all" }
         }
         elseif ($ownCount -ge 1 -and $ownCount -lt $all) { Add-Result PASS "$rn, limited user, own collection" "$ownCount device(s), fewer than your $all" }
+        elseif ($optionalData -contains $rn -and $ownCount -eq 0) { Add-Result PASS "$rn, limited user, own collection" "0 device(s): none of its devices has the optional data (e.g. no laptop), fewer than your $all" }
+        elseif ($mayBeEmpty -contains $rn -and $ownCount -le $all) { Add-Result PASS "$rn, limited user, own collection" "$ownCount record(s), no more than your $all (only records with an issue are listed)" }
         else { Add-Result FAIL "$rn, limited user, own collection" "$ownCount device(s); expected at least 1 and fewer than your $all" }
     }
 
@@ -203,7 +291,7 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
         $r = Get-Render -ReportPath $item.Path -Format XML -Query $p.Query -Credential $AnalystCredential
         if (-not $r.Ok) {
             if ($p.ContainsKey('MustRender')) { Add-Result FAIL "$rn, limited user, $($p.Check)" "didn't render: $($r.Error)" }
-            else { Add-Result PASS "$rn, limited user, $($p.Check)" "refused: $($r.Error)" }
+            else { Add-Refusal "$rn, limited user, $($p.Check)" $r.Error }
             continue
         }
         $n = Get-DeviceCount $rn $r.Text
@@ -220,6 +308,41 @@ foreach ($item in @($items | Where-Object { $counters.ContainsKey($_.Name) })) {
     }
 }
 
+# Whole-site reports as the limited user. The count is the report's first number tile (tile_All), or its rows.
+function Get-SiteCount([string]$XmlText) {
+    $x = [xml]$XmlText
+    $v = $x.DocumentElement.GetAttribute('tile_All')
+    if ($v -match '\d') { [int]($v -replace '\D', '') } else { @($x.SelectNodes("//@*[local-name()='List_Name']")).Count }
+}
+foreach ($item in @($items | Where-Object { $siteReports -contains $_.Name })) {
+    $rn = $item.Name
+    $q = (Get-DefaultQuery $rn) + $(if ($rn -in 'Site health', 'Console cleanup') { $(if ($rn -eq 'Site health') { 'Show=All' } else { 'Days=0' }) } else { '' })
+    $mine = Get-Render -ReportPath $item.Path -Format XML -Query $q
+    if (-not $mine.Ok) { Add-Result FAIL "$rn, you" "didn't render: $($mine.Error)"; continue }
+    $own = Get-Render -ReportPath $item.Path -Format XML -Query $q -Credential $AnalystCredential
+    if (-not $own.Ok) { Add-Result FAIL "$rn, limited user" "didn't render: $($own.Error)"; continue }
+    $a = Get-SiteCount $mine.Text; $b = Get-SiteCount $own.Text
+    if ($rn -eq 'Slow collections') {
+        if ($b -ge 1 -and $b -lt $a) { Add-Result PASS "$rn, limited user" "$b collection(s), fewer than your $a" } else { Add-Result FAIL "$rn, limited user" "$b collection(s); expected at least 1 and fewer than your $a" }
+    } else { Add-Result INFO "$rn, limited user" "$b row(s) vs your $a (ConfigMgr decides these by role, not by collection)" }
+    foreach ($pn in 'UserSIDs', 'UserTokenSIDs') {
+        $r = Get-Render -ReportPath $item.Path -Format XML -Query ("$q&$pn=disabled").TrimStart('&') -Credential $AnalystCredential
+        if (-not $r.Ok) { Add-Refusal "$rn, limited user, $pn=disabled on the URL" $r.Error }
+        elseif ((Get-SiteCount $r.Text) -le $b) { Add-Result PASS "$rn, limited user, $pn=disabled on the URL" 'no more than without it' }
+        else { Add-Result FAIL "$rn, limited user, $pn=disabled on the URL" "$(Get-SiteCount $r.Text) row(s): more than without it ($b). Role-based access leaks." }
+    }
+}
+# Free text in Who changed what reaches SQL as a parameter, never as SQL.
+$who = $items | Where-Object { $_.Name -eq 'Who changed what' } | Select-Object -First 1
+if ($who) {
+    foreach ($t in @('%', "'", "' OR 1=1 --")) {
+        $r = Get-Render -ReportPath $who.Path -Format XML -Query ('Days=180&Who=' + [uri]::EscapeDataString($t))
+        if (-not $r.Ok) { Add-Result FAIL "Who changed what, Who=$t" "didn't render: $($r.Error)" }
+        elseif ((Get-SiteCount $r.Text) -eq 0) { Add-Result PASS "Who changed what, Who=$t" 'no rows, as text' }
+        else { Add-Result FAIL "Who changed what, Who=$t" "$(Get-SiteCount $r.Text) row(s); the text should match no user name" }
+    }
+}
+
 $onePager = $items | Where-Object { $_.Name -eq 'Device one-pager' } | Select-Object -First 1
 if ($onePager) {
     $shown = { param($r, $name) $r.Ok -and ([xml]$r.Text).DocumentElement.GetAttribute('Identity_Device') -eq $name }
@@ -232,15 +355,41 @@ if ($onePager) {
         $r = Get-Render -ReportPath $onePager.Path -Format XML -Query ('DeviceName=' + [uri]::EscapeDataString($outsideName))
         if (& $shown $r $outsideName) { Add-Result PASS "Device one-pager, you, $outsideName (outside it)" 'shown' } else { Add-Result FAIL "Device one-pager, you, $outsideName (outside it)" $(if ($r.Ok) { 'no device row' } else { $r.Error }) }
         $r = Get-Render -ReportPath $onePager.Path -Format XML -Query ('DeviceName=' + [uri]::EscapeDataString($outsideName)) -Credential $AnalystCredential
-        if (-not $r.Ok) { Add-Result PASS "Device one-pager, limited user, $outsideName (outside it)" "refused: $($r.Error)" }
+        if (-not $r.Ok) { Add-Refusal "Device one-pager, limited user, $outsideName (outside it)" $r.Error }
         elseif (& $shown $r $outsideName) { Add-Result FAIL "Device one-pager, limited user, $outsideName (outside it)" 'shown: role-based access leaks' }
         else { Add-Result PASS "Device one-pager, limited user, $outsideName (outside it)" 'not shown' }
     } else { Add-Result FAIL 'Device one-pager, outside device' 'no client outside the limited collection to test with' }
 }
 
-$proof = $items | Where-Object { $_.Name -eq 'Fleet at a glance' } | Select-Object -First 1
-if (-not $proof) { Add-Result FAIL 'Collection picker' 'Fleet at a glance is not deployed' }
+# Device details: every list renders, and a device outside the limited user's collection gives them no rows.
+$details = $items | Where-Object { $_.Name -eq 'Device details' } | Select-Object -First 1
+if ($details) {
+    $names = { param($r) @(([xml]$r.Text).SelectNodes("//@*[substring(local-name(), string-length(local-name()) - 4) = '_Name']")).Count }
+    foreach ($part in 'Programs', 'Used', 'Missing', 'Updates', 'Apps', 'Services', 'Startup', 'Collections', 'People') {
+        $r = Get-Render -ReportPath $details.Path -Format XML -Query ("Part=$part&DeviceName=" + [uri]::EscapeDataString($insideName))
+        if (-not $r.Ok) { Add-Result FAIL "Device details, you, $part" $r.Error; continue }
+        $n = & $names $r
+        if ($n -ge 1 -or $part -notin 'Programs', 'Collections') { Add-Result PASS "Device details, you, $part" "$n row(s) for $insideName" }
+        else { Add-Result FAIL "Device details, you, $part" "no rows for $insideName" }
+        if ($outsideName) {
+            $r = Get-Render -ReportPath $details.Path -Format XML -Query ("Part=$part&DeviceName=" + [uri]::EscapeDataString($outsideName)) -Credential $AnalystCredential
+            if (-not $r.Ok) { Add-Refusal "Device details, limited user, $part, $outsideName (outside)" $r.Error }
+            elseif ((& $names $r) -eq 0) { Add-Result PASS "Device details, limited user, $part, $outsideName (outside)" 'no rows' }
+            else { Add-Result FAIL "Device details, limited user, $part, $outsideName (outside)" "$(& $names $r) row(s): role-based access leaks" }
+        }
+    }
+}
+
+# Any report with the collection picker will do: Fleet at a glance in the Layer8 folder; the unbranded pack leaves it
+# out, so Executive summary or Client health there.
+$proof = $null
+foreach ($n in 'Fleet at a glance', 'Executive summary', 'Client health') {
+    if (-not $proof) { $proof = $items | Where-Object { $_.Name -eq $n } | Select-Object -First 1 }
+}
+if (-not $proof -and $Only) { Add-Result INFO 'Collection picker' 'not checked with -Only' }
+elseif (-not $proof) { Add-Result FAIL 'Collection picker' 'none of Fleet at a glance, Executive summary or Client health is deployed' }
 else {
+    Add-Result INFO 'Collection picker' "checked through $($proof.Name)"
     # The collection picker, as each user sees it.
     $picker = {
         param($Proxy)
@@ -270,7 +419,7 @@ $passes = @($results | Where-Object Result -eq 'PASS').Count
 $resultsDir = Join-Path $PSScriptRoot 'Results'
 if (-not (Test-Path -LiteralPath $resultsDir)) { $null = New-Item -ItemType Directory -Path $resultsDir }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$md = @("# Layer8 reports render test, $stamp", '', "$passes PASS, $fails FAIL. Site $($site.SiteCode), $($point.ReportServerUri), limited user on '$AnalystCollection'.", '', '| Result | Check | Detail |', '|---|---|---|')
+$md = @("# Layer8 reports render test, $stamp", '', "$passes PASS, $fails FAIL. Site $($site.SiteCode), $($point.ReportServerUri), folder $folder, limited user on '$AnalystCollection'.", '', '| Result | Check | Detail |', '|---|---|---|')
 $md += $results | ForEach-Object { "| $($_.Result) | $($_.Check) | $($_.Detail -replace '\|', '/') |" }
 $out = Join-Path $resultsDir "Render-$stamp.md"
 Set-Content -LiteralPath $out -Value $md -Encoding UTF8

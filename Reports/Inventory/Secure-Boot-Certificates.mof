@@ -1,0 +1,23 @@
+// Secure Boot certificates: the inventory class behind the Secure Boot certificates report.
+//
+// Two steps, both on the site, once:
+//   1. Paste Secure-Boot-Certificates.configuration.mof into the site's configuration.mof
+//      (<ConfigMgr>\inboxes\clifiles.src\hinv), between "Added extensions start" and "Added extensions end".
+//      Clients pick it up with their next policy.
+//   2. Import this file: Administration, Client Settings, Default Client Settings, Hardware Inventory, Set Classes,
+//      Import (only the default client settings can import).
+// To stop, untick the class and take the lines out again.
+
+#pragma namespace ("\\\\.\\root\\cimv2\\SMS")
+
+#pragma deleteclass("SecureBootServicing", NOFAIL)
+[ SMS_Report (TRUE), SMS_Group_Name ("Secure Boot Servicing"), SMS_Class_ID ("CUSTOM|SECURE_BOOT_SERVICING|1.0"), Namespace ("root\\\\cimv2") ]
+class SecureBootServicing : SMS_Class_Template
+{
+    [ SMS_Report (TRUE), key ] string KeyName;
+    [ SMS_Report (TRUE) ] string UEFICA2023Status;
+    [ SMS_Report (TRUE) ] uint32 UEFICA2023Error;
+    [ SMS_Report (TRUE) ] uint32 UEFICA2023ErrorEvent;
+    [ SMS_Report (TRUE) ] uint32 WindowsUEFICA2023Capable;
+    [ SMS_Report (TRUE) ] string ConfidenceLevel;
+};

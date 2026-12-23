@@ -6,6 +6,7 @@
     Parameters  = @(
         @{ Name = 'Filter'; Prompt = 'Show'; Default = 'All'
            Values = @(@('All', 'All devices'), @('MissingDeployed', 'Missing deployed updates'), @('NoScan', 'No scan data')) }
+        @{ Name = 'UpdateID'; Prompt = 'Missing only this update (a click fills this in)'; Default = ''; AllowBlank = $true }
     )
     DataSets    = @(
         @{
@@ -13,7 +14,7 @@
             Query = 'SoftwareUpdates\Tiles.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Field = 'Devices'; Caption = 'Devices' }
+                @{ Field = 'Devices'; Caption = 'Devices'; Drill = @{ Self = @{ Filter = 'All'; UpdateID = '' } } }
                 @{ Field = 'PatchPercent'; Caption = 'Patched (target 95%)'; OfField = 'PatchReporting'; Format = '0.0'; Suffix = '%'; Target = 95; Amber = 85; NoData = 'no ConfigMgr update data' }
                 @{ Field = 'MissingDeployedDevices'; Caption = 'Missing deployed updates'; Target = 0; Amber = 5; LowerIsBetter = $true
                    Drill = @{ Report = 'Software updates'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'MissingDeployed' } } }
@@ -27,18 +28,18 @@
             Heading   = 'Updates missing on the most devices'
             EmptyText = 'No required updates are missing on these devices, or there is no ConfigMgr update data.'
             Columns   = @(
-                @{ Field = 'UpdateTitle'; Header = 'Update';   Width = 4.6 }
+                @{ Field = 'UpdateTitle'; Header = 'Update';   Width = 4.6; Drill = @{ Self = @{ Filter = 'All'; UpdateID = '=Fields!UpdateID.Value & ""' } } }
                 @{ Field = 'KB';          Header = 'KB';       Width = 1.0 }
                 @{ Field = 'Severity';    Header = 'Severity'; Width = 1.0 }
                 @{ Field = 'Released';    Header = 'Released'; Format = 'd'; Width = 1.0 }
-                @{ Field = 'Devices';     Header = 'Devices missing it'; Format = 'N0'; Width = 1.2 }
+                @{ Field = 'Devices';     Header = 'Devices missing it'; Format = 'N0'; Width = 1.2; Drill = @{ Self = @{ Filter = 'All'; UpdateID = '=Fields!UpdateID.Value & ""' } } }
                 @{ Field = 'Deployed';    Header = 'Deployed'; Width = 0.9 }
             )
         }
         @{
             Name      = 'Devices'
             Query     = 'SoftwareUpdates\Devices.sql'
-            Heading   = 'Devices'
+            Heading   = '=IIf(Parameters!UpdateID.Value = "", "Devices", "Devices missing: " & First(Fields!PickedUpdate.Value, "Devices"))'
             EmptyText = 'No devices match this filter in this collection.'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.6
@@ -50,6 +51,7 @@
                 @{ Field = 'ScanError';       Header = 'Scan error';            Width = 1.1 }
                 @{ Field = 'PendingRestart';  Header = 'Restart pending';       Width = 1.1 }
             )
+            ExtraFields = @('PickedUpdate')
         }
     )
 }

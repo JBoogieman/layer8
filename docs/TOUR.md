@@ -4,11 +4,11 @@ What Layer8 looks like in the ConfigMgr console. The screenshots are from a lab 
 
 ## Right-click menus
 
-Right-click a device collection, **Layer8**: **Health Dashboard** first, then **Status** (read-only checks), **Client Cycles**, **Fix** (changes something on the devices) and **Power and Users**, each alphabetical inside. Each action runs on every device in the collection. Below them are the AD Cleanup Report, Add Devices from a List, Collect Client Logs, Copy Member Names, Error Lookup and Remove Devices from a List, then Layer8 Settings.
+Right-click a device collection, **Layer8**: **Health Dashboard** first, then **Status** (read-only checks), **Client Cycles**, **Fix** (changes something on the devices) and **Power and Users**, each alphabetical inside, and [**Reports**](#reports). Each action runs on every device in the collection. Below them are the AD Cleanup Report, Add Devices from a List, Collect Client Logs, Copy Member Names, Error Lookup and Remove Devices from a List, then Layer8 Settings.
 
 ![A device collection's context menu, Layer8 open: Health Dashboard, then Status, Client Cycles, Fix and Power and Users, then AD Cleanup Report, Add Devices from a List, Collect Client Logs, Copy Member Names, Error Lookup, Remove Devices from a List and Layer8 Settings](images/tour/collection-menu.png)
 
-Right-click a device, **Layer8**: **Health Dashboard** first, then everything else in submenus by what each action does. **Status** is read-only checks, **Client Cycles** the eight cycles admins run by hand, **Fix** whatever changes something on the device (repairs, policy, the client cache, installs, scans), then **Power and Users**, **Security** (read-only: BitLocker key, LAPS password, Windows Security) and **Remote Tools** (Continuous Ping and the remote consoles, then the device's files, logs and drivers, then the management consoles). Below them are Copy Device Info, Copy Names, Error Lookup and System Information, and Layer8 Settings. Status, Client Cycles and Fix are alphabetical, and offer the same items on a device and a collection. For a device that hasn't picked up policy, the descriptions give the order: the Machine Policy cycle first, then Fix > Full Machine Policy Refresh, then Fix > Reset Policy. Add Selected Items to Existing Device Collections is in the console's own **Add Selected Items** menu.
+Right-click a device, **Layer8**: **Health Dashboard** first, then everything else in submenus by what each action does. **Status** is read-only checks, **Client Cycles** the eight cycles admins run by hand, **Fix** whatever changes something on the device (repairs, policy, the client cache, installs, scans), then **Power and Users**, **Security** (read-only: BitLocker key, LAPS password, Windows Security) and **Remote Tools** (Continuous Ping and the remote consoles, then the device's files, logs and drivers, then the management consoles), and [**Reports**](#reports). Below them are Copy Device Info, Copy Names, Error Lookup and System Information, and Layer8 Settings. Status, Client Cycles and Fix are alphabetical, and offer the same items on a device and a collection. For a device that hasn't picked up policy, the descriptions give the order: the Machine Policy cycle first, then Fix > Full Machine Policy Refresh, then Fix > Reset Policy. Add Selected Items to Existing Device Collections is in the console's own **Add Selected Items** menu.
 
 ![A device's context menu, Layer8 open: Health Dashboard, then Status, Client Cycles, Fix, Power and Users, Security and Remote Tools, then Copy Device Info, Copy Names, Error Lookup, System Information and Layer8 Settings](images/tour/device-menu.png)
 
@@ -151,6 +151,17 @@ Monitoring > Distribution Status: **Redistribute Failed Content** and **Copy Fai
 ![A deployment's context menu, Layer8 open: Retry Failed Devices, Copy Failed Devices, Re-evaluate Non-compliant Devices, Error Lookup, Layer8 Settings](images/tour/deployment-menu.png)
 
 ![Copy Failed Devices: copied 2 devices in error, both 1603 (0x643), fatal error during installation](images/tour/copy-failed-devices.png)
+
+## Reports
+
+The [Layer8 reports](../Reports/README.md) are optional and installed apart from the console extension. Once they're on your report server, **Layer8** > **Reports** opens them in your browser, already on what you right-clicked and with your own role-based access. Without them, or with an older set, the menu says what to download.
+
+- **On a collection:** **Dashboard** first (it links to every report for the collection and the site), then Executive summary, Client health, Software updates, Pending restarts, Application deployments, Installed software, Windows releases and Battery health. **All Layer8 reports...** opens the folder in your report portal.
+- **On a device:** **Device one-pager**, everything about it on one page, and **Device details**, its programs, updates, app deployments, services, startup programs, collections and sign-ins, one list at a time.
+
+Anything blue and underlined in a report opens the list behind it.
+
+![The Dashboard report: eight tiles from devices to not seen in 30 days, then charts of Windows builds and client status](images/reports-dashboard.png)
 
 ## Collections
 

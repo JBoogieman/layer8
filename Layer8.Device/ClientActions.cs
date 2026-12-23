@@ -828,7 +828,7 @@ namespace Layer8.Device
         }
 
         /// <summary>The record's ResourceID, or 0 when it doesn't carry one.</summary>
-        private static int ResourceId(IResultObject resultObject)
+        internal static int ResourceId(IResultObject resultObject)
         {
             try
             {

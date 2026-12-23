@@ -12,7 +12,7 @@
             Query = 'BitLockerAndTpm\Tiles.sql'
             Show  = 'Tiles'
             Tiles = @(
-                @{ Field = 'Devices'; Caption = 'Devices' }
+                @{ Field = 'Devices'; Caption = 'Devices'; Drill = @{ Self = @{ Filter = 'All' } } }
                 @{ Field = 'BitLockerPercent'; Caption = 'BitLocker on (target 100%)'; OfField = 'BitLockerReporting'; Format = '0.0'; Suffix = '%'; Target = 100; Amber = 90 }
                 @{ Field = 'NotProtected'; Caption = 'BitLocker off'; Target = 0; Amber = 5; LowerIsBetter = $true
                    Drill = @{ Report = 'BitLocker and TPM'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'NotProtected' } } }

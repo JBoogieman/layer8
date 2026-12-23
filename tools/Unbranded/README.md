@@ -1,0 +1,92 @@
+# {PackName} {Version}
+
+{Count} SQL Server Reporting Services reports for Configuration Manager. They read the site's own data through
+the same role-based views the built-in reports use, so each person sees only the devices and collections their
+ConfigMgr security scopes allow. Nothing is installed on the site database. Default hardware inventory is enough
+for most of them; "Inventory to switch on" below lists the ones that need a class ticked or a file imported once.
+
+## Install
+
+From any machine that can reach the site, in **Windows PowerShell 5.1** (not PowerShell 7), as an admin who can
+manage reports on the reporting services point (Full Administrator can):
+
+```powershell
+cd <where you unzipped this>
+.\Reports\Deploy-Reports.ps1 -SiteServer <site server> -WhatIf   # shows the plan, changes nothing
+.\Reports\Deploy-Reports.ps1 -SiteServer <site server>           # asks y/n, then uploads
+```
+
+The script finds the site code, the reporting services point and the site's shared data source by itself,
+creates `ConfigMgr_<site>/{FolderName}`, uploads the reports and points each at the site's data source. Run it
+again after an update; it replaces the reports in place. `-FolderName <name>` puts them in another folder.
+Log: `%TEMP%\{LogName}`.
+
+It never touches the site database, the built-in reports, other folders or permissions. The folder inherits
+ConfigMgr's report roles.
+
+Open them in the console under **Monitoring > Reporting > Reports > {FolderName}**, or in the report portal.
+
+## Remove
+
+```powershell
+.\Reports\Deploy-Reports.ps1 -SiteServer <site server> -Uninstall
+```
+
+Removes only these reports, and the folder if nothing else is in it.
+
+## Check the timings first (optional)
+
+Runs every report query against the site database with your own Windows sign-in and writes only query names,
+row counts and timings (no device names or other data) to `Reports\Tools\Results`:
+
+```powershell
+.\Reports\Tools\Test-QueryTimings.ps1 -SqlServer <site SQL server> -Database CM_<site>
+```
+
+Read-only: every query is a single SELECT.
+
+## Battery wear (optional, for Battery health)
+
+Windows keeps each battery's design capacity, today's full charge and cycle count in three classes that
+ConfigMgr doesn't inventory by default. `Reports\Inventory\Battery-Health.mof` adds them: in the console, open
+**Administration > Client Settings > Default Client Settings > Hardware Inventory > Set Classes > Import** (only
+the default settings can import), pick the file and OK. To collect from laptops only, untick the three Battery
+Health classes there and tick them in a custom client setting deployed to your laptops. Nothing runs on the devices; the
+inventory agent reads the classes like any other. Figures arrive with each laptop's next hardware inventory (7
+days by default). Until then Battery health lists your laptops and says why it has no figure. To stop, untick
+the three Battery Health classes.
+
+## Inventory to switch on (optional)
+
+A report whose class is off says so instead of failing. Tick these once in **Administration > Client Settings >
+Default Client Settings > Hardware Inventory > Set Classes**; the data arrives with each device's next hardware
+inventory. Nothing runs on the devices.
+
+| Report | Tick or import |
+|---|---|
+| Startup programs | AutoStart Software |
+| Software usage | Recently Used Applications |
+| Installed updates | Quick Fix Engineering |
+| Stopped services | State, under Services |
+| Shared folders | Shares |
+| USB devices and printers | USB Device and Printer Device |
+| Windows activation | SW Licensing Product, with only ID, Name, Description, ApplicationID, LicenseStatus, GracePeriodRemaining and EvaluationEndDate. Leave PartialProductKey, ProductKeyID and OfflineInstallationId unticked |
+| Monitors | Import `Reports\Inventory\Monitors.mof` |
+| Secure Boot certificates | Two steps. Without them it still shows who has Secure Boot off |
+
+For Secure Boot certificates: on the site server, copy `<ConfigMgr>\inboxes\clifiles.src\hinv\configuration.mof`
+somewhere safe, then paste the whole of `Reports\Inventory\Secure-Boot-Certificates.configuration.mof` into the
+original between its "Added extensions start" and "Added extensions end" lines. Then import
+`Reports\Inventory\Secure-Boot-Certificates.mof` in Set Classes. To stop, untick the class and take the lines out.
+
+## The reports
+
+{Reports}
+
+Times: inventory times are the site server's local time; status and health times are converted from UTC to the
+report server's time zone. Each report says which.
+
+## Run a query in SSMS
+
+`.\Reports\Show-Query.ps1 .\Reports\Queries\<Report>\<Dataset>.sql -Copy` puts a query on the clipboard with a
+test line at the top (`@UserSIDs = 'disabled'` means no role-based filter, which only works in SSMS).

@@ -22,7 +22,7 @@
             Heading = 'Windows builds'
             Columns = @(
                 @{ Field = 'OperatingSystem'; Header = 'Operating system'; Width = 3.4 }
-                @{ Field = 'Build';           Header = 'Build';            Width = 1.4 }
+                @{ Field = 'Build';           Header = 'Build';            Width = 1.4; Drill = @{ Report = 'Windows releases' } }
                 @{ Field = 'Devices';         Header = 'Devices';          Format = 'N0'; Width = 1.0 }
             )
         }

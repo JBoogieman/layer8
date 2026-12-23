@@ -33,6 +33,7 @@ SELECT TOP (50)
     CASE ci.Severity WHEN 10 THEN N'Critical' WHEN 8 THEN N'Important' WHEN 6 THEN N'Moderate' WHEN 2 THEN N'Low' ELSE N'' END AS Severity,
     ci.DatePosted AS Released,
     miss.Devices,
+    miss.CI_ID AS UpdateID,
     CASE WHEN ci.IsDeployed = 1 THEN N'Yes' ELSE N'No' END AS Deployed
 FROM miss
 INNER JOIN dbo.fn_rbac_UpdateCIs(@UserSIDs) AS ci

@@ -57,13 +57,17 @@ function Remove-SqlNoise([string]$Sql, [switch]$KeepStrings) {
 
 # Rules on SQL text. Each: ID, what it means, and a test returning the offending text (or nothing).
 $sqlRules = @(
-    @{ Id = 'L01'; Name = 'no USE'; Test = { param($c, $k) if ($c -match '(?i)\bUSE\s+\[?\w') { $Matches[0] } } }
+    @{ Id = 'L01'; Name = 'no USE'; Test = { param($c, $k) if ($c -match '(?i)\bUSE\s+(?!HINT\s*\()\[?\w') { $Matches[0] } } }
     @{ Id = 'L02'; Name = 'no three or four-part names'; Test = { param($c, $k) if ($c -match '(\[?[A-Za-z_][\w$]*\]?\s*\.\s*){2,}\[?[A-Za-z_][\w$]*\]?') { $Matches[0] } } }
     @{ Id = 'L03'; Name = 'no site codes or database names'; Test = { param($c, $k)
             if ($k -match '(?i)\bCM_[A-Z0-9]{3}\b') { return $Matches[0] }
             if ($k -match '(?i)\bConfigMgr_[A-Z0-9]{3}\b') { return $Matches[0] }
             foreach ($m in [regex]::Matches($k, "(?i)'([A-Z0-9]{3}[0-9A-F]{5})'")) { if ($m.Groups[1].Value -notmatch '(?i)^SMS0000[0-9A-F]$') { return $m.Value } } } }
-    @{ Id = 'L04'; Name = 'read-only: SELECT only'; Test = { param($c, $k) if ($c -match '(?i)\b(INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|TRUNCATE|DROP|ALTER|CREATE|GRANT|DENY|REVOKE|INTO|OPENROWSET|OPENQUERY|OPENDATASOURCE|BULK|xp_\w+|sp_\w+)\b|#\w') { $Matches[0] } } }
+    @{ Id = 'L04'; Name = 'read-only: SELECT only (temp tables allowed)'; Test = { param($c, $k)
+            # Temp tables are scratch space in tempdb, gone when the report's connection closes (ConfigMgr's own reports
+            # use them): SELECT ... INTO #x, an index on #x and DROP TABLE IF EXISTS #x pass. Anything else that writes fails.
+            $t = $c -replace '(?i)\bINTO\s+#\w+', ' ' -replace '(?i)\bCREATE\s+(UNIQUE\s+)?(CLUSTERED\s+|NONCLUSTERED\s+)?INDEX\s+\w+\s+ON\s+#\w+', ' ' -replace '(?i)\bDROP\s+TABLE\s+IF\s+EXISTS\s+#\w+(\s*,\s*#\w+)*', ' ' -replace '#(?=\w)', 'tmp_'
+            if ($t -match '(?i)\b(INSERT|UPDATE|DELETE|MERGE|EXEC|EXECUTE|TRUNCATE|DROP|ALTER|CREATE|GRANT|DENY|REVOKE|INTO|OPENROWSET|OPENQUERY|OPENDATASOURCE|BULK|xp_\w+|sp_\w+)\b') { $Matches[0] } } }
     @{ Id = 'L05'; Name = 'role-based access: fn_rbac_* only'; Test = { param($c, $k, $f)
             foreach ($m in [regex]::Matches($c, '(?i)\b(v_\w+|fn_(?!rbac_)\w+)\b')) { if (-not $allow.ContainsKey("$f|$($m.Value.ToLowerInvariant())")) { return $m.Value } } } }
     @{ Id = 'L06'; Name = 'no SELECT *'; Test = { param($c, $k) if ($c -match '(?i)SELECT\s+(DISTINCT\s+|TOP\s*\(?\d+\)?\s+)?\*|\w\.\*') { $Matches[0] } } }
@@ -74,6 +78,7 @@ $sqlRules = @(
     @{ Id = 'L13'; Name = 'model names and Windows releases come from the shared includes'; Test = { param($c, $k, $f)
         if ($f -notmatch '^_Shared\\' -and ($k -match "(?i)PATINDEX\s*\(\s*N?'% Gen \[0-9\]%'|PATINDEX\s*\(\s*N?'% G\[0-9\]%'" -or $k -match "(?i)\(\s*\d{5}\s*,\s*\d\s*,\s*N?'Windows 1[01] ")) { 'use --#include ModelNames or --#include ReleaseNames' } } }
     @{ Id = 'L12'; Name = 'never recovery keys or LAPS passwords'; Test = { param($c, $k) if ($c -match '(?i)\b\w*(?:Recovery|AdmPwd|Password)\w*\b|(?:\b|_)LAPS(?:\b|_)\w*') { $Matches[0] } } }
+    @{ Id = 'L14'; Name = 'never any part of a product key'; Test = { param($c, $k) if ($c -match '(?i)\b\w*(?:ProductKey|OfflineInstallationId|DigitalProductId)\w*\b') { $Matches[0] } } }
 )
 
 function Test-QueryFile([string]$Path, [string]$Rel) {
@@ -123,6 +128,11 @@ function Test-RdlFile([string]$Path) {
         $t = $q.SelectSingleNode('r:Timeout', $ns)
         if (-not $t -or [int]$t.InnerText -lt 60) { $bad += "R04 dataset $setName needs a Timeout of at least 60 s" }
         if ($setName -ne 'AdminID' -and $q.SelectSingleNode('r:CommandText', $ns).InnerText -notmatch '@UserSIDs') { $bad += "R09 dataset $setName doesn't use @UserSIDs" }
+        # R12: every field a dataset declares is in its query (the report server logs an error for one that isn't).
+        $sqlText = $q.SelectSingleNode('r:CommandText', $ns).InnerText
+        foreach ($df in $q.ParentNode.SelectNodes('r:Fields/r:Field/r:DataField', $ns)) {
+            if ($sqlText -notmatch ('\b' + [regex]::Escape($df.InnerText) + '\b')) { $bad += "R12 dataset $setName declares field $($df.InnerText), which its query doesn't return" }
+        }
         $sqlFailed = @()
         $c = Remove-SqlNoise $q.SelectSingleNode('r:CommandText', $ns).InnerText
         $k = Remove-SqlNoise $q.SelectSingleNode('r:CommandText', $ns).InnerText -KeepStrings
@@ -134,6 +144,9 @@ function Test-RdlFile([string]$Path) {
         if (-not $ref -or $ref.InnerText -notmatch [regex]::Escape($Layer8DataSourceGuid)) { $bad += "R05 data source $($d.GetAttribute('Name')) must reference $Layer8DataSourceGuid" }
     }
     if ($text -match "(?i)'disabled'|>disabled<") { $bad += "R08 the word 'disabled' as a value is in the report" }
+    # R13: the parameter grid has 8 columns at most (the report server refuses the upload otherwise; the schema allows it).
+    $cols = $x.SelectSingleNode('//r:ReportParametersLayout/r:GridLayoutDefinition/r:NumberOfColumns', $ns)
+    if ($cols -and [int]$cols.InnerText -gt 8) { $bad += "R13 the parameter grid has $($cols.InnerText) columns; the report server takes 8 at most" }
     # R10: every Fields!X.Value points at a field its dataset declares (the report server refuses it otherwise).
     $declared = @{}
     foreach ($set in $x.SelectNodes('//r:DataSets/r:DataSet', $ns)) {
@@ -157,6 +170,8 @@ function Test-RdlFile([string]$Path) {
     # and never the role-based ones (they're internal; passing them is how someone would try to widen access).
     foreach ($dt in $x.SelectNodes('//r:Drillthrough', $ns)) {
         $target = $dt.SelectSingleNode('r:ReportName', $ns).InnerText
+        # A click only some rows have (When in the definition): the name is still written out, and Nothing means no link.
+        if ($target -match '^=IIf\(.+, "([^"]+)", Nothing\)$') { $target = $Matches[1] }
         $targetPath = Join-Path (Join-Path $reports 'Rdl') ($target + '.rdl')
         if (-not (Test-Path -LiteralPath $targetPath)) { $bad += "R11 drillthrough to '$target', which isn't a Layer8 report"; continue }
         [xml]$tx = [System.IO.File]::ReadAllText($targetPath)
@@ -216,8 +231,13 @@ if ($SelfTest) {
             @{ Rule = 'R10'; What = 'a used field not declared'; From = '<Field Name="ActivePercent"><DataField>ActivePercent</DataField></Field>'; To = '' }
             @{ Rule = 'R10'; What = 'a chart field not declared'; Sample = 'Executive summary'; From = '<Field Name="Status"><DataField>Status</DataField></Field>'; To = '' }
             @{ Rule = 'R11'; What = 'drillthrough to a report that does not exist'; Sample = 'Executive summary'; From = '<ReportName>Client health</ReportName>'; To = '<ReportName>Some other report</ReportName>' }
+            @{ Rule = 'R11'; What = 'a link only some rows have, to a report that does not exist'; Sample = 'Slow collections'; From = '&quot;Client health&quot;, Nothing)'; To = '&quot;Some other report&quot;, Nothing)' }
             @{ Rule = 'R11'; What = 'drillthrough passes UserSIDs'; Sample = 'Executive summary'; From = '<Parameter Name="CollID">'; To = '<Parameter Name="UserSIDs"><Value>x</Value></Parameter><Parameter Name="CollID">' }
             @{ Rule = 'R11'; What = 'drillthrough passes a parameter the target lacks'; Sample = 'Client health'; From = '<Parameter Name="DeviceName">'; To = '<Parameter Name="Colour"><Value>x</Value></Parameter><Parameter Name="DeviceName">' }
+            @{ Rule = 'R10'; What = 'a field only a view''s filter uses, not declared'; Sample = 'Dashboard'; From = '<Field Name="Section"><DataField>Section</DataField></Field>'; To = '' }
+            @{ Rule = 'R13'; What = 'more than 8 parameter columns'; Sample = 'Hardware lifecycle'; From = '<NumberOfColumns>8</NumberOfColumns>'; To = '<NumberOfColumns>9</NumberOfColumns>' }
+            @{ Rule = 'R12'; What = 'a declared field the query does not return'; Sample = 'Shared folders'; From = '<Field Name="ShareName">'; To = '<Field Name="NotThere"><DataField>NotThere</DataField></Field><Field Name="ShareName">' }
+            @{ Rule = 'R11'; What = 'a tile or bar drillthrough to a report that does not exist'; Sample = 'Dashboard'; From = '<ReportName>Pending restarts</ReportName>'; To = '<ReportName>Restarts</ReportName>' }
         )
         $tmp = Join-Path $rdlDir ('l8lint-selftest-' + [guid]::NewGuid().ToString('N') + '.rdl')
         try {

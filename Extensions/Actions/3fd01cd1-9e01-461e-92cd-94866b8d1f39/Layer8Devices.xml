@@ -751,6 +751,18 @@
           </ActionAssembly>
           <DialogId>Device one-pager</DialogId>
         </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Device details" MnemonicDisplayName="Device details" Description="This device&apos;s programs, updates, app deployments, services, startup programs, collections and sign-ins, one list at a time (Layer8 reports, in your browser)">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ReportLinks</Type>
+            <Method>Open</Method>
+          </ActionAssembly>
+          <DialogId>Device details</DialogId>
+        </ActionDescription>
       </ActionGroups>
     </ActionDescription>
     <ActionDescription Class="Separator">

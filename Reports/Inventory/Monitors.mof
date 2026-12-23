@@ -1,0 +1,24 @@
+// Monitors: the inventory class behind the Monitors report.
+//
+// Import this file once: Administration, Client Settings, Default Client Settings, Hardware Inventory, Set Classes,
+// Import (only the default client settings can import). It adds WmiMonitorID, which Windows' display driver keeps in
+// root\wmi: each connected screen's maker, model name, serial number and year, read from the screen itself (EDID).
+// Nothing runs on the devices. Virtual machines have no such screen and report nothing. To stop, untick the class.
+//
+// Windows keeps the names as lists of character codes; inventory stores them as text.
+
+#pragma namespace ("\\\\.\\root\\cimv2\\SMS")
+
+#pragma deleteclass("WmiMonitorID", NOFAIL)
+[ SMS_Report (TRUE), SMS_Group_Name ("Monitor Details"), SMS_Class_ID ("CUSTOM|MONITOR_DETAILS|1.0"), Namespace ("root\\\\wmi") ]
+class WmiMonitorID : SMS_Class_Template
+{
+    [ SMS_Report (TRUE), key ] string InstanceName;
+    [ SMS_Report (TRUE) ] boolean Active;
+    [ SMS_Report (TRUE) ] uint16 ManufacturerName[];
+    [ SMS_Report (TRUE) ] uint16 ProductCodeID[];
+    [ SMS_Report (TRUE) ] uint16 SerialNumberID[];
+    [ SMS_Report (TRUE) ] uint16 UserFriendlyName[];
+    [ SMS_Report (TRUE) ] uint16 YearOfManufacture;
+    [ SMS_Report (TRUE) ] uint8 WeekOfManufacture;
+};

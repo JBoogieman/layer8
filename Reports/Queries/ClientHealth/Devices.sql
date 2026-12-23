@@ -1,7 +1,8 @@
 /*
 Purpose:    One row per valid client device in the collection with its client status and last contact
             times, worst first: no health data, inactive, failing health checks, then oldest contact.
-Parameters: @UserSIDs, @CollID, @Filter (All, Inactive, Failing, NotSeen30)
+Parameters: @UserSIDs, @CollID, @Filter (All, Active, Inactive = with no health data too, InactiveOnly, NoData, Failing,
+            NotSeen30)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Filter nvarchar(20) = N'All';
 Times:      CH_ClientSummary times (LastActiveTime, LastPolicyRequest, LastHW, LastSW, LastDDR,
             LastHealthEvaluation) are UTC (lab, Dec 14, 2026): shown in the database server's time zone.
@@ -33,6 +34,9 @@ WHERE fcm.CollectionID = @CollID
   AND ISNULL(sys.Decommissioned0, 0) = 0
   AND (   @Filter = N'All'
        OR (@Filter = N'Inactive' AND ISNULL(ch.ClientActiveStatus, 0) <> 1)
+       OR (@Filter = N'Active' AND ch.ClientActiveStatus = 1)
+       OR (@Filter = N'InactiveOnly' AND ch.ResourceID IS NOT NULL AND ISNULL(ch.ClientActiveStatus, 0) <> 1)
+       OR (@Filter = N'NoData' AND ch.ResourceID IS NULL)
        OR (@Filter = N'Failing' AND ch.ClientStateDescription LIKE N'%/Fail%')
        OR (@Filter = N'NotSeen30' AND ch.LastActiveTime < DATEADD(DAY, -30, GETUTCDATE())))
 ORDER BY

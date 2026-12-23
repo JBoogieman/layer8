@@ -69,7 +69,7 @@ $builder = New-Object System.Data.SqlClient.SqlConnectionStringBuilder
 $builder['Data Source'] = $SqlServer
 $builder['Initial Catalog'] = $Database
 $builder['Integrated Security'] = $true
-$builder['Application Name'] = 'Layer8 query timing'
+$builder['Application Name'] = $ReportsBrand.AppName
 $builder['ApplicationIntent'] = 'ReadOnly'
 $conn = New-Object System.Data.SqlClient.SqlConnection $builder.ConnectionString
 $script:messages = New-Object System.Collections.Generic.List[string]
@@ -91,10 +91,18 @@ function Invoke-Timed([string]$Sql) {
         if ($Filter -eq 'All' -and $Sql -match "N'Has'") { $cmd.Parameters['@Filter'].Value = 'Has' }
     }
     if ($Sql -match '@UserName\b') { $null = $cmd.Parameters.Add('@UserName', [System.Data.SqlDbType]::NVarChar, 200); $cmd.Parameters['@UserName'].Value = $UserName }
+    if ($Sql -match '@Program\b') { $null = $cmd.Parameters.Add('@Program', [System.Data.SqlDbType]::NVarChar, 200); $cmd.Parameters['@Program'].Value = '' }
+    # Free-text searches left blank, and each Show choice at its widest, so the timing is the worst case.
+    foreach ($n in 'KB', 'Service', 'Folder', 'Item') {
+        if ($Sql -match "@$n\b") { $null = $cmd.Parameters.Add("@$n", [System.Data.SqlDbType]::NVarChar, 200); $cmd.Parameters["@$n"].Value = '' }
+    }
+    if ($Sql -match '@Show\b') { $null = $cmd.Parameters.Add('@Show', [System.Data.SqlDbType]::NVarChar, 10); $cmd.Parameters['@Show'].Value = 'All' }
     if ($Sql -match '@AssignmentID\b') { $null = $cmd.Parameters.Add('@AssignmentID', [System.Data.SqlDbType]::NVarChar, 20); $cmd.Parameters['@AssignmentID'].Value = $script:AssignmentID }
     # M3b's number choices, at the reports' defaults (text, as the report sends them).
-    foreach ($kv in @(@('TargetBuild', '0'), @('IdleDays', '30'), @('WindowDays', '90'), @('LowGB', '10'), @('Days', '30'))) {
-        if ($Sql -match "@$($kv[0])\b") { $null = $cmd.Parameters.Add("@$($kv[0])", [System.Data.SqlDbType]::NVarChar, 10); $cmd.Parameters["@$($kv[0])"].Value = $kv[1] }
+    foreach ($kv in @(@('TargetBuild', '0'), @('IdleDays', '30'), @('WindowDays', '90'), @('LowGB', '10'), @('Days', '30'), @('WornBelow', '60'), @('UpDays', '14'), @('ReplaceYears', '5'), @('Price', ''), @('Few', '2'), @('MinRam', '16'), @('MinMinutes', '120'), @('Seconds', '10'), @('Virtual', 'No'), @('Who', ''), @('GroupBy', 'BoundaryGroup'),
+            # What a click fills in, at its resting value.
+            @('Version', ''), @('UpdateID', ''), @('RecordID', ''), @('Part', 'Programs'), @('StartType', 'Any'), @('Component', 'SMS_EXECUTIVE'), @('MessageID', ''), @('App', ''), @('ErrorCode', ''), @('WindowColl', ''))) {
+        if ($Sql -match "@$($kv[0])\b") { $null = $cmd.Parameters.Add("@$($kv[0])", [System.Data.SqlDbType]::NVarChar, 20); $cmd.Parameters["@$($kv[0])"].Value = $kv[1] }
     }
     if ($Sql -match '@DeviceName\b') { $null = $cmd.Parameters.Add('@DeviceName', [System.Data.SqlDbType]::NVarChar, 256); $cmd.Parameters['@DeviceName'].Value = $script:DeviceName }
     $watch = [System.Diagnostics.Stopwatch]::StartNew()
@@ -145,7 +153,7 @@ try {
 $resultsDir = Join-Path $PSScriptRoot 'Results'
 if (-not (Test-Path -LiteralPath $resultsDir)) { $null = New-Item -ItemType Directory -Path $resultsDir }
 $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$md = @("# Layer8 query timings, $stamp", '', "SQL Server $sqlVersion, database compatibility level $compat, collection $CollID, UserSIDs '$UserSIDs', $Repeat run(s) each. Numbers only; no data.", '',
+$md = @("# $($ReportsBrand.PackName) query timings, $stamp", '', "SQL Server $sqlVersion, database compatibility level $compat, collection $CollID, UserSIDs '$UserSIDs', $Repeat run(s) each. Numbers only; no data.", '',
         '| Query | Rows | Fastest ms | Slowest ms | CPU ms | Logical reads | Note |', '|---|---:|---:|---:|---:|---:|---|')
 $md += $lines | ForEach-Object { "| $($_.Query) | $($_.Rows) | $($_.FastestMs) | $($_.SlowestMs) | $($_.CpuMs) | $($_.LogicalReads) | $($_.Note) |" }
 $out = Join-Path $resultsDir "Timings-$Database-$stamp.md"

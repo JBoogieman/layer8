@@ -5,7 +5,7 @@
     Parameters  = @(
         @{ Name = 'AssignmentID'; Prompt = 'Deployment'; ValuesQuery = 'ApplicationDeployments\Deployments.sql' }
         @{ Name = 'Filter'; Prompt = 'Show'; Default = 'All'
-           Values = @(@('All', 'All devices'), @('Failed', 'Failed only'), @('NotInstalled', 'Not installed yet')) }
+           Values = @(@('All', 'All devices'), @('Failed', 'Failed only'), @('NotInstalled', 'Not installed yet'), @('InProgress', 'In progress'), @('NotMet', 'Requirements not met'), @('Unknown', 'Unknown')) }
     )
     DataSets    = @(
         @{
@@ -16,9 +16,9 @@
                 @{ Field = 'InstalledPercent'; Caption = 'Installed (target 95%)'; OfField = 'Devices'; Format = '0.0'; Suffix = '%'; Target = 95; Amber = 85; NoData = 'no devices targeted' }
                 @{ Field = 'Failed'; Caption = 'Failed'; Target = 0; Amber = 5; LowerIsBetter = $true
                    Drill = @{ Report = 'Application deployments'; Params = @{ CollID = '=Parameters!CollID.Value'; AssignmentID = '=Parameters!AssignmentID.Value'; Filter = 'Failed' } } }
-                @{ Field = 'InProgress'; Caption = 'In progress' }
-                @{ Field = 'RequirementsNotMet'; Caption = 'Requirements not met' }
-                @{ Field = 'Unknown'; Caption = 'Unknown' }
+                @{ Field = 'InProgress'; Caption = 'In progress'; Drill = @{ Self = @{ Filter = 'InProgress' } } }
+                @{ Field = 'RequirementsNotMet'; Caption = 'Requirements not met'; Drill = @{ Self = @{ Filter = 'NotMet' } } }
+                @{ Field = 'Unknown'; Caption = 'Unknown'; Drill = @{ Self = @{ Filter = 'Unknown' } } }
             )
         }
         @{

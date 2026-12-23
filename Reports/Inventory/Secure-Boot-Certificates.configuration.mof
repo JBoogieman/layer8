@@ -1,0 +1,27 @@
+// Secure Boot certificates start
+// Shows Windows' own record of the 2023 Secure Boot certificate update (registry, SecureBoot\Servicing) as a WMI
+// class hardware inventory can read. Nothing runs on the devices and nothing is written to the registry.
+#pragma namespace ("\\\\.\\root\\cimv2")
+#pragma deleteclass("SecureBootServicing", NOFAIL)
+[DYNPROPS]
+class SecureBootServicing
+{
+    [key] string KeyName = "";
+    string UEFICA2023Status;
+    uint32 UEFICA2023Error;
+    uint32 UEFICA2023ErrorEvent;
+    uint32 WindowsUEFICA2023Capable;
+    string ConfidenceLevel;
+};
+
+[DYNPROPS]
+instance of SecureBootServicing
+{
+    KeyName = "SecureBoot";
+    [PropertyContext("Local|HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\Servicing|UEFICA2023Status"), Dynamic, Provider("RegPropProv")] UEFICA2023Status;
+    [PropertyContext("Local|HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\Servicing|UEFICA2023Error"), Dynamic, Provider("RegPropProv")] UEFICA2023Error;
+    [PropertyContext("Local|HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\Servicing|UEFICA2023ErrorEvent"), Dynamic, Provider("RegPropProv")] UEFICA2023ErrorEvent;
+    [PropertyContext("Local|HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\Servicing|WindowsUEFICA2023Capable"), Dynamic, Provider("RegPropProv")] WindowsUEFICA2023Capable;
+    [PropertyContext("Local|HKEY_LOCAL_MACHINE\\SYSTEM\\CurrentControlSet\\Control\\SecureBoot\\Servicing|ConfidenceLevel"), Dynamic, Provider("RegPropProv")] ConfidenceLevel;
+};
+// Secure Boot certificates end

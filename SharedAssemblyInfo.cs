@@ -7,6 +7,6 @@
 [assembly: AssemblyCopyright("Copyright © Peter Szalatnay and Layer8 contributors")]
 [assembly: AssemblyTrademark("")]
 
-[assembly: AssemblyVersion("1.6.0.81")]
-[assembly: AssemblyFileVersion("1.6.0.81")]
-[assembly: AssemblyInformationalVersion("1.6.0")]
+[assembly: AssemblyVersion("1.7.0.83")]
+[assembly: AssemblyFileVersion("1.7.0.83")]
+[assembly: AssemblyInformationalVersion("1.7.0")]

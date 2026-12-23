@@ -87,7 +87,8 @@ $tables = 'R_System', 'FullCollectionMembership', 'Collections', 'CH_ClientSumma
     'GS_SYSTEM_CONSOLE_USAGE', 'UserMachineRelationship', 'Add_Remove_Programs', 'GS_LOGICAL_DISK',
     'GS_COMPUTER_SYSTEM_PRODUCT', 'GS_X86_PC_MEMORY', 'GS_BITLOCKER_DETAILS', 'GS_SYSTEM_CONSOLE_USER', 'GS_UPGRADE_EXPERIENCE_INDICATORS',
     'UpdateScanStatus', 'LocalizedCIProperties_SiteLoc', 'CombinedDeviceResources', 'DeploymentSummary', 'AppDeploymentAssetDetails',
-    'AppDeploymentErrorAssetDetails', 'HS_LOGICAL_DISK', 'LAYER8_BOOT', 'LAYER8_CRASH'
+    'AppDeploymentErrorAssetDetails', 'HS_LOGICAL_DISK', 'LAYER8_BOOT', 'LAYER8_CRASH',
+    'GS_SYSTEM_ENCLOSURE', 'GS_BATTERY', 'BATTERY_HEALTH_STATIC', 'BATTERY_HEALTH_FULL_CHARGE', 'BATTERY_HEALTH_CYCLES', 'HS_BATTERY_HEALTH_FULL_CHARGE'
 # Each fake function: the ConfigMgr name, and the columns the Layer8 queries read from its table.
 $functions = [ordered]@{
     'R_System'                 = 'ResourceID, Name0, Client0, Obsolete0, Decommissioned0, Build01, Operating_System_Name_and0, Client_Version0, Full_Domain_Name0, Resource_Domain_OR_Workgr0, User_Name0, User_Domain0, Creation_Date0, Is_Virtual_Machine0, OSBranch01'
@@ -115,6 +116,12 @@ $functions = [ordered]@{
     'UpdateScanStatus'         = 'ResourceID, LastScanTime, LastErrorCode'
     'LocalizedCIProperties_SiteLoc' = 'CI_ID, DisplayName'
     'CombinedDeviceResources'  = 'MachineID, ClientState'
+    'GS_SYSTEM_ENCLOSURE'      = 'ResourceID, ChassisTypes0'
+    'GS_BATTERY'               = 'ResourceID, DeviceID0, DesignCapacity0, FullChargeCapacity0, Chemistry0, TimeStamp'
+    # The classes Reports\Inventory\Battery-Health.mof adds, named as the lab import made them (Dec 18).
+    'GS_CUSTOM_BATTERY_HEALTH_STATIC0'      = 'ResourceID, InstanceName0, DesignedCapacity0, ManufactureName0, DeviceName0, SerialNumber0, Chemistry0, TimeStamp FROM dbo.BATTERY_HEALTH_STATIC'
+    'GS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0' = 'ResourceID, InstanceName0, FullChargedCapacity0, TimeStamp FROM dbo.BATTERY_HEALTH_FULL_CHARGE'
+    'GS_CUSTOM_BATTERY_HEALTH_CYCLES0'      = 'ResourceID, InstanceName0, CycleCount0, TimeStamp FROM dbo.BATTERY_HEALTH_CYCLES'
 }
 # These take a locale first, as ConfigMgr's do: fn_rbac_X(1033, @UserSIDs).
 $localeFunctions = [ordered]@{
@@ -127,6 +134,8 @@ $views = [ordered]@{
     'v_HS_LOGICAL_DISK' = 'ResourceID, DeviceID0, FreeSpace0, Size0, TimeStamp FROM dbo.HS_LOGICAL_DISK'
     'v_GS_LAYER8_BOOT'  = 'ResourceID, BootStart0, BootTimeMs0, TimeStamp FROM dbo.LAYER8_BOOT'
     'v_GS_LAYER8_CRASH' = 'ResourceID, DetectedAt0, Kind0, BugcheckCode0, BugcheckParameters0 FROM dbo.LAYER8_CRASH'
+    # History of a class Reports\Inventory\Battery-Health.mof adds (name as the lab import made it, Dec 18).
+    'v_HS_CUSTOM_BATTERY_HEALTH_FULL_CHARGE0' = 'ResourceID, InstanceName0, FullChargedCapacity0, TimeStamp FROM dbo.HS_BATTERY_HEALTH_FULL_CHARGE'
 }
 $batches = @(
     ('DROP VIEW IF EXISTS ' + (($views.Keys | ForEach-Object { "dbo.$_" }) -join ', ') + ';' +
@@ -192,6 +201,18 @@ CREATE TABLE dbo.LAYER8_BOOT (ResourceID int NOT NULL, BootStart0 datetime NOT N
     CONSTRAINT PK_L8B PRIMARY KEY (ResourceID, BootStart0));
 CREATE TABLE dbo.LAYER8_CRASH (ResourceID int NOT NULL, DetectedAt0 datetime NOT NULL, Kind0 nvarchar(40) NULL, BugcheckCode0 nvarchar(20) NULL,
     BugcheckParameters0 nvarchar(256) NULL, CONSTRAINT PK_L8C PRIMARY KEY (ResourceID, DetectedAt0));
+CREATE TABLE dbo.GS_SYSTEM_ENCLOSURE (ResourceID int NOT NULL, ChassisTypes0 int NOT NULL, CONSTRAINT PK_SE PRIMARY KEY (ResourceID, ChassisTypes0));
+CREATE TABLE dbo.GS_BATTERY (ResourceID int NOT NULL, DeviceID0 nvarchar(255) NOT NULL, DesignCapacity0 int NULL, FullChargeCapacity0 int NULL,
+    Chemistry0 int NULL, TimeStamp datetime NULL, CONSTRAINT PK_BAT PRIMARY KEY (ResourceID, DeviceID0));
+CREATE TABLE dbo.BATTERY_HEALTH_STATIC (ResourceID int NOT NULL, InstanceName0 nvarchar(255) NOT NULL, DesignedCapacity0 int NULL,
+    ManufactureName0 nvarchar(255) NULL, DeviceName0 nvarchar(255) NULL, SerialNumber0 nvarchar(255) NULL, Chemistry0 int NULL, TimeStamp datetime NULL,
+    CONSTRAINT PK_BHS PRIMARY KEY (ResourceID, InstanceName0));
+CREATE TABLE dbo.BATTERY_HEALTH_FULL_CHARGE (ResourceID int NOT NULL, InstanceName0 nvarchar(255) NOT NULL, FullChargedCapacity0 int NULL,
+    TimeStamp datetime NULL, CONSTRAINT PK_BHF PRIMARY KEY (ResourceID, InstanceName0));
+CREATE TABLE dbo.BATTERY_HEALTH_CYCLES (ResourceID int NOT NULL, InstanceName0 nvarchar(255) NOT NULL, CycleCount0 int NULL,
+    TimeStamp datetime NULL, CONSTRAINT PK_BHC PRIMARY KEY (ResourceID, InstanceName0));
+CREATE TABLE dbo.HS_BATTERY_HEALTH_FULL_CHARGE (ResourceID int NOT NULL, InstanceName0 nvarchar(255) NOT NULL, TimeStamp datetime NOT NULL,
+    FullChargedCapacity0 int NULL, CONSTRAINT PK_HSBHF PRIMARY KEY (ResourceID, InstanceName0, TimeStamp));
 '@
 )
 foreach ($f in $functions.Keys) {
@@ -409,6 +430,50 @@ SELECT ResourceID, DATEADD(MINUTE, -(ResourceID % 40000), GETUTCDATE()),
        CASE WHEN ResourceID % 3 = 0 THEN NULL WHEN ResourceID % 2 = 0 THEN N'0x0000003B' ELSE N'0x0000009F' END,
        CASE WHEN ResourceID % 3 = 0 THEN NULL ELSE N'0x0000000000000003, 0xFFFFA00000000000, 0x0, 0x0' END
 FROM (SELECT DISTINCT ResourceID FROM dbo.LAYER8_BOOT) AS b WHERE ABS(CHECKSUM(ResourceID * 127)) % 100 < 5;
+
+-- Chassis: physical non-server devices are laptops (10) when ResourceID % 5 < 3 (60%), else desktops (3); VMs say 1.
+INSERT dbo.GS_SYSTEM_ENCLOSURE (ResourceID, ChassisTypes0)
+SELECT o.ResourceID, CASE WHEN s.Is_Virtual_Machine0 = 1 THEN 1 WHEN o.ResourceID % 5 < 3 THEN 10 ELSE 3 END
+FROM dbo.GS_OPERATING_SYSTEM AS o JOIN dbo.R_System AS s ON s.ResourceID = o.ResourceID;
+-- The stock Battery class on half the laptops, as most laptops fill it: design capacity sometimes, full charge
+-- almost never (10% have both, which only counts where the root\wmi classes have no row).
+INSERT dbo.GS_BATTERY (ResourceID, DeviceID0, DesignCapacity0, FullChargeCapacity0, Chemistry0, TimeStamp)
+SELECT e.ResourceID, N'1 SMP 5B10W51867', CASE WHEN e.ResourceID % 7 < 3 THEN 57000 END,
+       CASE WHEN e.ResourceID % 10 = 0 THEN 57000 * 70 / 100 END, 6, DATEADD(HOUR, -(e.ResourceID % 48), GETDATE())
+FROM dbo.GS_SYSTEM_ENCLOSURE AS e WHERE e.ChassisTypes0 = 10 AND ABS(CHECKSUM(e.ResourceID, 149)) % 100 < 50;
+-- The root\wmi battery classes (Battery-Health.mof) on 85% of laptops (the rest haven't inventoried since the
+-- import). Health spread from 30% to 104%; 2% a second battery; 1% each: design 0, relative units (design 100),
+-- full charge over 110%, no full charge row. 5% cycle count 0 (not reported). History: 70% have readings 200 and
+-- 120 days ago (before a 90-day look-back), 10% only one 45 days ago (first seen after it), 20% none.
+INSERT dbo.BATTERY_HEALTH_STATIC (ResourceID, InstanceName0, DesignedCapacity0, ManufactureName0, DeviceName0, SerialNumber0, Chemistry0, TimeStamp)
+SELECT e.ResourceID, N'ACPI\PNP0C0A\1_0',
+       CASE WHEN e.ResourceID % 100 = 1 THEN 0 WHEN e.ResourceID % 100 = 2 THEN 100 ELSE 57000 END,
+       CASE e.ResourceID % 3 WHEN 0 THEN N'SMP' WHEN 1 THEN N'LGC' ELSE N'Celxpert' END, N'5B10W51867', CAST(1000 + e.ResourceID % 90000 AS nvarchar(20)),
+       1313818956, DATEADD(HOUR, -(e.ResourceID % 48), GETDATE())
+FROM dbo.GS_SYSTEM_ENCLOSURE AS e WHERE e.ChassisTypes0 = 10 AND ABS(CHECKSUM(e.ResourceID, 139)) % 100 < 85;
+INSERT dbo.BATTERY_HEALTH_STATIC (ResourceID, InstanceName0, DesignedCapacity0, ManufactureName0, DeviceName0, Chemistry0, TimeStamp)
+SELECT ResourceID, N'ACPI\PNP0C0A\2_0', 23000, N'SMP', N'Second', 542140748, TimeStamp
+FROM dbo.BATTERY_HEALTH_STATIC WHERE ResourceID % 50 = 0;
+INSERT dbo.BATTERY_HEALTH_FULL_CHARGE (ResourceID, InstanceName0, FullChargedCapacity0, TimeStamp)
+SELECT ResourceID, InstanceName0,
+       CASE WHEN ResourceID % 100 = 2 THEN 80 WHEN ResourceID % 100 = 3 THEN 57000 * 118 / 100
+            WHEN InstanceName0 LIKE N'%2[_]0' THEN 23000 * (50 + ResourceID % 40) / 100
+            ELSE 57000 * (30 + ABS(CHECKSUM(ResourceID, 131)) % 75) / 100 END, TimeStamp
+FROM dbo.BATTERY_HEALTH_STATIC WHERE ResourceID % 100 <> 4;
+INSERT dbo.BATTERY_HEALTH_CYCLES (ResourceID, InstanceName0, CycleCount0, TimeStamp)
+SELECT ResourceID, InstanceName0, CASE WHEN ResourceID % 20 = 0 THEN 0 ELSE ABS(CHECKSUM(ResourceID, 137)) % 900 END, TimeStamp
+FROM dbo.BATTERY_HEALTH_STATIC;
+INSERT dbo.HS_BATTERY_HEALTH_FULL_CHARGE (ResourceID, InstanceName0, TimeStamp, FullChargedCapacity0)
+SELECT f.ResourceID, f.InstanceName0, DATEADD(DAY, -d.d, f.TimeStamp), f.FullChargedCapacity0 + f.FullChargedCapacity0 * d.d / 2000
+FROM dbo.BATTERY_HEALTH_FULL_CHARGE AS f CROSS JOIN (VALUES (200), (120)) AS d(d)
+WHERE ABS(CHECKSUM(f.ResourceID, 151)) % 100 < 70;
+INSERT dbo.HS_BATTERY_HEALTH_FULL_CHARGE (ResourceID, InstanceName0, TimeStamp, FullChargedCapacity0)
+SELECT f.ResourceID, f.InstanceName0, DATEADD(DAY, -45, f.TimeStamp), f.FullChargedCapacity0 + f.FullChargedCapacity0 / 50
+FROM dbo.BATTERY_HEALTH_FULL_CHARGE AS f
+WHERE ABS(CHECKSUM(f.ResourceID, 151)) % 100 BETWEEN 70 AND 79;
+-- 1% (ResourceID % 100 = 5) give no BatteryStaticData row but keep the full charge and cycles, as a Lenovo
+-- did on Dec 19, 2026 when the class failed with "Generic failure".
+DELETE FROM dbo.BATTERY_HEALTH_STATIC WHERE ResourceID % 100 = 5;
 
 EXEC sys.sp_updatestats;
 

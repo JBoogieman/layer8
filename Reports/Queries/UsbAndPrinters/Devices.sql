@@ -1,0 +1,82 @@
+/*
+Purpose:    One row per device and matching item (at most 5,000). Blank @Item: only USB storage, the ones worth a look.
+Parameters: @UserSIDs, @CollID, @Item (part of a name, may be blank), @Show (Useful or All)
+SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Item nvarchar(200) = N'', @Show nvarchar(10) = N'Useful';
+Times:      Inventoried = the class's TimeStamp, the site server's local time, shown as is.
+Tier:       extra (USB Device and Printer Device classes, off by default; see Items.sql)
+Notes:      USB devices from Win32_USBDevice, printers from Win32_Printer, both as they were when hardware inventory ran:
+            a memory stick plugged in for an hour is only seen if inventory ran in that hour. Inventory runs as the
+            system, so printers a user added for themselves (shared network printers) can be missing. A printer is
+            named by its driver, so the same model counts once whatever people call the queue. Hubs, plain keyboard and
+            mouse entries and Windows' own print-to-file printers are hidden unless @Show is All.
+Speed:      Members first, then each class's rows for those members into a temp table.
+*/
+SET NOCOUNT ON;
+DROP TABLE IF EXISTS #Members, #Usb, #Printers, #Items, #Usage;
+
+SELECT sys.ResourceID, sys.Name0 AS Device
+INTO #Members
+FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
+INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
+    ON sys.ResourceID = fcm.ResourceID
+WHERE fcm.CollectionID = @CollID
+  AND sys.Client0 = 1
+  AND ISNULL(sys.Obsolete0, 0) = 0
+  AND ISNULL(sys.Decommissioned0, 0) = 0
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_Members ON #Members (ResourceID);
+
+SELECT x.ResourceID, ISNULL(NULLIF(LTRIM(RTRIM(x.Name0)), N''), ISNULL(x.Description0, N'(no name)')) AS Name, ISNULL(x.Manufacturer0, N'') AS Maker,
+       ISNULL(x.Service0, N'') AS Service, x.TimeStamp
+INTO #Usb
+FROM dbo.fn_rbac_GS_USB_DEVICE(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+
+SELECT x.ResourceID, ISNULL(x.Name0, N'') AS QueueName, ISNULL(NULLIF(LTRIM(RTRIM(x.DriverName0)), N''), ISNULL(x.Name0, N'(no name)')) AS DriverName,
+       ISNULL(x.PortName0, N'') AS PortName, x.TimeStamp
+INTO #Printers
+FROM dbo.fn_rbac_GS_PRINTER_DEVICE(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+
+SELECT i.ResourceID, i.Kind, i.Item, i.Maker, i.Detail, i.TimeStamp
+INTO #Items
+FROM (
+    SELECT u.ResourceID, CASE WHEN u.Service IN (N'USBSTOR', N'UASPStor') THEN N'USB storage' ELSE N'USB device' END AS Kind,
+           u.Name AS Item, u.Maker, N'' AS Detail, u.TimeStamp,
+           CASE WHEN u.Name LIKE N'%Hub%' OR u.Name IN (N'USB Composite Device', N'USB Input Device', N'Unknown USB Device') THEN 1 ELSE 0 END AS IsPlain
+    FROM #Usb AS u
+    UNION ALL
+    SELECT p.ResourceID, N'Printer', p.DriverName, N'', CONCAT(p.QueueName, CASE WHEN p.PortName <> N'' THEN CONCAT(N' (', p.PortName, N')') ELSE N'' END), p.TimeStamp,
+           CASE WHEN p.DriverName IN (N'Microsoft Print To PDF', N'Remote Desktop Easy Print', N'Microsoft Shared Fax Driver', N'Microsoft Virtual Print Class Driver',
+                                      N'Microsoft Software Printer Driver') OR p.DriverName LIKE N'Microsoft XPS%' OR p.DriverName LIKE N'Send to%OneNote%' THEN 1 ELSE 0 END
+    FROM #Printers AS p
+) AS i
+WHERE i.IsPlain = 0 OR @Show = N'All';
+
+SELECT x.ResourceID, x.TopConsoleUser0
+INTO #Usage
+FROM dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
+
+WITH pat AS (
+    SELECT LTRIM(RTRIM(ISNULL(@Item, N''))) AS Typed,
+           -- A name in double quotes, as a click fills it in, means exactly that name; anything else, any part of it.
+           CASE WHEN LTRIM(RTRIM(ISNULL(@Item, N''))) LIKE N'"_%"' THEN REPLACE(REPLACE(REPLACE(REPLACE(SUBSTRING(LTRIM(RTRIM(ISNULL(@Item, N''))), 2, LEN(LTRIM(RTRIM(ISNULL(@Item, N'')))) - 2), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![')
+                ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Item, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS Pattern
+)
+SELECT TOP (5000)
+    m.Device, i.Kind, i.Item, NULLIF(i.Detail, N'') AS Detail,
+    NULLIF(LTRIM(RTRIM(u.TopConsoleUser0)), N'') AS TopUser, i.TimeStamp AS Inventoried
+FROM #Items AS i
+INNER JOIN #Members AS m ON m.ResourceID = i.ResourceID
+LEFT JOIN #Usage AS u ON u.ResourceID = i.ResourceID
+CROSS JOIN pat
+WHERE (pat.Typed <> N'' OR i.Kind = N'USB storage')
+  AND (pat.Typed = N'' OR i.Item LIKE pat.Pattern ESCAPE N'!' OR (LEFT(pat.Typed, 1) <> N'"' AND i.Maker LIKE pat.Pattern ESCAPE N'!') OR (LEFT(pat.Typed, 1) <> N'"' AND i.Detail LIKE pat.Pattern ESCAPE N'!'))
+ORDER BY m.Device, i.Kind, i.Item;
+
+DROP TABLE IF EXISTS #Members, #Usb, #Printers, #Items, #Usage;

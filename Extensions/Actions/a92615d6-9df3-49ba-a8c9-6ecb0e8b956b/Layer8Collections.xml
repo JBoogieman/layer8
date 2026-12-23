@@ -526,6 +526,18 @@
         <ImageResourceName>tools</ImageResourceName>
       </ImagesDescription>
       <ActionGroups>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Dashboard" MnemonicDisplayName="Dashboard" Description="The page to open first: health, patching, Windows, BitLocker, restarts and disk space, what to fix first, and a link to every other report (Layer8 reports, in your browser)">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ReportLinks</Type>
+            <Method>Open</Method>
+          </ActionAssembly>
+          <DialogId>Dashboard</DialogId>
+        </ActionDescription>
         <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Executive summary" MnemonicDisplayName="Executive summary" Description="The collection on one page for management: health, patching, Windows 11, BitLocker against targets (Layer8 reports, in your browser)">
           <ShowOn>
             <string>DefaultHomeTab</string>
@@ -562,6 +574,18 @@
           </ActionAssembly>
           <DialogId>Software updates</DialogId>
         </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Pending restarts" MnemonicDisplayName="Pending restarts" Description="Devices in the collection waiting for a restart, why, and how long Windows has been up (Layer8 reports, in your browser)">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ReportLinks</Type>
+            <Method>Open</Method>
+          </ActionAssembly>
+          <DialogId>Pending restarts</DialogId>
+        </ActionDescription>
         <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Application deployments" MnemonicDisplayName="Application deployments" Description="An application deployment to this collection: who installed it, who failed and why (Layer8 reports, in your browser)">
           <ShowOn>
             <string>DefaultHomeTab</string>
@@ -597,6 +621,18 @@
             <Method>Open</Method>
           </ActionAssembly>
           <DialogId>Windows releases</DialogId>
+        </ActionDescription>
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Battery health" MnemonicDisplayName="Battery health" Description="How much of their design capacity the laptops in the collection still hold, the worn ones and when the rest will be (Layer8 reports, in your browser)">
+          <ShowOn>
+            <string>DefaultHomeTab</string>
+            <string>ContextMenu</string>
+          </ShowOn>
+          <ActionAssembly>
+            <Assembly>Layer8.Device.dll</Assembly>
+            <Type>Layer8.Device.ReportLinks</Type>
+            <Method>Open</Method>
+          </ActionAssembly>
+          <DialogId>Battery health</DialogId>
         </ActionDescription>
         <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="All Layer8 reports..." MnemonicDisplayName="All Layer8 reports..." Description="Every Layer8 report, in the site&apos;s report portal in your browser">
           <ShowOn>

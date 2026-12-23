@@ -4,6 +4,7 @@ using Microsoft.ConfigurationManagement.ManagementProvider;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Windows.Forms;
@@ -18,29 +19,44 @@ namespace Layer8.Device
     public static class ReportUrl
     {
         /// <summary>The reports the menus open: the names Reports\Rdl gives them, which the deploy keeps on the server.</summary>
-        public static readonly string[] Reports = { "Device one-pager", "Executive summary", "Client health", "Software updates", "Application deployments", "Installed software", "Windows releases" };
+        public static readonly string[] Reports = { "Device one-pager", "Device details", "Dashboard", "Executive summary", "Client health", "Software updates", "Pending restarts", "Application deployments", "Installed software", "Windows releases", "Battery health" };
 
         /// <summary>The menu entry that opens the whole Layer8 folder rather than one report.</summary>
         public const string AllReports = "All Layer8 reports";
 
         /// <summary>Which reports take a device name; the rest take a collection ID.</summary>
-        public static bool IsDeviceReport(string report) => string.Equals(report, "Device one-pager", StringComparison.Ordinal);
+        public static bool IsDeviceReport(string report) => string.Equals(report, "Device one-pager", StringComparison.Ordinal) || string.Equals(report, "Device details", StringComparison.Ordinal);
+
+        /// <summary>In the reports since their first release (1.6.0): when it's in the folder, the Layer8 reports are deployed.</summary>
+        public const string FirstReport = "Device one-pager";
+
+        /// <summary>Whether a folder listing (ListFolder's page) has the report. It links each item by its name: >Device one-pager&lt;.</summary>
+        public static bool Lists(string listing, string report) =>
+            (listing ?? string.Empty).IndexOf(">" + WebUtility.HtmlEncode(report) + "<", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        /// <summary>
+        /// Whether the deployed device reports take a record ID. 1.6.0's don't, and the report server refuses an address
+        /// with a parameter the report doesn't have. Device details came in the same release as the record ID.
+        /// </summary>
+        public static bool TakesRecordId(string listing) => Lists(listing, "Device details");
 
         /// <summary>The Layer8 folder under the reporting point's root folder: /ConfigMgr_LAB/Layer8.</summary>
         public static string Folder(string rootFolder) => "/" + (rootFolder ?? string.Empty).Trim('/') + "/Layer8";
 
         /// <summary>
         /// http://cm01/ReportServer?/ConfigMgr_LAB/Layer8/Device%20one-pager&amp;rs:Command=Render&amp;DeviceName=DEV02.
-        /// Only the device name or the collection ID goes on the address: never UserSIDs or UserTokenSIDs, which the
+        /// A device report also gets the record's ResourceID (0 for none), so a name on two records opens the one that was
+        /// clicked. Only the device or the collection ID goes on the address: never UserSIDs or UserTokenSIDs, which the
         /// reports keep internal, so the report server applies the signed-in admin's own role-based access.
         /// </summary>
-        public static string Build(string reportServerUri, string rootFolder, string report, string value)
+        public static string Build(string reportServerUri, string rootFolder, string report, string value, int recordId)
         {
             if (string.IsNullOrWhiteSpace(reportServerUri)) throw new ArgumentException("No report server address.", nameof(reportServerUri));
             if (!Reports.Contains(report)) throw new ArgumentException("Not a Layer8 report: " + report, nameof(report));
             string path = string.Join("/", (Folder(rootFolder) + "/" + report).Split('/').Select(Uri.EscapeDataString));
             string parameter = IsDeviceReport(report) ? "DeviceName" : "CollID";
-            return reportServerUri.Trim().TrimEnd('/') + "?" + path + "&rs:Command=Render&" + parameter + "=" + Uri.EscapeDataString(value ?? string.Empty);
+            return reportServerUri.Trim().TrimEnd('/') + "?" + path + "&rs:Command=Render&" + parameter + "=" + Uri.EscapeDataString(value ?? string.Empty) +
+                (IsDeviceReport(report) && recordId > 0 ? "&RecordID=" + recordId.ToString(CultureInfo.InvariantCulture) : string.Empty);
         }
 
         /// <summary>
@@ -93,8 +109,8 @@ namespace Layer8.Device
     {
         private static readonly Logger log = Layer8Log.GetLogger(typeof(ReportLinks));
 
-        /// <summary>Folder listings that held a report, kept for ten minutes so a second click doesn't ask again.</summary>
-        private static readonly Dictionary<string, DateTime> found = new Dictionary<string, DateTime>(StringComparer.OrdinalIgnoreCase);
+        /// <summary>Each folder's listing and when it was read, kept for ten minutes so a second click doesn't ask again.</summary>
+        private static readonly Dictionary<string, KeyValuePair<DateTime, string>> found = new Dictionary<string, KeyValuePair<DateTime, string>>(StringComparer.OrdinalIgnoreCase);
         private static readonly TimeSpan keepFound = TimeSpan.FromMinutes(10);
 
         /// <summary>Console entry point. DialogId names the report.</summary>
@@ -115,11 +131,13 @@ namespace Layer8.Device
             if (!ReportUrl.Reports.Contains(report)) throw new InvalidOperationException("This menu entry names no Layer8 report (" + (report ?? "nothing") + ").");
 
             string value = null;
+            int recordId = 0;
             if (ReportUrl.IsDeviceReport(report))
             {
                 foreach (IResultObject device in selected)
                 {
                     value = device["Name"].StringValue;
+                    recordId = ClientActions.ResourceId(device);
                     break;
                 }
             }
@@ -144,12 +162,12 @@ namespace Layer8.Device
                     MessageBox.Show(problem, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-                if (!IsDeployed(server, report, out problem))
+                if (!IsDeployed(server, report, out string listing, out problem))
                 {
                     MessageBox.Show(problem, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-                url = ReportUrl.Build(server.Uri, server.RootFolder, report, value);
+                url = ReportUrl.Build(server.Uri, server.RootFolder, report, value, ReportUrl.TakesRecordId(listing) ? recordId : 0);
             }
             finally
             {
@@ -173,7 +191,7 @@ namespace Layer8.Device
                     MessageBox.Show(problem, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
                 }
-                if (!IsDeployed(server, ReportUrl.Reports[1], out problem))
+                if (!IsDeployed(server, ReportUrl.FirstReport, out _, out problem))
                 {
                     MessageBox.Show(problem, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                     return;
@@ -293,19 +311,24 @@ namespace Layer8.Device
 
         /// <summary>
         /// Whether the report is in the Layer8 folder, as the signed-in admin sees it (URL access, their own Windows
-        /// sign-in). False, with the reason in plain words, when it isn't, or the server can't be reached.
+        /// sign-in), and the folder's listing. False, with the reason in plain words, when it isn't, or the server can't be reached.
         /// </summary>
-        internal static bool IsDeployed(ReportServer server, string report, out string problem)
+        internal static bool IsDeployed(ReportServer server, string report, out string listing, out string problem)
         {
             problem = null;
             string folder = ReportUrl.Folder(server.RootFolder);
-            string key = server.Uri + "|" + folder + "/" + report;
+            string key = server.Uri + "|" + folder;
             lock (found)
             {
-                if (found.TryGetValue(key, out DateTime when) && DateTime.UtcNow - when < keepFound) return true;
+                // A kept listing without the report is read again: the reports may have been deployed since.
+                if (found.TryGetValue(key, out KeyValuePair<DateTime, string> kept) && DateTime.UtcNow - kept.Key < keepFound && ReportUrl.Lists(kept.Value, report))
+                {
+                    listing = kept.Value;
+                    return true;
+                }
             }
 
-            string listing;
+            listing = null;
             string address = ReportUrl.ListFolder(server.Uri, server.RootFolder);
             try
             {
@@ -335,15 +358,18 @@ namespace Layer8.Device
                 return false;
             }
 
-            // The listing links each item by its name: >Device one-pager<.
-            if (listing.IndexOf(">" + WebUtility.HtmlEncode(report) + "<", StringComparison.OrdinalIgnoreCase) < 0)
+            if (!ReportUrl.Lists(listing, report))
             {
-                problem = NotDeployed(server, folder);
+                problem = ReportUrl.Lists(listing, ReportUrl.FirstReport) ? Older(server, folder, report) : NotDeployed(server, folder);
                 return false;
             }
-            lock (found) { found[key] = DateTime.UtcNow; }
+            lock (found) { found[key] = new KeyValuePair<DateTime, string>(DateTime.UtcNow, listing); }
             return true;
         }
+
+        private static string Older(ReportServer server, string folder, string report) =>
+            report + " isn't with the other Layer8 reports on this site's report server (" + server.Uri + ", folder " + folder + "). They're probably from an older release.\n\n" +
+            "To update them, download Layer8-Reports from the Layer8 releases on GitHub and run Deploy-Layer8Reports.ps1 again.";
 
         private static string NotDeployed(ReportServer server, string folder) =>
             "The Layer8 reports aren't on this site's report server yet (" + server.Uri + ", folder " + folder + ").\n\n" +

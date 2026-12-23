@@ -57,7 +57,8 @@ $conn.Open()
 function Q([string]$Sql, [hashtable]$P = @{}) {
     $cmd = $conn.CreateCommand(); $cmd.CommandTimeout = 300; $cmd.CommandText = $Sql
     foreach ($k in $P.Keys) { $null = $cmd.Parameters.AddWithValue($k, $P[$k]) }
-    $t = New-Object System.Data.DataTable; $t.Load($cmd.ExecuteReader()); ,$t
+    # Close the reader even when Load fails, or the next query on this connection fails too (Dec 2026).
+    $t = New-Object System.Data.DataTable; $rd = $cmd.ExecuteReader(); try { $t.Load($rd) } finally { $rd.Close() }; ,$t
 }
 
 $md = New-Object System.Collections.Generic.List[string]
