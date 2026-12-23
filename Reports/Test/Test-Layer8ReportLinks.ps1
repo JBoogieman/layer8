@@ -8,8 +8,8 @@
     so the test can't drift from the console:
       - the folder listing the console reads before opening a report (rs:Command=ListChildren) names every Layer8
         report as >name<, the way ReportLinks looks for it,
-      - Device one-pager for -DeviceName, and every collection report on the menu for All Systems, each render
-        (as XML here; the console opens the same address as a page),
+      - Device one-pager and Device details for -DeviceName, with its record's ResourceID as the menu sends it, and
+        every collection report on the menu for All Systems, each render (as XML here; the console opens the same address as a page),
       - All Layer8 reports... opens (the folder in the web portal),
       - a report that isn't in the folder isn't in the listing either (so the menu explains instead of opening).
     Runs in 32-bit Windows PowerShell (Layer8's DLLs are 32-bit like the console); started from 64-bit, it starts
@@ -20,7 +20,7 @@
     The server with the SMS Provider.
 
 .PARAMETER DeviceName
-    A device for the one-pager. Default DEV02 (the lab's test client).
+    A device for the one-pager and Device details. Default DEV02 (the lab's test client).
 
 .PARAMETER Layer8Device
     Path to Layer8.Device.dll. Default: Build\Release\Layer8.Device.dll in the repo.
@@ -75,6 +75,13 @@ function Get-Text([string]$Url) {
 $listUrl = $reportUrl.GetMethod('ListFolder').Invoke($null, [object[]]@($point.ReportServerUri, $point.RootFolder))
 $listing = Get-Text $listUrl
 if (-not $listing.Ok) { Add-Result FAIL 'Folder listing' "$listUrl`: $($listing.Error)" }
+# The record the console would send along with the name: its ResourceID, if the deployed reports take one.
+$recordId = 0
+$record = Get-WmiObject -ComputerName $site.Provider -Namespace $site.Namespace -Query "SELECT ResourceID FROM SMS_R_System WHERE Name = '$($DeviceName -replace "'", "''")' AND Client = 1" | Select-Object -First 1
+if (-not $record) { Add-Result FAIL "$DeviceName's record" 'no client record by that name on the site' }
+elseif ($reportUrl.GetMethod('TakesRecordId').Invoke($null, [object[]]@([string]$listing.Text))) { $recordId = [int]$record.ResourceID }
+else { Add-Result INFO 'Record ID' 'the deployed reports are 1.6.0''s, which don''t take one: left off, as the menu does' }
+
 foreach ($name in $reportUrl.GetField('Reports').GetValue($null)) {
     $html = [System.Net.WebUtility]::HtmlEncode($name)
     if ($listing.Ok -and $listing.Text.IndexOf(">$html<", [StringComparison]::OrdinalIgnoreCase) -ge 0) { Add-Result PASS "Listing names $name" 'the menu will open it' }
@@ -82,12 +89,15 @@ foreach ($name in $reportUrl.GetField('Reports').GetValue($null)) {
 
     $device = $reportUrl.GetMethod('IsDeviceReport').Invoke($null, [object[]]@($name))
     $value = if ($device) { $DeviceName } else { 'SMS00001' }
-    $url = $reportUrl.GetMethod('Build').Invoke($null, [object[]]@($point.ReportServerUri, $point.RootFolder, $name, $value))
+    $url = $reportUrl.GetMethod('Build').Invoke($null, [object[]]@($point.ReportServerUri, $point.RootFolder, $name, $value, $recordId))
     if ($url -match '(?i)UserSIDs|UserTokenSIDs') { Add-Result FAIL "$name address" "passes a role-based parameter: $url"; continue }
     $r = Get-Text ($url + '&rs:Format=XML')
     if (-not $r.Ok) { Add-Result FAIL "$name for $value" "$url`: $($r.Error)"; continue }
     try { $x = [xml]$r.Text } catch { Add-Result FAIL "$name for $value" 'not XML'; continue }
-    if ($device) {
+    if ($name -eq 'Device details') {
+        $rows = $x.SelectNodes("//@*[substring(local-name(), string-length(local-name()) - 4) = '_Name']").Count
+        if ($rows) { Add-Result PASS "$name for $value" "$rows programs: $url" } else { Add-Result FAIL "$name for $value" "rendered, but no programs: $url" }
+    } elseif ($device) {
         if ($x.DocumentElement.GetAttribute('Identity_Device') -eq $DeviceName) { Add-Result PASS "$name for $value" $url }
         else { Add-Result FAIL "$name for $value" "rendered, but no device row: $url" }
     } else { Add-Result PASS "$name for $value" $url }
