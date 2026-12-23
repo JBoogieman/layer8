@@ -7,10 +7,10 @@ Times:      InventoryAt = WINDOWS8_APPLICATION.TimeStamp, the site server's loca
 Tier:       default
 Notes:      InstallState0 per person: Installed, Staged (on the disk, for nobody) or Paused (lab, Dec 22, 2026). The system
             account's own entry isn't a person, so S-1-5-18 and NT AUTHORITY don't count.
-Speed:      Members first, then only the matching apps, then their user rows for the 1,000 devices shown.
+Speed:      Members first, then their apps, then the names that match, then user rows for the 1,000 devices shown only.
 */
 SET NOCOUNT ON;
-DROP TABLE IF EXISTS #Settings, #Members, #Apps, #Users;
+DROP TABLE IF EXISTS #Settings, #Members, #All, #Names, #Apps, #Users;
 
 SELECT LTRIM(RTRIM(ISNULL(@Program, N''))) AS Typed,
        N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Program, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' AS Pattern
@@ -29,21 +29,32 @@ WHERE fcm.CollectionID = @CollID
 OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
 CREATE CLUSTERED INDEX IX_Members ON #Members (ResourceID);
 
-SELECT TOP (1000) m.ResourceID, m.Device, x.ApplicationName0 AS AppName, x.FullName0 AS FullName, x.Version0 AS Version, x.TimeStamp
-INTO #Apps
-FROM #Members AS m
-INNER JOIN dbo.fn_rbac_GS_WINDOWS8_APPLICATION(@UserSIDs) AS x ON x.ResourceID = m.ResourceID
-WHERE ISNULL(x.IsFramework0, 0) = 0
-  AND x.ApplicationName0 LIKE (SELECT s.Pattern FROM #Settings AS s) ESCAPE N'!'
-ORDER BY m.Device, x.ApplicationName0
+-- Which app names match, worked out once per name, not once per device. Binary collation keeps the grouping fast.
+SELECT x.ResourceID, x.ApplicationName0 COLLATE Latin1_General_BIN2 AS AppName, x.FullName0 COLLATE Latin1_General_BIN2 AS FullName,
+       x.Version0 AS Version, x.TimeStamp
+INTO #All
+FROM dbo.fn_rbac_GS_WINDOWS8_APPLICATION(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+  AND ISNULL(x.IsFramework0, 0) = 0
 OPTION (USE HINT('FORCE_DEFAULT_CARDINALITY_ESTIMATION'));
+
+SELECT n.AppName
+INTO #Names
+FROM (SELECT DISTINCT a.AppName FROM #All AS a) AS n
+WHERE n.AppName COLLATE DATABASE_DEFAULT LIKE (SELECT s.Pattern FROM #Settings AS s) ESCAPE N'!';
+
+SELECT TOP (1000) a.ResourceID, m.Device, a.AppName, a.FullName, a.Version, a.TimeStamp
+INTO #Apps
+FROM #All AS a
+INNER JOIN #Names AS n ON n.AppName = a.AppName
+INNER JOIN #Members AS m ON m.ResourceID = a.ResourceID
+ORDER BY m.Device, a.AppName;
 CREATE CLUSTERED INDEX IX_Apps ON #Apps (ResourceID);
 
-SELECT x.ResourceID, x.FullName0 AS FullName, x.UserAccountName0 AS UserName
+SELECT x.ResourceID, x.FullName0 COLLATE Latin1_General_BIN2 AS FullName, x.UserAccountName0 AS UserName
 INTO #Users
 FROM dbo.fn_rbac_GS_WINDOWS8_APPLICATION_USER_INFO(@UserSIDs) AS x
 WHERE x.ResourceID IN (SELECT a.ResourceID FROM #Apps AS a)
-  AND x.FullName0 IN (SELECT a.FullName FROM #Apps AS a)
   AND x.InstallState0 = N'Installed'
   AND ISNULL(x.UserAccountName0, N'') NOT LIKE N'NT AUTHORITY!\%' ESCAPE N'!'
   AND ISNULL(x.UserAccountName0, N'') <> N'S-1-5-18'
@@ -55,4 +66,4 @@ LEFT JOIN #Users AS u ON u.ResourceID = a.ResourceID AND u.FullName = a.FullName
 GROUP BY a.Device, a.AppName, a.Version, a.TimeStamp
 ORDER BY a.Device, a.AppName;
 
-DROP TABLE IF EXISTS #Settings, #Members, #Apps, #Users;
+DROP TABLE IF EXISTS #Settings, #Members, #All, #Names, #Apps, #Users;
