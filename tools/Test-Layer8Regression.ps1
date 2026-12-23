@@ -797,6 +797,7 @@ Remote Tools > Event Viewer
 Remote Tools > Services
 Reports
 Reports > Device one-pager
+Reports > Device details
 ----
 Copy Device Info
 Copy Names
@@ -848,9 +849,11 @@ Power and Users > Cancel Restart
 Power and Users > Restart Computer
 Power and Users > Send Message...
 Reports
+Reports > Dashboard
 Reports > Executive summary
 Reports > Client health
 Reports > Software updates
+Reports > Pending restarts
 Reports > Application deployments
 Reports > Installed software
 Reports > Windows releases
@@ -868,7 +871,7 @@ Layer8 Settings...
 '@
 }
 # On one of the two menus only, by design (a device report on devices, collection reports on collections). Every other item in a group both menus have is on both, in the same order.
-$oneMenuOnly = 'Retry All Failed Deployments', 'Device one-pager', 'Executive summary', 'Client health', 'Software updates', 'Application deployments', 'Installed software', 'Windows releases', 'Battery health', 'All Layer8 reports...'
+$oneMenuOnly = 'Retry All Failed Deployments', 'Device one-pager', 'Device details', 'Dashboard', 'Executive summary', 'Client health', 'Software updates', 'Pending restarts', 'Application deployments', 'Installed software', 'Windows releases', 'Battery health', 'All Layer8 reports...'
 
 # Layer8's deployment menu: on Monitoring > Deployments for applications and packages, and on the Deployments tab of
 # task sequences, baselines, software update groups and software updates. Monitoring > Deployments shows updates, task
@@ -2608,11 +2611,20 @@ $libraryChecks = {
         # it, escaped; the role-based parameters never do (the report server applies the admin's own access).
         $reportUrl = $device.GetType('Layer8.Device.ReportUrl', $true)
         $buildUrl = Get-Method $reportUrl 'Build'
-        Test-Same 'Reports: device address' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8/Device%20one-pager&rs:Command=Render&DeviceName=DEV%2002' $buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer/', 'ConfigMgr_LAB', 'Device one-pager', 'DEV 02'))
-        Test-Same 'Reports: collection address' 'https://rs.contoso.com/ReportServer?/ConfigMgr_ABC/Layer8/Executive%20summary&rs:Command=Render&CollID=SMS00001' $buildUrl.Invoke($null, [object[]]@('https://rs.contoso.com/ReportServer', 'ConfigMgr_ABC', 'Executive summary', 'SMS00001'))
-        Test-Same 'Reports: a value with & or = stays one value' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8/Client%20health&rs:Command=Render&CollID=A%26UserSIDs%3Ddisabled' $buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Client health', 'A&UserSIDs=disabled'))
-        $refused = try { [void]$buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Some other report', 'X')); 'opened' } catch { 'refused' }
+        Test-Same 'Reports: device address' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8/Device%20one-pager&rs:Command=Render&DeviceName=DEV%2002' $buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer/', 'ConfigMgr_LAB', 'Device one-pager', 'DEV 02', 0))
+        Test-Same 'Reports: collection address' 'https://rs.contoso.com/ReportServer?/ConfigMgr_ABC/Layer8/Executive%20summary&rs:Command=Render&CollID=SMS00001' $buildUrl.Invoke($null, [object[]]@('https://rs.contoso.com/ReportServer', 'ConfigMgr_ABC', 'Executive summary', 'SMS00001', 16777220))
+        Test-Same 'Reports: a value with & or = stays one value' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8/Client%20health&rs:Command=Render&CollID=A%26UserSIDs%3Ddisabled' $buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Client health', 'A&UserSIDs=disabled', 0))
+        $refused = try { [void]$buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Some other report', 'X', 0)); 'opened' } catch { 'refused' }
         Test-Same 'Reports: only Layer8 reports' 'refused' $refused
+        Test-Same 'Reports: a device report opens the record that was clicked' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8/Device%20details&rs:Command=Render&DeviceName=DEV02&RecordID=16777220' $buildUrl.Invoke($null, [object[]]@('http://cm01/ReportServer', 'ConfigMgr_LAB', 'Device details', 'DEV02', 16777220))
+        # 1.6.0's folder (no Dashboard, no Device details) beside a current one: which reports are there, and whether
+        # the device reports take a record ID (1.6.0's refuse an address with one).
+        $lists = Get-Method $reportUrl 'Lists'
+        $takesId = Get-Method $reportUrl 'TakesRecordId'
+        $old = '<A HREF="?x">Device one-pager</A> <A HREF="?y">Executive summary</A>'
+        $new = "$old <A HREF=""?z"">Dashboard</A> <A HREF=""?w"">Device details</A>"
+        Test-Same 'Reports: what a folder listing has' 'True|False|True|False' ((@(@($old, 'Device one-pager'), @($old, 'Dashboard'), @($new, 'Dashboard'), @('', 'Dashboard')) | ForEach-Object { $lists.Invoke($null, [object[]]@([string]$_[0], [string]$_[1])) }) -join '|')
+        Test-Same 'Reports: a record ID only for reports that take one' 'False|True' ((@($old, $new) | ForEach-Object { $takesId.Invoke($null, [object[]]@([string]$_)) }) -join '|')
         $browse = Get-Method $reportUrl 'Browse'
         Test-Same 'Reports: All Layer8 reports opens the portal folder' 'http://cm01/Reports/browse/ConfigMgr_LAB/Layer8' $browse.Invoke($null, [object[]]@('http://cm01/Reports/', 'http://cm01/ReportServer', 'ConfigMgr_LAB'))
         Test-Same 'Reports: All Layer8 reports without a portal address lists the folder' 'http://cm01/ReportServer?/ConfigMgr_LAB/Layer8&rs:Command=ListChildren' $browse.Invoke($null, [object[]]@($null, 'http://cm01/ReportServer', 'ConfigMgr_LAB'))
