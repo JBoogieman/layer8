@@ -671,15 +671,18 @@ function Build-Report {
         $names += 'CollID'
     }
     $names += @($picked | ForEach-Object { $_.Name })
+    # The report server takes 8 columns at most; more parameters go on a second row.
     $cells = ''
-    for ($i = 0; $i -lt $names.Count; $i++) { $cells += "<CellDefinition><ColumnIndex>$i</ColumnIndex><RowIndex>0</RowIndex><ParameterName>$($names[$i])</ParameterName></CellDefinition>" }
+    $columns = [math]::Min(8, $names.Count)
+    $rows = [math]::Ceiling($names.Count / 8)
+    for ($i = 0; $i -lt $names.Count; $i++) { $cells += "<CellDefinition><ColumnIndex>$($i % 8)</ColumnIndex><RowIndex>$([math]::Floor($i / 8))</RowIndex><ParameterName>$($names[$i])</ParameterName></CellDefinition>" }
     $params = @"
 <ReportParameters>
 <ReportParameter Name="UserTokenSIDs"><DataType>String</DataType><DefaultValue><Values><Value>=SrsResources.UserIdentity.GetUserSIDs(User!UserID)</Value></Values></DefaultValue></ReportParameter>
 <ReportParameter Name="UserSIDs"><DataType>String</DataType><DefaultValue><DataSetReference><DataSetName>AdminID</DataSetName><ValueField>UserSIDs</ValueField></DataSetReference></DefaultValue></ReportParameter>
 $($pickedXml -join "`r`n")
 </ReportParameters>
-<ReportParametersLayout><GridLayoutDefinition><NumberOfColumns>$($names.Count)</NumberOfColumns><NumberOfRows>1</NumberOfRows><CellDefinitions>$cells</CellDefinitions></GridLayoutDefinition></ReportParametersLayout>
+<ReportParametersLayout><GridLayoutDefinition><NumberOfColumns>$columns</NumberOfColumns><NumberOfRows>$rows</NumberOfRows><CellDefinitions>$cells</CellDefinitions></GridLayoutDefinition></ReportParametersLayout>
 "@
 
     $rdl = @"

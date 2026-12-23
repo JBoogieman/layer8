@@ -144,6 +144,9 @@ function Test-RdlFile([string]$Path) {
         if (-not $ref -or $ref.InnerText -notmatch [regex]::Escape($Layer8DataSourceGuid)) { $bad += "R05 data source $($d.GetAttribute('Name')) must reference $Layer8DataSourceGuid" }
     }
     if ($text -match "(?i)'disabled'|>disabled<") { $bad += "R08 the word 'disabled' as a value is in the report" }
+    # R13: the parameter grid has 8 columns at most (the report server refuses the upload otherwise; the schema allows it).
+    $cols = $x.SelectSingleNode('//r:ReportParametersLayout/r:GridLayoutDefinition/r:NumberOfColumns', $ns)
+    if ($cols -and [int]$cols.InnerText -gt 8) { $bad += "R13 the parameter grid has $($cols.InnerText) columns; the report server takes 8 at most" }
     # R10: every Fields!X.Value points at a field its dataset declares (the report server refuses it otherwise).
     $declared = @{}
     foreach ($set in $x.SelectNodes('//r:DataSets/r:DataSet', $ns)) {
@@ -232,6 +235,7 @@ if ($SelfTest) {
             @{ Rule = 'R11'; What = 'drillthrough passes UserSIDs'; Sample = 'Executive summary'; From = '<Parameter Name="CollID">'; To = '<Parameter Name="UserSIDs"><Value>x</Value></Parameter><Parameter Name="CollID">' }
             @{ Rule = 'R11'; What = 'drillthrough passes a parameter the target lacks'; Sample = 'Client health'; From = '<Parameter Name="DeviceName">'; To = '<Parameter Name="Colour"><Value>x</Value></Parameter><Parameter Name="DeviceName">' }
             @{ Rule = 'R10'; What = 'a field only a view''s filter uses, not declared'; Sample = 'Dashboard'; From = '<Field Name="Section"><DataField>Section</DataField></Field>'; To = '' }
+            @{ Rule = 'R13'; What = 'more than 8 parameter columns'; Sample = 'Hardware lifecycle'; From = '<NumberOfColumns>8</NumberOfColumns>'; To = '<NumberOfColumns>9</NumberOfColumns>' }
             @{ Rule = 'R12'; What = 'a declared field the query does not return'; Sample = 'Shared folders'; From = '<Field Name="ShareName">'; To = '<Field Name="NotThere"><DataField>NotThere</DataField></Field><Field Name="ShareName">' }
             @{ Rule = 'R11'; What = 'a tile or bar drillthrough to a report that does not exist'; Sample = 'Dashboard'; From = '<ReportName>Pending restarts</ReportName>'; To = '<ReportName>Restarts</ReportName>' }
         )
