@@ -8,8 +8,8 @@
     each link on it (a tile, a property, a column of the first row that has a value) works out what the click passes,
     opens the target with exactly that and checks:
       - the target renders,
-      - when what was clicked is a whole number, a list in the target has that many rows or devices (lists stop at
-        5,000 rows, so a bigger number needs a list of 5,000).
+      - when what was clicked is a whole number, a list the click changes has that many rows or devices (lists stop at
+        5,000 rows, so a bigger number needs a list of 5,000). A table on the page that ignores the click doesn't count.
     Links whose values it can't work out from the page (choices inside grouped rows, conditions) are counted and
     listed as INFO, not tested; the cloud check covers their queries, a person clicks a few of them by hand.
     Run it a second time as the limited user (-Credential, -CollectionId) to prove a click never opens more than the
@@ -34,6 +34,9 @@
 .PARAMETER FolderName
     The report folder under ConfigMgr_<site>. Default from Reports\brand.psd1 (Layer8).
 
+.PARAMETER RdlFolder
+    The .rdl files that were deployed there. Default Reports\Rdl; for the unbranded pack, the unpacked pack's Rdl folder.
+
 .EXAMPLE
     .\Reports\Test\Test-Layer8ReportsClicks.ps1 -SiteServer cm01.lab.internal
 #>
@@ -44,7 +47,8 @@ param(
     [string]$DeviceName,
     [System.Management.Automation.PSCredential]$Credential,
     [string]$Report = '*',
-    [string]$FolderName
+    [string]$FolderName,
+    [string]$RdlFolder
 )
 
 $ErrorActionPreference = 'Stop'
@@ -52,6 +56,8 @@ Set-StrictMode -Version 2.0
 $reports = Split-Path $PSScriptRoot -Parent
 . (Join-Path $reports 'Layer8Reports.Common.ps1')
 if ($PSVersionTable.PSEdition -eq 'Core') { throw 'Run this in Windows PowerShell 5.1 (powershell.exe).' }
+
+if (-not $RdlFolder) { $RdlFolder = Join-Path $reports 'Rdl' }
 
 # Numbers that aren't a count of the list's rows, on purpose: totals of a column the list shows, or people and apps.
 $notRows = @{
@@ -119,12 +125,34 @@ function Resolve-Value {
     $null
 }
 
+function Get-ClickedTables {
+    # The target's tables that the click changes: their filter, visibility or query uses a choice the click set to
+    # something other than its default. When the click sets nothing special, every table that lists rows.
+    param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Passed)
+    $x = [xml][System.IO.File]::ReadAllText($Path)
+    $ns = New-Object System.Xml.XmlNamespaceManager $x.NameTable
+    $ns.AddNamespace('r', $x.DocumentElement.NamespaceURI)
+    $default = Get-Defaults $Path
+    $set = @($Passed.Keys | Where-Object { $_ -notin 'CollID', 'DeviceName', 'FromColl', 'RecordID' -and $Passed[$_] -ne $(if ($default.ContainsKey($_)) { $default[$_] } else { '' }) })
+    $all = @(); $changed = @()
+    foreach ($t in $x.SelectNodes('//r:Tablix[r:DataSetName]', $ns)) {
+        $name = $t.GetAttribute('Name') -replace '^tbl_', ''
+        if (-not $t.SelectSingleNode(".//r:Group[@Name='$($name)_Details']", $ns)) { continue }
+        $all += $name
+        $uses = @($t.SelectNodes('r:Filters//r:FilterExpression | ancestor-or-self::*/r:Visibility/r:Hidden', $ns) | ForEach-Object { $_.InnerText })
+        $uses += @($x.SelectNodes("//r:DataSet[@Name='$($t.SelectSingleNode('r:DataSetName', $ns).InnerText)']//r:QueryParameter/r:Value", $ns) | ForEach-Object { $_.InnerText })
+        if (@($set | Where-Object { $uses -match "Parameters!$_\." }).Count) { $changed += $name }
+    }
+    if ($changed.Count) { $changed } else { $all }
+}
+
 function Get-ListCounts {
-    # For each table in an XML render: its rows, and its different device names.
-    param([Parameter(Mandatory)][xml]$Xml)
-    foreach ($g in @($Xml.SelectNodes("//*[substring(local-name(), string-length(local-name()) - 7) = '_Details']") | Group-Object LocalName)) {
-        $g.Count
-        @($g.Group | ForEach-Object { $_.Attributes } | Where-Object { $_.LocalName -like '*_Device' } | ForEach-Object { $_.Value } | Select-Object -Unique).Count
+    # For each of these tables in an XML render: its rows, and its different device names (0 when it's empty).
+    param([Parameter(Mandatory)][xml]$Xml, [string[]]$Table)
+    foreach ($t in $Table) {
+        $rows = @($Xml.SelectNodes("//*[local-name() = '$($t)_Details']"))
+        $rows.Count
+        if ($rows.Count) { @($rows | ForEach-Object { $_.Attributes } | Where-Object { $_.LocalName -like '*_Device' } | ForEach-Object { $_.Value } | Select-Object -Unique).Count }
     }
 }
 
@@ -158,7 +186,7 @@ Write-Host "Site $($site.SiteCode), folder $folder, as $who, collection $Collect
 
 $opened = @{}
 $untested = 0
-foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filter '*.rdl' | Where-Object { $_.BaseName -like $Report -and $deployed -contains $_.BaseName })) {
+foreach ($file in @(Get-ChildItem -LiteralPath $RdlFolder -Filter '*.rdl' | Where-Object { $_.BaseName -like $Report -and $deployed -contains $_.BaseName })) {
     $rn = $file.BaseName
     $now = Get-Defaults $file.FullName
     $names = @(([xml][System.IO.File]::ReadAllText($file.FullName)).Report.ReportParameters.ReportParameter | ForEach-Object { $_.Name })
@@ -184,15 +212,15 @@ foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filte
         $key = $c.Target + '|' + (($pass.Keys | Sort-Object | ForEach-Object { "$_=$($pass[$_])" }) -join '|')
         if (-not $opened.ContainsKey($key)) {
             $r = Get-Render "$folder/$($c.Target)" $pass
-            $opened[$key] = if ($r.Ok) { @{ Ok = $true; Counts = @(Get-ListCounts $r.Xml) } } else { $r }
+            $opened[$key] = if ($r.Ok) { @{ Ok = $true; Counts = @(Get-ListCounts $r.Xml (Get-ClickedTables (Join-Path $RdlFolder "$($c.Target).rdl") $pass)) } } else { $r }
         }
         $o = $opened[$key]
         if (-not $o.Ok) { Add-Result FAIL $check "the click failed: $($o.Error)"; continue }
         if ($shown -notmatch '^[\d,.\s]+$' -or $shown -match '[.,]\d{1,2}$' -or $c.Box -match '_(Version|Build|Release|Code|KB)$') { Add-Result PASS $check "'$shown' opened"; continue }
         $n = [int64]($shown -replace '\D', '')
         if ($notRows.ContainsKey("$rn|$($c.Box)")) { Add-Result PASS $check "$n $($notRows["$rn|$($c.Box)"])" }
-        elseif ($o.Counts -contains $n -or ($n -gt 5000 -and $o.Counts -contains 5000) -or ($n -eq 0 -and -not @($o.Counts).Count)) { Add-Result PASS $check "$n, and the list has $n" }
-        else { Add-Result FAIL $check "$n clicked, but the lists it opens have $(@($o.Counts | Select-Object -Unique) -join ', ') rows or devices" }
+        elseif ($o.Counts -contains $n -or ($n -gt 5000 -and $o.Counts -contains 5000)) { Add-Result PASS $check "$n, and the list has $n" }
+        else { Add-Result FAIL $check "$n clicked, but the list it opens has $(@($o.Counts | Select-Object -Unique) -join ', ') rows or devices" }
     }
 }
 Add-Result INFO 'Not tested here' "$untested link(s): nothing in the box on this site, or the value depends on a condition or a group"
