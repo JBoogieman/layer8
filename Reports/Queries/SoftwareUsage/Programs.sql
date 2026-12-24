@@ -13,7 +13,7 @@ Tier:       extra (the Recently Used Applications class is in every site's inven
 Notes:      The class lists each program file a device has run, with when it was last run and by whom; a program
             installed but never run is not in it. A program is named by its product name, else its MSI name, else
             its file description, else the file name. Not used = a device ran it before, but not in the window.
-            File is the one run last anywhere, of the files that share the program's name.
+            File is the one with the most launches on a device, of the files that share the program's name.
             @Program is matched as plain text: % _ and [ in it are escaped.
 Speed:      Members first, then the class's rows for those members into a temp table, then grouped.
 */
@@ -41,7 +41,7 @@ SELECT x.ResourceID,
                 NULLIF(LTRIM(RTRIM(x.FileDescription0)), N''), x.ExplorerFileName0, N'(no name)') AS Program,
        COALESCE(NULLIF(LTRIM(RTRIM(x.CompanyName0)), N''), NULLIF(LTRIM(RTRIM(x.msiPublisher0)), N''), N'') AS Publisher,
        ISNULL(x.ExplorerFileName0, N'') AS FileName,
-       x.LastUsedTime0, ISNULL(x.LastUserName0, N'') AS LastUser
+       x.LaunchCount0, x.LastUsedTime0, ISNULL(x.LastUserName0, N'') AS LastUser
 INTO #Apps
 FROM dbo.fn_rbac_GS_CCM_RECENTLY_USED_APPS(@UserSIDs) AS x
 WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
@@ -58,9 +58,9 @@ WITH pat AS (
                 ELSE N'%' + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Person, N''))), N'!', N'!!'), N'%', N'!%'), N'_', N'!_'), N'[', N'![') + N'%' END AS PersonPattern
 ),
 Per_device AS (
-    -- One row per device and program: when any of its files was last run there. LastFile is that time with the file's
-    -- name behind it, so its highest value names the file run last: msedge.exe, not a helper that comes first by name.
-    SELECT a.ResourceID, a.Program, MAX(a.Publisher) AS Publisher, MAX(CONVERT(nchar(19), ISNULL(a.LastUsedTime0, '1900-01-01'), 126) + a.FileName) AS LastFile, MAX(a.LastUsedTime0) AS LastUsed
+    -- One row per device and program: when any of its files was last run there. TopFile is a file's launches,
+    -- its last run and its name in one text, so the highest names the file people start most: msedge.exe, not a helper.
+    SELECT a.ResourceID, a.Program, MAX(a.Publisher) AS Publisher, MAX(RIGHT(N'0000000000' + CAST(ISNULL(a.LaunchCount0, 0) AS nvarchar(20)), 10) + CONVERT(nchar(19), ISNULL(a.LastUsedTime0, '1900-01-01'), 126) + a.FileName) AS TopFile, MAX(a.LastUsedTime0) AS LastUsed
     FROM #Apps AS a
     CROSS JOIN pat
     WHERE (pat.PersonTyped = N'' OR a.LastUser LIKE pat.PersonPattern ESCAPE N'!')
@@ -77,7 +77,7 @@ Totals AS (
 SELECT TOP (200)
     pd.Program,
     MAX(pd.Publisher) AS Publisher,
-    SUBSTRING(MAX(pd.LastFile), 20, 260) AS FileName,
+    SUBSTRING(MAX(pd.TopFile), 30, 260) AS FileName,
     COUNT(*) AS Devices,
     SUM(CASE WHEN pd.LastUsed >= s.Since THEN 1 ELSE 0 END) AS Used,
     SUM(CASE WHEN pd.LastUsed >= s.Since THEN 0 ELSE 1 END) AS NotUsed,

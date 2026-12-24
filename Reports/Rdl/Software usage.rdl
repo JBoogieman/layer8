@@ -40,7 +40,7 @@ SELECT x.ResourceID,
                 NULLIF(LTRIM(RTRIM(x.FileDescription0)), N&apos;&apos;), x.ExplorerFileName0, N&apos;(no name)&apos;) AS Program,
        COALESCE(NULLIF(LTRIM(RTRIM(x.CompanyName0)), N&apos;&apos;), NULLIF(LTRIM(RTRIM(x.msiPublisher0)), N&apos;&apos;), N&apos;&apos;) AS Publisher,
        ISNULL(x.ExplorerFileName0, N&apos;&apos;) AS FileName,
-       x.LastUsedTime0, ISNULL(x.LastUserName0, N&apos;&apos;) AS LastUser
+       x.LaunchCount0, x.LastUsedTime0, ISNULL(x.LastUserName0, N&apos;&apos;) AS LastUser
 INTO #Apps
 FROM dbo.fn_rbac_GS_CCM_RECENTLY_USED_APPS(@UserSIDs) AS x
 WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
@@ -57,9 +57,9 @@ WITH pat AS (
                 ELSE N&apos;%&apos; + REPLACE(REPLACE(REPLACE(REPLACE(LTRIM(RTRIM(ISNULL(@Person, N&apos;&apos;))), N&apos;!&apos;, N&apos;!!&apos;), N&apos;%&apos;, N&apos;!%&apos;), N&apos;_&apos;, N&apos;!_&apos;), N&apos;[&apos;, N&apos;![&apos;) + N&apos;%&apos; END AS PersonPattern
 ),
 Per_device AS (
-    -- One row per device and program: when any of its files was last run there. LastFile is that time with the file&apos;s
-    -- name behind it, so its highest value names the file run last: msedge.exe, not a helper that comes first by name.
-    SELECT a.ResourceID, a.Program, MAX(a.Publisher) AS Publisher, MAX(CONVERT(nchar(19), ISNULL(a.LastUsedTime0, &apos;1900-01-01&apos;), 126) + a.FileName) AS LastFile, MAX(a.LastUsedTime0) AS LastUsed
+    -- One row per device and program: when any of its files was last run there. TopFile is a file&apos;s launches,
+    -- its last run and its name in one text, so the highest names the file people start most: msedge.exe, not a helper.
+    SELECT a.ResourceID, a.Program, MAX(a.Publisher) AS Publisher, MAX(RIGHT(N&apos;0000000000&apos; + CAST(ISNULL(a.LaunchCount0, 0) AS nvarchar(20)), 10) + CONVERT(nchar(19), ISNULL(a.LastUsedTime0, &apos;1900-01-01&apos;), 126) + a.FileName) AS TopFile, MAX(a.LastUsedTime0) AS LastUsed
     FROM #Apps AS a
     CROSS JOIN pat
     WHERE (pat.PersonTyped = N&apos;&apos; OR a.LastUser LIKE pat.PersonPattern ESCAPE N&apos;!&apos;)
@@ -76,7 +76,7 @@ Totals AS (
 SELECT TOP (200)
     pd.Program,
     MAX(pd.Publisher) AS Publisher,
-    SUBSTRING(MAX(pd.LastFile), 20, 260) AS FileName,
+    SUBSTRING(MAX(pd.TopFile), 30, 260) AS FileName,
     COUNT(*) AS Devices,
     SUM(CASE WHEN pd.LastUsed &gt;= s.Since THEN 1 ELSE 0 END) AS Used,
     SUM(CASE WHEN pd.LastUsed &gt;= s.Since THEN 0 ELSE 1 END) AS NotUsed,
