@@ -147,6 +147,16 @@ function Test-RdlFile([string]$Path) {
     # R13: the parameter grid has 8 columns at most (the report server refuses the upload otherwise; the schema allows it).
     $cols = $x.SelectSingleNode('//r:ReportParametersLayout/r:GridLayoutDefinition/r:NumberOfColumns', $ns)
     if ($cols -and [int]$cols.InnerText -gt 8) { $bad += "R13 the parameter grid has $($cols.InnerText) columns; the report server takes 8 at most" }
+    # R14: an expression with a piece missing, such as "= & Fields!Person.Value & ". It's well-formed XML, so only the
+    # report server would notice, and it refuses the whole report (lab, Dec 23, 2026).
+    foreach ($v in $x.SelectNodes("//*[not(*) and starts-with(text(), '=')]", $ns)) {
+        $bare = [regex]::Replace($v.InnerText.Substring(1), '"(?:[^"]|"")*"', 'S').Trim()
+        $why = if ($bare.Contains('"')) { 'a quote is never closed' }
+            elseif ($bare -match '^$|^[&*/=<>,)]|[&+\-*/=<>,(]$') { 'a value is missing at the start or end' }
+            elseif ($bare -match '&\s*[&,)*/=<>]|[(,+*/=]\s*&|,\s*[,)]|\(\s*,') { 'a value is missing in the middle' }
+            elseif (($bare -replace '[^(]').Length -ne ($bare -replace '[^)]').Length) { "the brackets don't match" }
+        if ($why) { $bad += "R14 $($why): $($v.InnerText)" }
+    }
     # R10: every Fields!X.Value points at a field its dataset declares (the report server refuses it otherwise).
     $declared = @{}
     foreach ($set in $x.SelectNodes('//r:DataSets/r:DataSet', $ns)) {
@@ -236,6 +246,8 @@ if ($SelfTest) {
             @{ Rule = 'R11'; What = 'drillthrough passes a parameter the target lacks'; Sample = 'Client health'; From = '<Parameter Name="DeviceName">'; To = '<Parameter Name="Colour"><Value>x</Value></Parameter><Parameter Name="DeviceName">' }
             @{ Rule = 'R10'; What = 'a field only a view''s filter uses, not declared'; Sample = 'Dashboard'; From = '<Field Name="Section"><DataField>Section</DataField></Field>'; To = '' }
             @{ Rule = 'R13'; What = 'more than 8 parameter columns'; Sample = 'Hardware lifecycle'; From = '<NumberOfColumns>8</NumberOfColumns>'; To = '<NumberOfColumns>9</NumberOfColumns>' }
+            @{ Rule = 'R14'; What = 'quotes lost from a clicked value'; Sample = 'Software usage'; From = '=&quot;&quot;&quot;&quot; &amp; Fields!Person.Value &amp; &quot;&quot;&quot;&quot;'; To = '= &amp; Fields!Person.Value &amp; ' }
+            @{ Rule = 'R14'; What = 'a bracket never closed'; Sample = 'Software usage'; From = '=First(Fields!'; To = '=(First(Fields!' }
             @{ Rule = 'R12'; What = 'a declared field the query does not return'; Sample = 'Shared folders'; From = '<Field Name="ShareName">'; To = '<Field Name="NotThere"><DataField>NotThere</DataField></Field><Field Name="ShareName">' }
             @{ Rule = 'R11'; What = 'a tile or bar drillthrough to a report that does not exist'; Sample = 'Dashboard'; From = '<ReportName>Pending restarts</ReportName>'; To = '<ReportName>Restarts</ReportName>' }
         )

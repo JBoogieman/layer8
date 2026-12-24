@@ -68,7 +68,7 @@
             Note      = 'Latest first, at most 1,000. Click a person for the programs they run and where.'
             EmptyText = '=IIf(Parameters!Program.Value = "" And Parameters!Person.Value = "", "", "Nobody in this collection has run a matching program.")'
             Columns   = @(
-                @{ Field = 'Person';   Header = 'Person';    Width = 2.4; Drill = @{ Self = @{ Program = ''; Show = 'All'; Person = '= & Fields!Person.Value & ' } } }
+                @{ Field = 'Person';   Header = 'Person';    Width = 2.4; Drill = @{ Self = @{ Program = ''; Show = 'All'; Person = '="""" & Fields!Person.Value & """"' } } }
                 @{ Field = 'Status';   Header = 'Status';    Width = 0.8 }
                 @{ Field = 'Programs'; Header = 'Programs';  Width = 0.8; Format = 'N0' }
                 @{ Field = 'Devices';  Header = 'Devices';   Width = 0.8; Format = 'N0' }
