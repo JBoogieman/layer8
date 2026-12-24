@@ -52,7 +52,7 @@
                 @{ Field = 'HaveIt';       Label = 'Devices that have it'; Format = 'N0' }
                 @{ Field = 'Installed';    Label = 'Listed as installed';  Format = 'N0' }
                 @{ Field = 'UsedIt';       Label = 'Used in the window';   Format = 'N0' }
-                @{ Field = 'NotUsed';      Label = 'Not used in the window, or never run'; Format = 'N0' }
+                @{ Field = 'NotUsed';      Label = 'Not used, or never run'; Format = 'N0' }
                 @{ Field = 'NoData';       Label = 'No program use reported'; Format = 'N0' }
                 @{ Field = 'Owned';        Label = 'Licences you own';     Format = 'N0' }
                 @{ Field = 'TooFew';       Label = 'Too few by';           Format = 'N0' }
