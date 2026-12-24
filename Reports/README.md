@@ -128,6 +128,50 @@ The report compares two things ConfigMgr already collects, the Windows build (he
 
 To refresh the list yourself, on a PC with internet and the whole repository: `.\tools\Update-ExploitedList.ps1`, then `.\Reports\Build-Layer8Reports.ps1`, then deploy.
 
+## Scan action plan
+
+`New-ScanPlan.ps1` turns the CSV your security team exports from Tenable (Vulnerability Management, Nessus or Security
+Center) into a plan. A script, not a report, because the scan isn't in the site database. It's read-only: it changes
+nothing on the site and sends nothing anywhere.
+
+```powershell
+.\Reports\New-ScanPlan.ps1 -Csv C:\Scans\weekly.csv -SiteServer <your site server>
+```
+
+What you get, in **Documents\Scan plans**, a folder per run:
+
+- **Scan action plan.html**: one line per fix, worst first. Ten "Google Chrome < x" findings are one fix. Known exploited
+  flaws past their date come first.
+- **plan.csv** and **devices.csv**: the same for Excel, with every device's answer.
+- **Device lists**: the device names for each step, one per line, to paste wherever you add devices from a list.
+
+| Action | Means |
+|---|---|
+| Deploy | The site has an application, package or update that's new enough, and these devices aren't targeted (or it's only Available) |
+| Retry | It's deployed and fails; the plan has the error codes |
+| Wait | Deployed and not installed yet, or installed and waiting for inventory |
+| Package it | The site has nothing that new; it names the newest it has |
+| Look | A copy in somebody's own profile, or one inventory doesn't show |
+| Windows update, Office update | Comes with the monthly updates |
+| Replace it | No longer supported, so no fix is coming |
+| Setting | A registry, protocol or certificate finding; it needs a person |
+| Can't reach | Not in ConfigMgr, no client, or a client that stopped reporting |
+| Looks fixed | Inventory already has the fixed version: ask for a rescan |
+
+**Every week:** give `-Csv` the folder the file lands in. It takes the newest, shows what's new, still open and gone since
+the last one, and says so when the file is over 8 days old. Add `-InstallTask` to have it run by itself; it asks first,
+and runs as you while you're signed in.
+
+**If it can't tell which column has the device's name**, it lists the columns it found; name the right one with
+`-HostColumn`. Devices are matched by name, so a scan that only has IP addresses comes out as Can't reach.
+
+**What it can't know:** a version is only as fresh as the device's last hardware inventory. For packages and updates it
+says the site has one, not who got it. A program it has no rule for is matched by the name in the finding; the rules are
+in `ScanPlan\scan-rules.json`, and you can add your own.
+
+**Keep it private.** The scan and the plan list every weak spot of every device. Don't put them in a ticket, a chat or a
+shared folder everybody can read.
+
 ## Battery wear
 
 Battery health's figures (what each battery held new, what it holds now, charge cycles) come from three classes Windows' battery driver keeps in `root\wmi`, the same ones `powercfg /batteryreport` and the Health Dashboard's Battery worn tile read. ConfigMgr doesn't inventory them by default, and the stock Battery class (`Win32_Battery`) leaves its capacity figures empty on most laptops.

@@ -71,10 +71,10 @@ try {
     $missing = @($want | Where-Object { $got -notcontains $_ })
     if ($missing) { Write-Host "FAIL reports missing from the zip: $($missing -join ', ')" -ForegroundColor Red; $fails++ }
     else { Write-Host "PASS all $($want.Count) reports are in the zip" -ForegroundColor Green }
-    foreach ($must in 'Reports\Deploy-Layer8Reports.ps1', 'Reports\Layer8Reports.Common.ps1', 'Reports\Show-Layer8Query.ps1', 'Reports\brand.psd1', 'Reports\README.md', 'Reports\Collector\Layer8-BootAndCrash.ps1', 'Reports\Inventory\Battery-Health.mof', 'Reports\Inventory\Monitors.mof', 'Reports\Inventory\Secure-Boot-Certificates.mof', 'Reports\Inventory\Secure-Boot-Certificates.configuration.mof', 'Reports\version.txt', 'LICENSE') {
+    foreach ($must in 'Reports\Deploy-Layer8Reports.ps1', 'Reports\Layer8Reports.Common.ps1', 'Reports\Show-Layer8Query.ps1', 'Reports\New-ScanPlan.ps1', 'Reports\ScanPlan\ScanPlan.cs', 'Reports\ScanPlan\scan-rules.json', 'Reports\ScanPlan\known-exploited.csv', 'Reports\brand.psd1', 'Reports\README.md', 'Reports\Collector\Layer8-BootAndCrash.ps1', 'Reports\Inventory\Battery-Health.mof', 'Reports\Inventory\Monitors.mof', 'Reports\Inventory\Secure-Boot-Certificates.mof', 'Reports\Inventory\Secure-Boot-Certificates.configuration.mof', 'Reports\version.txt', 'LICENSE') {
         if (Test-Path -LiteralPath (Join-Path $check $must)) { Write-Host "PASS $must" -ForegroundColor Green } else { Write-Host "FAIL $must is missing" -ForegroundColor Red; $fails++ }
     }
-    $bad = @(Get-ChildItem -LiteralPath $check -Recurse -File | Where-Object { ($_.FullName -replace '/', '\') -match '\\Test\\(Results|Scale)\\|\.(cs|csproj|sln|dll|exe|cab|msi)$' })
+    $bad = @(Get-ChildItem -LiteralPath $check -Recurse -File | Where-Object { ($_.FullName -replace '/', '\') -match '\\Test\\(Results|Scale)\\|\.(cs|csproj|sln|dll|exe|cab|msi)$' -and $_.Name -ne 'ScanPlan.cs' })
     if ($bad) { Write-Host "FAIL files that don't belong in the reports download: $(($bad | ForEach-Object Name) -join ', ')" -ForegroundColor Red; $fails++ }
     else { Write-Host 'PASS nothing from the console extension, no test results, no scale tools' -ForegroundColor Green }
     $v = ([System.IO.File]::ReadAllText((Join-Path $check 'Reports\version.txt'))).Trim()

@@ -140,6 +140,13 @@ $scripts = [ordered]@{
     'Show-Layer8Query.ps1'         = @{ To = 'Show-Query.ps1'; Help = @(
         'Prints a report query ready for SSMS: its DECLARE test line, then the SQL with shared parts filled in.',
         'Example: .\Reports\Show-Query.ps1 .\Reports\Queries\WindowsReleases\Devices.sql -Copy') }
+    'New-ScanPlan.ps1'             = @{ To = 'New-ScanPlan.ps1'; Help = @(
+        'Turns a vulnerability scan''s CSV (Tenable) into a plan: what to fix, on which devices, and what the site already',
+        'has for it. Reads the site through the SMS Provider with your own Windows sign-in and changes nothing on it.',
+        'Writes a folder per run to Documents\Scan plans: a page, two CSVs and a device list per step. Windows PowerShell 5.1.',
+        'Parameters: -Csv (a file, or the folder it lands in every week), -SiteServer, -OutDir, -HostColumn, -NoOpen,',
+        '-InstallTask with -Day and -At (a weekly scheduled task, after y/n).',
+        'Example: .\Reports\New-ScanPlan.ps1 -Csv C:\Scans\weekly.csv -SiteServer siteserver.contoso.com') }
     'Test\Invoke-Layer8Queries.ps1' = @{ To = 'Tools\Test-QueryTimings.ps1'; Help = @(
         'Times every report query against the site database with your Windows sign-in. Writes only query names, row',
         'counts and timings to Reports\Tools\Results; no device names or other data. Read-only (single SELECTs).',
@@ -248,6 +255,9 @@ function Test-Pack([string]$Root, [string]$Label) {
     Result (-not $perr) "$($Label): every script parses"
     $perr | ForEach-Object { Write-Host "    $_" -ForegroundColor Red; $lines.Add("    - $_") }
 
+    $null = & (P $src 'Test' 'Test-ScanPlan.ps1') -Script (P $r 'New-ScanPlan.ps1') *>&1
+    Result ($LASTEXITCODE -eq 0) "$($Label): the pack's scan plan script gives every answer Test-ScanPlan.ps1 expects"
+
     # The pack's own query reader (renamed, comments gone) must give the SQL the reports hold.
     # A script block with parameters, so no path is ever pasted into code; it runs in its own scope.
     $probe = { param($Common, $Query) . $Common; $ReportsBrand.FolderName; Read-RptQuery $Query }
@@ -317,6 +327,10 @@ try {
         # UTF-8 with a byte order mark, so Windows PowerShell 5.1 reads it right.
         [System.IO.File]::WriteAllText($to, $help + (Convert-Script ([System.IO.File]::ReadAllText($from))), (New-Object System.Text.UTF8Encoding($true)))
     }
+
+    # What the scan plan script knows: its helper, its rules and CISA's list, copied as they are.
+    $null = New-Item -ItemType Directory -Path (P $pack 'ScanPlan') -Force
+    foreach ($f in Get-ChildItem -LiteralPath (P $src 'ScanPlan') -File) { Copy-Item -LiteralPath $f.FullName -Destination (P $pack 'ScanPlan' $f.Name) }
 
     $bl = @('@{') + @('Name', 'PackName', 'FooterNote', 'FolderName', 'FolderDescription', 'AccentColor', 'LogName', 'AppName' | ForEach-Object { "    $_ = '$(([string]$b[$_]).Replace("'", "''"))'" })
     if ($b.ContainsKey('Theme')) { $bl += '    Theme = @{'; foreach ($k in @($b.Theme.Keys | Sort-Object)) { $bl += "        $k = '$($b.Theme[$k])'" }; $bl += '    }' }
