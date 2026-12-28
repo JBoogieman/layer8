@@ -24,7 +24,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_board_blue</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>
@@ -47,14 +47,21 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_eye_blue</ImageResourceName>
       </ImagesDescription>
       <ActionGroups>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="BitLocker Status" MnemonicDisplayName="BitLocker Status" Description="Whether C: is protected by BitLocker and how far encryption has got (no recovery keys)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="BitLocker Status" MnemonicDisplayName="BitLocker Status" Description="Whether C: is protected by BitLocker and how far encryption has got (no recovery keys)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_lock_closed_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -62,11 +69,18 @@
           </ActionAssembly>
           <DialogId>BitLockerStatus</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Check Pending Restart" MnemonicDisplayName="Check Pending Restart" Description="Ask each device whether it is waiting on a restart: ConfigMgr, Windows servicing or Windows Update">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Check Pending Restart" MnemonicDisplayName="Check Pending Restart" Description="Ask each device whether it is waiting on a restart: ConfigMgr, Windows servicing or Windows Update" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_clock_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -74,11 +88,18 @@
           </ActionAssembly>
           <DialogId>CheckPendingRestart</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Client Info" MnemonicDisplayName="Client Info" Description="Site, management point, client version and client GUID, from the client">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Client Info" MnemonicDisplayName="Client Info" Description="Site, management point, client version and client GUID, from the client" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_desktop_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -86,11 +107,18 @@
           </ActionAssembly>
           <DialogId>ClientInfo</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Defender Status" MnemonicDisplayName="Defender Status" Description="Microsoft Defender antivirus and real-time protection, signature age and last quick scan">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Defender Status" MnemonicDisplayName="Defender Status" Description="Microsoft Defender antivirus and real-time protection, signature age and last quick scan" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_shield_checkmark_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -98,11 +126,18 @@
           </ActionAssembly>
           <DialogId>DefenderStatus</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Find Software..." MnemonicDisplayName="Find Software..." Description="Check which devices have a program installed, and which version">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Find Software..." MnemonicDisplayName="Find Software..." Description="Check which devices have a program installed, and which version" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_search_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -110,11 +145,18 @@
           </ActionAssembly>
           <DialogId>FindSoftware</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="List Missing Updates" MnemonicDisplayName="List Missing Updates" Description="List each device's missing software updates by KB number: deployed ones it hasn't installed, and ones its last scan says it needs that nothing deploys">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="List Missing Updates" MnemonicDisplayName="List Missing Updates" Description="List each device's missing software updates by KB number: deployed ones it hasn't installed, and ones its last scan says it needs that nothing deploys" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_text_bullet_list_square_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -122,11 +164,18 @@
           </ActionAssembly>
           <DialogId>MissingUpdates</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Online Status (Ping)" MnemonicDisplayName="Online Status (Ping)" Description="Check which devices are reachable: ping, or port 445 when ping is blocked">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Online Status (Ping)" MnemonicDisplayName="Online Status (Ping)" Description="Check which devices are reachable: ping, or port 445 when ping is blocked" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_wifi_1_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -134,11 +183,18 @@
           </ActionAssembly>
           <DialogId>OnlineStatus</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Quick Status" MnemonicDisplayName="Quick Status" Description="Who is signed in, time since the last restart, free space on C:, IP address and ConfigMgr client version, in columns you can sort and export">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Quick Status" MnemonicDisplayName="Quick Status" Description="Who is signed in, time since the last restart, free space on C:, IP address and ConfigMgr client version, in columns you can sort and export" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_flash_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -146,11 +202,18 @@
           </ActionAssembly>
           <DialogId>QuickStatus</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Recent Sign-ins" MnemonicDisplayName="Recent Sign-ins" Description="Who signed in lately: at the keyboard or over Remote Desktop (and from where), when last and how often, from each device's own logs (the site's record when it's offline), in columns you can sort and export">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Recent Sign-ins" MnemonicDisplayName="Recent Sign-ins" Description="Who signed in lately: at the keyboard or over Remote Desktop (and from where), when last and how often, from each device's own logs (the site's record when it's offline), in columns you can sort and export" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_person_clock_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -158,11 +221,18 @@
           </ActionAssembly>
           <DialogId>RecentSignIns</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Warranty" MnemonicDisplayName="Warranty" Description="Manufacturer, model and serial from the site's hardware inventory, with a button that opens each device's warranty page at Dell, Lenovo or HP, in columns you can sort and export">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Warranty" MnemonicDisplayName="Warranty" Description="Manufacturer, model and serial from the site's hardware inventory, with a button that opens each device's warranty page at Dell, Lenovo or HP, in columns you can sort and export" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_certificate_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -170,11 +240,18 @@
           </ActionAssembly>
           <DialogId>Warranty</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Why Isn't It Patched?" MnemonicDisplayName="Why Isn't It Patched?" Description="One verdict per device on why its software updates aren't installed, with the reason, the evidence and what to do next (scan, restart, deployments, maintenance windows, content), from each device (the site's record when it's offline), in columns you can sort and export">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Why Isn't It Patched?" MnemonicDisplayName="Why Isn't It Patched?" Description="One verdict per device on why its software updates aren't installed, with the reason, the evidence and what to do next (scan, restart, deployments, maintenance windows, content), from each device (the site's record when it's offline), in columns you can sort and export" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_question_circle_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -194,14 +271,21 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_arrow_sync_green</ImageResourceName>
       </ImagesDescription>
       <ActionGroups>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Application Deployment Evaluation Cycle" MnemonicDisplayName="Application Deployment Evaluation Cycle" Description="Application Deployment Evaluation Cycle">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Application Deployment Evaluation Cycle" MnemonicDisplayName="Application Deployment Evaluation Cycle" Description="Application Deployment Evaluation Cycle" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_apps_green</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -209,11 +293,18 @@
           </ActionAssembly>
           <DialogId>{00000000-0000-0000-0000-000000000121}</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Discovery Data Collection Cycle" MnemonicDisplayName="Discovery Data Collection Cycle" Description="Discovery Data Collection Cycle">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Discovery Data Collection Cycle" MnemonicDisplayName="Discovery Data Collection Cycle" Description="Discovery Data Collection Cycle" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_location_green</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -221,11 +312,18 @@
           </ActionAssembly>
           <DialogId>{00000000-0000-0000-0000-000000000003}</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Full Hardware Inventory Cycle" MnemonicDisplayName="Full Hardware Inventory Cycle" Description="Full Hardware Inventory Cycle">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Full Hardware Inventory Cycle" MnemonicDisplayName="Full Hardware Inventory Cycle" Description="Full Hardware Inventory Cycle" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_desktop_checkmark_green</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -233,11 +331,18 @@
           </ActionAssembly>
           <DialogId>{00000000-0000-0000-0000-000000000001},true</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Hardware Inventory Cycle" MnemonicDisplayName="Hardware Inventory Cycle" Description="Hardware Inventory Cycle">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Hardware Inventory Cycle" MnemonicDisplayName="Hardware Inventory Cycle" Description="Hardware Inventory Cycle" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_developer_board_green</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -245,11 +350,18 @@
           </ActionAssembly>
           <DialogId>{00000000-0000-0000-0000-000000000001}</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Machine Policy Retrieval and Evaluation Cycle" MnemonicDisplayName="Machine Policy Retrieval and Evaluation Cycle" Description="Ask for machine policy changes and evaluate them. For a device that hasn't picked up a deployment, try this first, then Fix > Full Machine Policy Refresh, then Fix > Reset Policy">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Machine Policy Retrieval and Evaluation Cycle" MnemonicDisplayName="Machine Policy Retrieval and Evaluation Cycle" Description="Ask for machine policy changes and evaluate them. For a device that hasn't picked up a deployment, try this first, then Fix > Full Machine Policy Refresh, then Fix > Reset Policy" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_document_arrow_down_green</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -257,11 +369,18 @@
           </ActionAssembly>
           <DialogId>{00000000-0000-0000-0000-000000000021}</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Software Inventory Cycle" MnemonicDisplayName="Software Inventory Cycle" Description="Software Inventory Cycle">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Software Inventory Cycle" MnemonicDisplayName="Software Inventory Cycle" Description="Software Inventory Cycle" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_box_green</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -269,11 +388,18 @@
           </ActionAssembly>
           <DialogId>{00000000-0000-0000-0000-000000000002}</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Software Updates Deployment Evaluation Cycle" MnemonicDisplayName="Software Updates Deployment Evaluation Cycle" Description="Software Updates Deployment Evaluation Cycle">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Software Updates Deployment Evaluation Cycle" MnemonicDisplayName="Software Updates Deployment Evaluation Cycle" Description="Software Updates Deployment Evaluation Cycle" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_checkmark_circle_green</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -281,11 +407,18 @@
           </ActionAssembly>
           <DialogId>{00000000-0000-0000-0000-000000000108}</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Software Updates Scan Cycle" MnemonicDisplayName="Software Updates Scan Cycle" Description="Software Updates Scan Cycle">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Software Updates Scan Cycle" MnemonicDisplayName="Software Updates Scan Cycle" Description="Software Updates Scan Cycle" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_scan_green</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -305,14 +438,21 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_wrench_orange</ImageResourceName>
       </ImagesDescription>
       <ActionGroups>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Clear Client Cache" MnemonicDisplayName="Clear Client Cache" Description="Delete cached content from the ConfigMgr client cache, except content kept on purpose or in use">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Clear Client Cache" MnemonicDisplayName="Clear Client Cache" Description="Delete cached content from the ConfigMgr client cache, except content kept on purpose or in use" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_broom_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -325,17 +465,31 @@
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_storage_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientCache</Type>
             <Method>ChangeClientCache</Method>
           </ActionAssembly>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Defender Quick Scan" MnemonicDisplayName="Defender Quick Scan" Description="Start a Microsoft Defender quick scan">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Defender Quick Scan" MnemonicDisplayName="Defender Quick Scan" Description="Start a Microsoft Defender quick scan" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_shield_task_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -343,11 +497,18 @@
           </ActionAssembly>
           <DialogId>DefenderQuickScan</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Full Machine Policy Refresh" MnemonicDisplayName="Full Machine Policy Refresh" Description="Request full machine policy instead of only the changes, then evaluate it. Try after the Machine Policy cycle, before Reset Policy">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Full Machine Policy Refresh" MnemonicDisplayName="Full Machine Policy Refresh" Description="Request full machine policy instead of only the changes, then evaluate it. Try after the Machine Policy cycle, before Reset Policy" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_document_arrow_down_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -355,11 +516,18 @@
           </ActionAssembly>
           <DialogId>FullMachinePolicyRefresh</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Group Policy Update (Computer)" MnemonicDisplayName="Group Policy Update (Computer)" Description="Run gpupdate for computer policy on the device">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Group Policy Update (Computer)" MnemonicDisplayName="Group Policy Update (Computer)" Description="Run gpupdate for computer policy on the device" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_document_sync_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -367,22 +535,36 @@
           </ActionAssembly>
           <DialogId>GroupPolicyUpdate</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Install Application..." MnemonicDisplayName="Install Application" Description="Pick an application or task sequence deployment and install or run it on every device in the collection now, like Install in Software Center">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Install Application..." MnemonicDisplayName="Install Application" Description="Pick an application or task sequence deployment and install or run it on every device in the collection now, like Install in Software Center" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_app_folder_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ApplicationInstall</Type>
             <Method>Show</Method>
           </ActionAssembly>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Install Missing Updates" MnemonicDisplayName="Install Missing Updates" Description="Install every deployed software update the device reports as missing, now">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Install Missing Updates" MnemonicDisplayName="Install Missing Updates" Description="Install every deployed software update the device reports as missing, now" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_arrow_download_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -390,11 +572,18 @@
           </ActionAssembly>
           <DialogId>InstallMissingUpdates</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Repair Client" MnemonicDisplayName="Repair Client" Description="Run ccmrepair on the ConfigMgr client">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Repair Client" MnemonicDisplayName="Repair Client" Description="Run ccmrepair on the ConfigMgr client" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_toolbox_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -402,11 +591,18 @@
           </ActionAssembly>
           <DialogId>RepairClient</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Reset Policy" MnemonicDisplayName="Reset Policy" Description="Purge the client policy and download it again, for clients stuck on old policy. Last step: try the Machine Policy cycle and Full Machine Policy Refresh first">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Reset Policy" MnemonicDisplayName="Reset Policy" Description="Purge the client policy and download it again, for clients stuck on old policy. Last step: try the Machine Policy cycle and Full Machine Policy Refresh first" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_document_dismiss_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -414,33 +610,54 @@
           </ActionAssembly>
           <DialogId>ResetPolicy</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Restart SMS Agent Host Service" MnemonicDisplayName="Restart SMS Agent Host Service" Description="Restart SMS Agent Host Service">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Restart SMS Agent Host Service" MnemonicDisplayName="Restart SMS Agent Host Service" Description="Restart SMS Agent Host Service" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_arrow_clockwise_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
             <Method>RunClientActionRestartService</Method>
           </ActionAssembly>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Retry All Failed Deployments" MnemonicDisplayName="Retry All Failed Deployments" Description="Retry every application, software update and baseline deployment to this collection on the devices in error">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Retry All Failed Deployments" MnemonicDisplayName="Retry All Failed Deployments" Description="Retry every application, software update and baseline deployment to this collection on the devices in error" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_arrow_repeat_all_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.DeploymentRetry</Type>
             <Method>RetryCollection</Method>
           </ActionAssembly>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Run Client Health Check" MnemonicDisplayName="Run Client Health Check" Description="Run the ConfigMgr client health check (CcmEval) on the device">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Run Client Health Check" MnemonicDisplayName="Run Client Health Check" Description="Run the ConfigMgr client health check (CcmEval) on the device" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_heart_circle_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -448,11 +665,18 @@
           </ActionAssembly>
           <DialogId>ClientHealthCheck</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Turn Off Provisioning Mode" MnemonicDisplayName="Turn Off Provisioning Mode" Description="Take the client out of provisioning mode, where it ignores policy (often left on by a failed task sequence)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Turn Off Provisioning Mode" MnemonicDisplayName="Turn Off Provisioning Mode" Description="Take the client out of provisioning mode, where it ignores policy (often left on by a failed task sequence)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_toggle_left_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -472,14 +696,21 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_power_orange</ImageResourceName>
       </ImagesDescription>
       <ActionGroups>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Cancel Restart" MnemonicDisplayName="Cancel Restart" Description="Cancel a restart from Restart Computer, now or scheduled (not ConfigMgr restart countdowns)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Cancel Restart" MnemonicDisplayName="Cancel Restart" Description="Cancel a restart from Restart Computer, now or scheduled (not ConfigMgr restart countdowns)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_dismiss_circle_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -487,11 +718,18 @@
           </ActionAssembly>
           <DialogId>CancelRestart</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Restart Computer" MnemonicDisplayName="Restart Computer" Description="Restart the device now or at a time you pick, after a 5-minute warning to whoever is signed in">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Restart Computer" MnemonicDisplayName="Restart Computer" Description="Restart the device now or at a time you pick, after a 5-minute warning to whoever is signed in" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_power_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -499,11 +737,18 @@
           </ActionAssembly>
           <DialogId>RestartComputer</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Send Message..." MnemonicDisplayName="Send Message..." Description="Pop up a message for whoever is signed in, and see who got it">
+        <ActionDescription Class="AssemblyType" SelectionMode="Both" DisplayName="Send Message..." MnemonicDisplayName="Send Message..." Description="Pop up a message for whoever is signed in, and see who got it" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_chat_orange</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ClientActions</Type>
@@ -523,14 +768,21 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_data_bar_vertical_blue</ImageResourceName>
       </ImagesDescription>
       <ActionGroups>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Dashboard" MnemonicDisplayName="Dashboard" Description="The page to open first: health, patching, Windows, BitLocker, restarts and disk space, what to fix first, and a link to every other report (Layer8 reports, in your browser)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Dashboard" MnemonicDisplayName="Dashboard" Description="The page to open first: health, patching, Windows, BitLocker, restarts and disk space, what to fix first, and a link to every other report (Layer8 reports, in your browser)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_board_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ReportLinks</Type>
@@ -538,11 +790,18 @@
           </ActionAssembly>
           <DialogId>Dashboard</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Executive summary" MnemonicDisplayName="Executive summary" Description="The collection on one page for management: health, patching, Windows 11, BitLocker against targets (Layer8 reports, in your browser)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Executive summary" MnemonicDisplayName="Executive summary" Description="The collection on one page for management: health, patching, Windows 11, BitLocker against targets (Layer8 reports, in your browser)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_briefcase_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ReportLinks</Type>
@@ -550,11 +809,18 @@
           </ActionAssembly>
           <DialogId>Executive summary</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Client health" MnemonicDisplayName="Client health" Description="Every client in the collection with its status and last contact, worst first (Layer8 reports, in your browser)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Client health" MnemonicDisplayName="Client health" Description="Every client in the collection with its status and last contact, worst first (Layer8 reports, in your browser)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_heart_circle_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ReportLinks</Type>
@@ -562,11 +828,18 @@
           </ActionAssembly>
           <DialogId>Client health</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Software updates" MnemonicDisplayName="Software updates" Description="How patched the collection is: updates missing on the most devices, and each device worst first (Layer8 reports, in your browser)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Software updates" MnemonicDisplayName="Software updates" Description="How patched the collection is: updates missing on the most devices, and each device worst first (Layer8 reports, in your browser)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_arrow_download_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ReportLinks</Type>
@@ -574,11 +847,18 @@
           </ActionAssembly>
           <DialogId>Software updates</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Pending restarts" MnemonicDisplayName="Pending restarts" Description="Devices in the collection waiting for a restart, why, and how long Windows has been up (Layer8 reports, in your browser)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Pending restarts" MnemonicDisplayName="Pending restarts" Description="Devices in the collection waiting for a restart, why, and how long Windows has been up (Layer8 reports, in your browser)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_clock_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ReportLinks</Type>
@@ -586,11 +866,18 @@
           </ActionAssembly>
           <DialogId>Pending restarts</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Application deployments" MnemonicDisplayName="Application deployments" Description="An application deployment to this collection: who installed it, who failed and why (Layer8 reports, in your browser)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Application deployments" MnemonicDisplayName="Application deployments" Description="An application deployment to this collection: who installed it, who failed and why (Layer8 reports, in your browser)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_apps_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ReportLinks</Type>
@@ -598,11 +885,18 @@
           </ActionAssembly>
           <DialogId>Application deployments</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Installed software" MnemonicDisplayName="Installed software" Description="Who has a program, who doesn&apos;t, and which versions (Layer8 reports, in your browser)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Installed software" MnemonicDisplayName="Installed software" Description="Who has a program, who doesn&apos;t, and which versions (Layer8 reports, in your browser)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_box_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ReportLinks</Type>
@@ -610,11 +904,18 @@
           </ActionAssembly>
           <DialogId>Installed software</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Windows releases" MnemonicDisplayName="Windows releases" Description="The Windows release each device in the collection runs, which are behind and why (Layer8 reports, in your browser)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Windows releases" MnemonicDisplayName="Windows releases" Description="The Windows release each device in the collection runs, which are behind and why (Layer8 reports, in your browser)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_window_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ReportLinks</Type>
@@ -622,11 +923,18 @@
           </ActionAssembly>
           <DialogId>Windows releases</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Battery health" MnemonicDisplayName="Battery health" Description="How much of their design capacity the laptops in the collection still hold, the worn ones and when the rest will be (Layer8 reports, in your browser)">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="Battery health" MnemonicDisplayName="Battery health" Description="How much of their design capacity the laptops in the collection still hold, the worn ones and when the rest will be (Layer8 reports, in your browser)" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_battery_10_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ReportLinks</Type>
@@ -634,11 +942,18 @@
           </ActionAssembly>
           <DialogId>Battery health</DialogId>
         </ActionDescription>
-        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="All Layer8 reports..." MnemonicDisplayName="All Layer8 reports..." Description="Every Layer8 report, in the site&apos;s report portal in your browser">
+        <ActionDescription Class="AssemblyType" SelectionMode="Single" DisplayName="All Layer8 reports..." MnemonicDisplayName="All Layer8 reports..." Description="Every Layer8 report, in the site&apos;s report portal in your browser" NodeInConsole="a92615d6-9df3-49ba-a8c9-6ecb0e8b956b" RibbonDisplayType="TextAndSmallImage">
           <ShowOn>
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_library_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.Device.dll</Assembly>
             <Type>Layer8.Device.ReportLinks</Type>
@@ -663,7 +978,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_organization_blue</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>
@@ -681,7 +996,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_add_circle_orange</ImageResourceName>
       </ImagesDescription>
       <MatchPattern>False</MatchPattern>
       <MatchValueToTest>##SUB:IsBuiltIn##</MatchValueToTest>
@@ -702,7 +1017,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_folder_zip_purple</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>
@@ -721,7 +1036,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_copy_grey</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>
@@ -739,7 +1054,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_error_circle_grey</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>
@@ -757,7 +1072,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_subtract_circle_orange</ImageResourceName>
       </ImagesDescription>
       <MatchPattern>False</MatchPattern>
       <MatchValueToTest>##SUB:IsBuiltIn##</MatchValueToTest>
@@ -783,7 +1098,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_settings_grey</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>

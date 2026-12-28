@@ -30,6 +30,13 @@
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_delete_orange</ImageResourceName>
+          </ImagesDescription>
           <DialogId>Layer8RemoveRetiredContentWizard</DialogId>
         </ActionDescription>
       </ActionGroups>
