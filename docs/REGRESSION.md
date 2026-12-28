@@ -230,7 +230,7 @@ The script's Deployments section checks the site's classes and columns, Why Isn'
 - [ ] **Changes something:** Retry Failed Devices on the Required and the Available app deployment, with a client in Error.
 - [ ] **Changes something** (the site): Monitoring > Deployments > Delete on a throwaway app deployment.
 - [ ] **Changes something** (the site): Redistribute Failed Content on Layer8 Broken Package. It stays in Error, because its source share doesn't exist.
-- [ ] **Icons:** right-click an app deployment in Monitoring > Deployments, then a package in Monitoring > Distribution Status > Content Status, > Layer8: every item has the L8 icon, like the Layer8 menu itself.
+- [ ] **Icons:** right-click an app deployment in Monitoring > Deployments, then a package in Monitoring > Distribution Status > Content Status, > Layer8: every item has its own icon, and the Layer8 menu itself has the L8 plate (section U has the rest of the menus).
 
 ### K. Collection membership
 
@@ -411,11 +411,12 @@ It only reads: the device's session log, Security log and ProfileList, or the si
 
 ### U. Menus
 
-Files: `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`, `tools/Layer8Features.ps1`
+Files: `Extensions/Actions/*/Layer8Devices.xml`, `Extensions/Actions/*/Layer8Collections.xml`, `tools/Layer8Features.ps1`, `Extensions/Actions/*/*.xml`, `Layer8/Resources/Menu/*`, `Layer8/Properties/Resources*`
 
 Every build, the script's Menus section checks the device and collection menus in the cab entry for entry against the layout it expects (`$expectedMenus` in `tools\Test-Layer8Regression.ps1`): both console nodes' copies of the device menu, each entry naming its own node, and Status, Client Cycles, Fix and Power and Users offering the same items in the same order on a device and a collection, apart from Retry All Failed Deployments (collections only). Since 1.5 Install Application is on both. A change to a menu changes that list in the same commit. Most sections' Files lines name the menu files, because an item's entry there is part of that feature; when a change only moves, renames or cuts items, this section and the every-build steps cover it.
 
 - [ ] **Both menus:** right-click a device > Layer8, then All Systems > Layer8. They match the script's layout: Status has Online Status (Ping), Fix has Client Cache Settings, Remote Tools has Continuous Ping and Driver Grabber, and the device menu's top has Copy Device Info, Copy Names, Error Lookup and System Information, with nothing nameless at the end. The ribbon's Layer8 drop-down on Devices shows the same groups.
+- [ ] **Icons (1.9):** the Layer8 menu itself has the L8 plate, and every item and group inside it has an icon of its own, sharp and not cut off at the console's scaling: a device's menu and each of its groups, a collection's, a deployment's, a content status row's, and the ribbon's Layer8 drop-downs, including Driver Packages, Packages, All Software Updates' groups and Device Collections. Blue shows information, green starts a cycle, orange changes or restarts something, purple opens a remote tool or folder, grey copies, looks up or sets options. Quick Deployment, Export to XML and Add Selected Items to Existing Device Collections, directly in the console's own menus, keep the L8 plate. The script's Menu icons line checks that every item names an icon that's in Layer8.dll, that no menu uses one twice, and that the same action has the same icon everywhere.
 - [ ] **From their new places, on DEV02:** Online Status answers as the script's Online line says, Continuous Ping opens a `ping -t` window to DEV02, Driver Grabber opens and cancels, and Client Cache Settings opens the Client Cache window and cancels.
 - [ ] **Renamed, on a collection:** Add Devices from a List and Remove Devices from a List open their windows (Add Resources to Collection, Remove Resources from Collection) and cancel.
 

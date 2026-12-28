@@ -77,6 +77,6 @@ Layer8 is built and tested by one person in spare time. It's free and provided a
 
 ## Credits and license
 
-Layer8 is based on [ConfigMgr Quick Tools](https://github.com/Flowman/ConfigMgr-Quick-Tools) by Peter Szalatnay, and has its own names and IDs, so the two can sit in the same console. It's an independent project and isn't affiliated with Microsoft or Recast Software. Released under the MIT license; see [LICENSE](LICENSE).
+Layer8 is based on [ConfigMgr Quick Tools](https://github.com/Flowman/ConfigMgr-Quick-Tools) by Peter Szalatnay, and has its own names and IDs, so the two can sit in the same console. It's an independent project and isn't affiliated with Microsoft or Recast Software. Released under the MIT license; see [LICENSE](LICENSE). The menu icons are from Microsoft's [Fluent UI System Icons](https://github.com/microsoft/fluentui-system-icons), also MIT ([license](Layer8/Resources/Menu/LICENSE.txt)).
 
 AI was used to help bring this vision to life.

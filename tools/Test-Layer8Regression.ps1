@@ -905,9 +905,62 @@ function Get-MenuOutline([Xml.XmlDocument]$Xml) {
     }
 }
 
+# Every item inside a Layer8 menu has an icon of its own (1.9.0), and the icon it names is in Layer8.dll. The Layer8
+# menu itself, and Layer8's items directly in the console's own menus, keep the L8 plate ("tools").
+function Get-MenuIconProblems([Xml.XmlNode]$Menu, [string]$FileName, $IconNames, $Seen) {
+    $used = @{}
+    foreach ($action in @($Menu.SelectNodes('ActionGroups/ActionDescription'))) {
+        if ($action.GetAttribute('Class') -in 'Separator', 'None') { continue }
+        $item = $action.GetAttribute('DisplayName')
+        $node = $action.SelectSingleNode('ImagesDescription/ImageResourceName')
+        $icon = if ($node) { $node.InnerText } else { '' }
+        # The Software Library files have a Layer8 menu inside a Layer8 ribbon group: both are the Layer8 menu.
+        if ($item -cne 'Layer8') {
+            if (-not $icon) { "$FileName`: $item has no icon" }
+            elseif ($icon -eq 'tools') { "$FileName`: $item has the L8 plate, not its own icon" }
+            elseif ($used.ContainsKey($icon)) { "$FileName`: $item has the same icon as $($used[$icon])" }
+            if ($icon) { $used[$icon] = $item }
+            # The same action looks the same on every menu. A group and an item can share a name.
+            $key = "$($action.GetAttribute('Class') -eq 'Group')|$($item.TrimEnd('.'))"
+            if ($Seen.ContainsKey($key) -and $Seen[$key] -cne $icon) { "$FileName`: $item is $icon here, $($Seen[$key]) on another menu" }
+            $Seen[$key] = $icon
+        }
+        if ($icon -and $IconNames -cnotcontains $icon) { "$FileName`: $item names $icon, which isn't in Layer8.dll" }
+        Get-MenuIconProblems $action $FileName $IconNames $Seen
+    }
+}
+
+function Test-MenuIcons($Cab, $MenuFiles) {
+    # Read from the bytes, so the DLL isn't locked or loaded; only the names are read, not the icons.
+    $assembly = [Reflection.Assembly]::ReflectionOnlyLoad([IO.File]::ReadAllBytes((Join-Path $Cab.Folder 'Layer8.dll')))
+    $stream = $assembly.GetManifestResourceStream('Layer8.Properties.Resources.resources')
+    if (-not $stream) { Add-Result FAIL 'Menu icons' 'Layer8.dll has no Layer8.Properties.Resources.resources'; return }
+    $reader = New-Object Resources.ResourceReader $stream
+    try {
+        $iconNames = @()
+        $entries = $reader.GetEnumerator()
+        while ($entries.MoveNext()) { $iconNames += [string]$entries.Key }
+    }
+    finally { $reader.Close() }
+
+    $seen = @{}
+    $problems = @(foreach ($file in $MenuFiles) {
+        $xml = New-Object Xml.XmlDocument
+        $xml.Load((Join-Path $Cab.Folder $file.Name))
+        Get-MenuIconProblems $xml.DocumentElement $file.Name $iconNames $seen
+    })
+    if ($problems) { Add-Result FAIL 'Menu icons' ("{0}: {1}" -f $problems.Count, (($problems | Select-Object -First 5) -join '; ')) }
+    else { Add-Result PASS 'Menu icons' "$($seen.Count) items and groups, each with its own icon from Layer8.dll, the same on every menu" }
+
+    # The icons are Microsoft's, under the MIT license, which has to travel with them.
+    if (@($assembly.GetManifestResourceNames()) -ccontains 'Layer8.Resources.Menu.LICENSE.txt') { Add-Result PASS 'Menu icons license' 'in Layer8.dll' }
+    else { Add-Result FAIL 'Menu icons license' 'Layer8.Resources.Menu.LICENSE.txt is not in Layer8.dll' }
+}
+
 function Test-Menus {
     $cab = Get-BuiltCab
     $menuFiles = @(Get-ManifestFiles $cab.Manifest | Where-Object Kind -eq 'Menu')
+    Test-MenuIcons $cab $menuFiles
     $outlines = [ordered]@{}
     foreach ($menu in $expectedMenus.Keys) {
         # The build names each console node's copy after the node (Layer8Devices.3fd01cd1.xml); a file on one node
