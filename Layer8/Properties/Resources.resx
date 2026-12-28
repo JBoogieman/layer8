@@ -136,4 +136,250 @@
   <data name="tools" type="System.Resources.ResXFileRef, System.Windows.Forms">
     <value>..\Resources\tools.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
   </data>
+  <data name="menu_add_circle_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\add_circle_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_app_folder_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\app_folder_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_apps_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\apps_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_apps_green" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\apps_green.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_arrow_clockwise_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\arrow_clockwise_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_arrow_download_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\arrow_download_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_arrow_download_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\arrow_download_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_arrow_repeat_all_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\arrow_repeat_all_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_arrow_sync_green" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\arrow_sync_green.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_battery_10_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\battery_10_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_board_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\board_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_box_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\box_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_box_green" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\box_green.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_box_search_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\box_search_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_briefcase_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\briefcase_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_broom_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\broom_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_calendar_ltr_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\calendar_ltr_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_certificate_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\certificate_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_chat_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\chat_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_checkmark_circle_green" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\checkmark_circle_green.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_clipboard_task_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\clipboard_task_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_clipboard_text_ltr_grey" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\clipboard_text_ltr_grey.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_clock_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\clock_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_copy_grey" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\copy_grey.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_data_bar_vertical_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\data_bar_vertical_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_data_pie_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\data_pie_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_delete_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\delete_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_desktop_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\desktop_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_desktop_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\desktop_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_desktop_arrow_right_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\desktop_arrow_right_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_desktop_checkmark_green" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\desktop_checkmark_green.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_developer_board_green" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\developer_board_green.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_dismiss_circle_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\dismiss_circle_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_document_arrow_down_green" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\document_arrow_down_green.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_document_arrow_down_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\document_arrow_down_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_document_bullet_list_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\document_bullet_list_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_document_dismiss_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\document_dismiss_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_document_one_page_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\document_one_page_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_document_sync_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\document_sync_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_document_text_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\document_text_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_error_circle_grey" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\error_circle_grey.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_eye_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\eye_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_flash_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\flash_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_folder_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\folder_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_folder_open_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\folder_open_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_folder_zip_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\folder_zip_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_hard_drive_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\hard_drive_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_heart_circle_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\heart_circle_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_heart_circle_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\heart_circle_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_info_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\info_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_key_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\key_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_layer_diagonal_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\layer_diagonal_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_library_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\library_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_location_green" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\location_green.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_lock_closed_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\lock_closed_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_organization_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\organization_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_password_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\password_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_person_clock_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\person_clock_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_person_support_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\person_support_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_power_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\power_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_pulse_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\pulse_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_question_circle_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\question_circle_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_scan_green" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\scan_green.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_search_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\search_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_send_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\send_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_settings_grey" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\settings_grey.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_settings_cog_multiple_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\settings_cog_multiple_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_shield_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\shield_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_shield_checkmark_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\shield_checkmark_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_shield_task_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\shield_task_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_storage_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\storage_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_subtract_circle_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\subtract_circle_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_text_bullet_list_square_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\text_bullet_list_square_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_timer_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\timer_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_toggle_left_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\toggle_left_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_toolbox_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\toolbox_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_usb_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\usb_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_wifi_1_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\wifi_1_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_window_blue" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\window_blue.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_window_console_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\window_console_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_window_wrench_purple" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\window_wrench_purple.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
+  <data name="menu_wrench_orange" type="System.Resources.ResXFileRef, System.Windows.Forms">
+    <value>..\Resources\Menu\wrench_orange.ico;System.Drawing.Icon, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a</value>
+  </data>
 </root>

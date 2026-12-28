@@ -199,5 +199,95 @@
   <ItemGroup>
     <None Include="Resources\supersededupdate.ico" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="Resources\Menu\add_circle_orange.ico" />
+    <None Include="Resources\Menu\app_folder_orange.ico" />
+    <None Include="Resources\Menu\apps_blue.ico" />
+    <None Include="Resources\Menu\apps_green.ico" />
+    <None Include="Resources\Menu\arrow_clockwise_orange.ico" />
+    <None Include="Resources\Menu\arrow_download_blue.ico" />
+    <None Include="Resources\Menu\arrow_download_orange.ico" />
+    <None Include="Resources\Menu\arrow_repeat_all_orange.ico" />
+    <None Include="Resources\Menu\arrow_sync_green.ico" />
+    <None Include="Resources\Menu\battery_10_blue.ico" />
+    <None Include="Resources\Menu\board_blue.ico" />
+    <None Include="Resources\Menu\box_blue.ico" />
+    <None Include="Resources\Menu\box_green.ico" />
+    <None Include="Resources\Menu\box_search_orange.ico" />
+    <None Include="Resources\Menu\briefcase_blue.ico" />
+    <None Include="Resources\Menu\broom_orange.ico" />
+    <None Include="Resources\Menu\calendar_ltr_purple.ico" />
+    <None Include="Resources\Menu\certificate_blue.ico" />
+    <None Include="Resources\Menu\chat_orange.ico" />
+    <None Include="Resources\Menu\checkmark_circle_green.ico" />
+    <None Include="Resources\Menu\clipboard_task_orange.ico" />
+    <None Include="Resources\Menu\clipboard_text_ltr_grey.ico" />
+    <None Include="Resources\Menu\clock_blue.ico" />
+    <None Include="Resources\Menu\copy_grey.ico" />
+    <None Include="Resources\Menu\data_bar_vertical_blue.ico" />
+    <None Include="Resources\Menu\data_pie_blue.ico" />
+    <None Include="Resources\Menu\delete_orange.ico" />
+    <None Include="Resources\Menu\desktop_blue.ico" />
+    <None Include="Resources\Menu\desktop_purple.ico" />
+    <None Include="Resources\Menu\desktop_arrow_right_purple.ico" />
+    <None Include="Resources\Menu\desktop_checkmark_green.ico" />
+    <None Include="Resources\Menu\developer_board_green.ico" />
+    <None Include="Resources\Menu\dismiss_circle_orange.ico" />
+    <None Include="Resources\Menu\document_arrow_down_green.ico" />
+    <None Include="Resources\Menu\document_arrow_down_orange.ico" />
+    <None Include="Resources\Menu\document_bullet_list_blue.ico" />
+    <None Include="Resources\Menu\document_dismiss_orange.ico" />
+    <None Include="Resources\Menu\document_one_page_blue.ico" />
+    <None Include="Resources\Menu\document_sync_orange.ico" />
+    <None Include="Resources\Menu\document_text_purple.ico" />
+    <None Include="Resources\Menu\error_circle_grey.ico" />
+    <None Include="Resources\Menu\eye_blue.ico" />
+    <None Include="Resources\Menu\flash_blue.ico" />
+    <None Include="Resources\Menu\folder_purple.ico" />
+    <None Include="Resources\Menu\folder_open_purple.ico" />
+    <None Include="Resources\Menu\folder_zip_purple.ico" />
+    <None Include="Resources\Menu\hard_drive_purple.ico" />
+    <None Include="Resources\Menu\heart_circle_blue.ico" />
+    <None Include="Resources\Menu\heart_circle_orange.ico" />
+    <None Include="Resources\Menu\info_blue.ico" />
+    <None Include="Resources\Menu\key_blue.ico" />
+    <None Include="Resources\Menu\layer_diagonal_orange.ico" />
+    <None Include="Resources\Menu\library_blue.ico" />
+    <None Include="Resources\Menu\location_green.ico" />
+    <None Include="Resources\Menu\lock_closed_blue.ico" />
+    <None Include="Resources\Menu\organization_blue.ico" />
+    <None Include="Resources\Menu\password_blue.ico" />
+    <None Include="Resources\Menu\person_clock_blue.ico" />
+    <None Include="Resources\Menu\person_support_purple.ico" />
+    <None Include="Resources\Menu\power_orange.ico" />
+    <None Include="Resources\Menu\pulse_purple.ico" />
+    <None Include="Resources\Menu\question_circle_blue.ico" />
+    <None Include="Resources\Menu\scan_green.ico" />
+    <None Include="Resources\Menu\search_blue.ico" />
+    <None Include="Resources\Menu\send_orange.ico" />
+    <None Include="Resources\Menu\settings_grey.ico" />
+    <None Include="Resources\Menu\settings_cog_multiple_purple.ico" />
+    <None Include="Resources\Menu\shield_blue.ico" />
+    <None Include="Resources\Menu\shield_checkmark_blue.ico" />
+    <None Include="Resources\Menu\shield_task_orange.ico" />
+    <None Include="Resources\Menu\storage_orange.ico" />
+    <None Include="Resources\Menu\subtract_circle_orange.ico" />
+    <None Include="Resources\Menu\text_bullet_list_square_blue.ico" />
+    <None Include="Resources\Menu\timer_blue.ico" />
+    <None Include="Resources\Menu\toggle_left_orange.ico" />
+    <None Include="Resources\Menu\toolbox_orange.ico" />
+    <None Include="Resources\Menu\usb_purple.ico" />
+    <None Include="Resources\Menu\wifi_1_blue.ico" />
+    <None Include="Resources\Menu\window_blue.ico" />
+    <None Include="Resources\Menu\window_console_purple.ico" />
+    <None Include="Resources\Menu\window_wrench_purple.ico" />
+    <None Include="Resources\Menu\wrench_orange.ico" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The menu icons' license travels with them: the cab and the MSI carry it inside Layer8.dll. -->
+    <EmbeddedResource Include="Resources\Menu\LICENSE.txt">
+      <LogicalName>Layer8.Resources.Menu.LICENSE.txt</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
 </Project>
