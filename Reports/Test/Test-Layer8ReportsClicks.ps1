@@ -31,7 +31,7 @@
     Another user to render as. Default: you.
 
 .PARAMETER Report
-    Only reports with names like this. Default all.
+    Only reports with names like these, e.g. after a fix. Separate names with commas. Default all.
 
 .PARAMETER FolderName
     The report folder under ConfigMgr_<site>. Default from Reports\brand.psd1 (Layer8).
@@ -48,7 +48,7 @@ param(
     [ValidatePattern('^[A-Za-z0-9]{8}$')][string]$CollectionId = 'SMS00001',
     [string]$DeviceName,
     [System.Management.Automation.PSCredential]$Credential,
-    [string]$Report = '*',
+    [string[]]$Report = '*',
     [string]$FolderName,
     [string]$RdlFolder
 )
@@ -207,7 +207,7 @@ Write-Host "Site $($site.SiteCode), folder $folder, as $who, collection $Collect
 
 $opened = @{}
 $untested = 0
-foreach ($file in @(Get-ChildItem -LiteralPath $RdlFolder -Filter '*.rdl' | Where-Object { $_.BaseName -like $Report -and $deployed -contains $_.BaseName })) {
+foreach ($file in @(Get-ChildItem -LiteralPath $RdlFolder -Filter '*.rdl' | Where-Object { $n = $_.BaseName; $deployed -contains $n -and @($Report -split ',' | Where-Object { $n -like $_.Trim() }).Count })) {
     $rn = $file.BaseName
     $now = Get-Defaults $file.FullName
     $names = @(([xml][System.IO.File]::ReadAllText($file.FullName)).Report.ReportParameters.ReportParameter | ForEach-Object { $_.Name })
