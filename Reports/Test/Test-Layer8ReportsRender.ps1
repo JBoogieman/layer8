@@ -225,6 +225,7 @@ function Get-Extra([string]$Report) { if ($extra.ContainsKey($Report)) { $extra[
 $siteReports = @(Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filter '*.rdl' |
     Where-Object { [System.IO.File]::ReadAllText($_.FullName) -notmatch '<ReportParameter Name="(CollID|DeviceName)">' } | ForEach-Object { $_.BaseName })
 $extra['Who changed what'] = '&Days=180'
+$extra['Remote control sessions'] = '&Days=180'
 $extra['Extra computers'] = '&Show=All&Virtual=Yes'
 function Get-DefaultQuery([string]$Report) {
     if ($siteReports -contains $Report) { return (Get-Extra $Report).TrimStart('&') }
@@ -332,14 +333,16 @@ foreach ($item in @($items | Where-Object { $siteReports -contains $_.Name })) {
         else { Add-Result FAIL "$rn, limited user, $pn=disabled on the URL" "$(Get-SiteCount $r.Text) row(s): more than without it ($b). Role-based access leaks." }
     }
 }
-# Free text in Who changed what reaches SQL as a parameter, never as SQL.
-$who = $items | Where-Object { $_.Name -eq 'Who changed what' } | Select-Object -First 1
-if ($who) {
+# Free text in the whole-site audit reports reaches SQL as a parameter, never as SQL.
+foreach ($box in @(@('Who changed what', 'Who'), @('Remote control sessions', 'Who'), @('Remote control sessions', 'Device'))) {
+    $rn = $box[0]; $bn = $box[1]
+    $rep = $items | Where-Object { $_.Name -eq $rn } | Select-Object -First 1
+    if (-not $rep) { continue }
     foreach ($t in @('%', "'", "' OR 1=1 --")) {
-        $r = Get-Render -ReportPath $who.Path -Format XML -Query ('Days=180&Who=' + [uri]::EscapeDataString($t))
-        if (-not $r.Ok) { Add-Result FAIL "Who changed what, Who=$t" "didn't render: $($r.Error)" }
-        elseif ((Get-SiteCount $r.Text) -eq 0) { Add-Result PASS "Who changed what, Who=$t" 'no rows, as text' }
-        else { Add-Result FAIL "Who changed what, Who=$t" "$(Get-SiteCount $r.Text) row(s); the text should match no user name" }
+        $r = Get-Render -ReportPath $rep.Path -Format XML -Query ("Days=180&$bn=" + [uri]::EscapeDataString($t))
+        if (-not $r.Ok) { Add-Result FAIL "$rn, $bn=$t" "didn't render: $($r.Error)" }
+        elseif ((Get-SiteCount $r.Text) -eq 0) { Add-Result PASS "$rn, $bn=$t" 'no rows, as text' }
+        else { Add-Result FAIL "$rn, $bn=$t" "$(Get-SiteCount $r.Text) row(s); the text should match no name" }
     }
 }
 
