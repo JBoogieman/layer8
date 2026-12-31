@@ -1,7 +1,7 @@
 # Device one-pager: everything about one device. Build-Layer8Reports.ps1 turns this into Rdl\Device one-pager.rdl.
 @{
     Name        = 'Device one-pager'
-    Description = 'Everything ConfigMgr knows about one device on one page. Type its name.'
+    Description = 'Everything ConfigMgr knows about one device, on one page.'
     Scope       = 'Device'
     DataAsOf    = @{ DataSet = 'Identity'; Field = 'LastHardwareInventory'; Label = 'Last hardware inventory' }
     DataSets    = @(
@@ -65,7 +65,7 @@
                 @{ Field = 'SizeGB';      Header = 'Size GB';     Format = 'N1'; Width = 1.0 }
                 @{ Field = 'FreeGB';      Header = 'Free GB';     Format = 'N1'; Width = 1.0 }
                 @{ Field = 'FreePercent'; Header = 'Free %';      Format = '0.0'; Width = 0.8 }
-                @{ Field = 'BitLocker';   Header = 'BitLocker';   Width = 0.9 }
+                @{ Field = 'BitLocker';   Header = 'BitLocker';   Width = 0.9; Tone = @{ Bad = 'Off'; Good = 'On' } }
             )
         }
         @{

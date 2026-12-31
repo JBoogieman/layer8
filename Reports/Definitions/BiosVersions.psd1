@@ -1,7 +1,10 @@
 # BIOS versions: ported from layer8-reports. Build-Layer8Reports.ps1 turns this into Rdl\BIOS versions.rdl.
 @{
     Name        = 'BIOS versions'
-    Description = 'The BIOS versions in a collection by model: how many versions each model runs, how old the installed firmware is, and the devices behind the newest seen on their model. Newest means the newest seen in this site on that exact model, by release date (vendors'' version strings don''t compare, and no vendor catalog is used). Click a family to open it.'
+    Description = 'How old the BIOS on each model is, and which devices are behind the newest one seen on their model.'
+    Help        = @(
+        'Newest: the newest seen in this site on that exact model, by release date. Vendors'' version strings don''t compare, and no vendor catalog is used.'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Device list'; Default = 'No'
            Values = @(@('No', 'Nothing, until you click a number'), @('All', 'All devices'), @('Newest', 'On the newest seen'), @('Behind', 'Behind'), @('NoData', 'No BIOS data')) }
@@ -63,6 +66,7 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Picked    = 'Devices'
             Heading   = 'Devices'

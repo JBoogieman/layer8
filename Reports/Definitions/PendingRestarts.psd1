@@ -1,7 +1,11 @@
 # Pending restarts: who is waiting for a restart and why. Build-Layer8Reports.ps1 turns this into Rdl\Pending restarts.rdl.
 @{
     Name        = 'Pending restarts'
-    Description = 'Devices in the collection waiting for a restart, why (ConfigMgr, Windows Update, a file rename, a Windows feature) and how long Windows has been up, longest first. Up since is the device''s own time from its last hardware inventory. Click a device name for its one-pager.'
+    Description = 'Devices waiting for a restart, why, and how long Windows has been up, longest first.'
+    Help        = @(
+        'Why: ConfigMgr, Windows Update, a file rename or a Windows feature.'
+        'Up since is the device''s own time from its last hardware inventory.'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Pending'
            Values = @(@('Pending', 'Waiting for a restart'), @('Week', 'Waiting, up 7 days or more'), @('ConfigMgr', 'For a ConfigMgr install'), @('WU', 'For Windows Update'), @('NoData', 'No restart data'), @('All', 'All devices')) }
@@ -22,6 +26,7 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "Pending", Fields!IsPending.Value, IIf(Parameters!Show.Value = "Week", Fields!IsPendingWeek.Value, IIf(Parameters!Show.Value = "ConfigMgr", Fields!IsConfigMgr.Value, IIf(Parameters!Show.Value = "WU", Fields!IsWindowsUpdate.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1)))))'
@@ -29,13 +34,13 @@
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.3
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Pending';         Header = 'Pending';       Width = 0.7 }
-                @{ Field = 'Reasons';         Header = 'Why';           Width = 1.9 }
-                @{ Field = 'LastBoot';        Header = 'Up since (device time)'; Format = 'g'; Width = 1.25 }
+                @{ Field = 'Pending';         Header = 'Pending';       Width = 0.8; Tone = @{ Warn = 'Yes' } }
+                @{ Field = 'Reasons';         Header = 'Why';           Width = 2 }
+                @{ Field = 'LastBoot';        Header = 'Up since'; Format = 'd'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'DaysUp';          Header = 'Days up';       Format = 'N0'; Width = 0.6 }
-                @{ Field = 'LastActive';      Header = 'Last active';   Format = 'g'; Width = 1.1 }
+                @{ Field = 'LastActive';      Header = 'Last active';   Format = 'd'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'TopUser';         Header = 'Top user';      Width = 1.55; User = $true }
-                @{ Field = 'OperatingSystem'; Header = 'Windows';       Width = 1.6 }
+                @{ Field = 'OperatingSystem'; Header = 'Windows';       Width = 1.95 }
             )
         }
     )

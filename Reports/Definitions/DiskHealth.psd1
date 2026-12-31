@@ -1,7 +1,12 @@
 # Disk health: failing and spinning disks across a collection. Build-Layer8Reports.ps1 turns this into Rdl\Disk health.rdl.
 @{
     Name        = 'Disk health'
-    Description = 'Which internal disks Windows says are failing or in trouble, and which devices still run on spinning disks, with the disk''s model and serial number for the warranty claim. It is Windows'' own answer from hardware inventory: it says a disk has trouble now, it doesn''t predict. Click a device name for its one-pager.'
+    Description = 'Internal disks that Windows says are failing or in trouble, and devices still on spinning disks.'
+    Help        = @(
+        'It is Windows'' own answer from hardware inventory: it says a disk has trouble now, it doesn''t predict.'
+        'Back up a failing disk''s device first, then replace the disk. The disk''s model and serial number are there for the warranty claim.'
+        'USB sticks and SD cards aren''t counted.'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Trouble'
            Values = @(@('Trouble', 'Failing or warning'), @('Failing', 'Failing'), @('Warning', 'Warning'), @('Spinning', 'Spinning disks'), @('NoData', 'Devices with no disk data'), @('All', 'All devices and disks')) }
@@ -21,23 +26,24 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Disks'
-            Note      = 'Back up a failing disk''s device first, then replace the disk. USB sticks and SD cards aren''t counted.'
             Filter    = '=IIf(Parameters!Show.Value = "Trouble", Fields!IsFailing.Value + Fields!IsWarning.Value, IIf(Parameters!Show.Value = "Failing", Fields!IsFailing.Value, IIf(Parameters!Show.Value = "Warning", Fields!IsWarning.Value, IIf(Parameters!Show.Value = "Spinning", Fields!IsSpinning.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1)))))'
             EmptyText = 'No disks to show for this choice. Windows reports every internal disk in this collection as healthy, or there is no disk data yet (see the tiles).'
             Picked    = 'ByDisk'
+            Per       = @{ Field = 'Device'; Rows = 'disks'; Of = 'devices' }
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.25
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Health'; Header = 'Health'; Width = 0.65 }
-                @{ Field = 'DiskModel'; Header = 'Disk'; Width = 1.95 }
-                @{ Field = 'SerialNumber'; Header = 'Serial number'; Width = 1.35 }
+                @{ Field = 'Health'; Header = 'Health'; Width = 0.7; Tone = @{ Bad = 'Failing'; Warn = 'Warning'; Good = 'Healthy' } }
+                @{ Field = 'DiskModel'; Header = 'Disk'; Width = 2.15 }
+                @{ Field = 'SerialNumber'; Header = 'Serial number'; Width = 1.25 }
                 @{ Field = 'SizeGB'; Header = 'Size GB'; Format = 'N0'; Width = 0.55 }
                 @{ Field = 'DiskType'; Header = 'Type'; Width = 0.65 }
-                @{ Field = 'Connection'; Header = 'Connection'; Width = 0.75 }
+                @{ Field = 'Connection'; Header = 'Connection'; Width = 0.95 }
                 @{ Field = 'Model'; Header = 'Device model'; Width = 1.35 }
-                @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.25; User = $true }
+                @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.15; User = $true }
             )
             ExtraFields = @('InventoryAt')
         }

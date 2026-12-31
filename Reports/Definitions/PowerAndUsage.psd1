@@ -1,7 +1,11 @@
 # Power and usage hours: how much each device is on and used. Build-Layer8Reports.ps1 turns this into Rdl\Power and usage hours.rdl.
 @{
     Name        = 'Power and usage hours'
-    Description = 'Hours a day each device in the collection was on, in use and had its monitor on, and how many nights it stayed on, from ConfigMgr power management (on by default). Finds devices left on overnight and devices nobody uses. Click a device name for its one-pager.'
+    Description = 'Hours a day each device was on and in use, the ones left on overnight, and the ones nobody uses.'
+    Help        = @(
+        'From ConfigMgr power management, which is on by default.'
+        'On all night: on for at least 330 of the 360 minutes from midnight to 6 AM, device time. In use: ConfigMgr saw keyboard or mouse activity.'
+    )
     Parameters  = @(
         @{ Name = 'Days'; Prompt = 'Over the last'; Default = '30'
            Values = @(@('7', '7 days'), @('14', '14 days'), @('30', '30 days')) }
@@ -46,22 +50,22 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Devices'
-            Note      = 'On all night: on for at least 330 of the 360 minutes from midnight to 6 AM, device time. In use: ConfigMgr saw keyboard or mouse activity.'
             Filter    = '=IIf(Parameters!Show.Value = "Flagged", Fields!IsOnNights.Value + Fields!IsHardlyUsed.Value, IIf(Parameters!Show.Value = "Nights", Fields!IsOnNights.Value, IIf(Parameters!Show.Value = "Unused", Fields!IsHardlyUsed.Value, IIf(Parameters!Show.Value = "Reporting", Fields!HasData.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1)))))'
             EmptyText = 'No device in this collection was on most nights or hardly used in this window.'
             Picked    = 'ByModel'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.3
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Status';       Header = 'Status';   Width = 1.1 }
-                @{ Field = 'DaysReported'; Header = 'Days';     Format = 'N0'; Width = 0.5 }
+                @{ Field = 'Status';       Header = 'Status';   Width = 1.1; Tone = @{ Warn = 'On most nights', 'Hardly used' } }
+                @{ Field = 'DaysReported'; Header = 'Days';     Format = 'N0'; Width = 0.55 }
                 @{ Field = 'HoursOn';      Header = 'Hours on a day'; Format = '0.0'; Width = 0.8 }
                 @{ Field = 'HoursActive';  Header = 'In use';   Format = '0.0'; Width = 0.6 }
-                @{ Field = 'HoursMonitor'; Header = 'Monitor on'; Format = '0.0'; Width = 0.7 }
+                @{ Field = 'HoursMonitor'; Header = 'Monitor on'; Format = '0.0'; Width = 0.75 }
                 @{ Field = 'IdleShare';    Header = 'On but idle'; Format = '0%'; Width = 0.7 }
-                @{ Field = 'NightsOn';     Header = 'Nights on'; Format = 'N0'; Width = 0.6 }
+                @{ Field = 'NightsOn';     Header = 'Nights on'; Format = 'N0'; Width = 0.7 }
                 @{ Field = 'TopUser';      Header = 'Top user'; Width = 1.5; User = $true }
                 @{ Field = 'Model';        Header = 'Model';    Width = 1.5 }
             )

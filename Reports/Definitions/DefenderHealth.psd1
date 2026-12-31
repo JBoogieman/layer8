@@ -1,7 +1,11 @@
 # Defender health: Microsoft Defender protection, definitions and threats. Build-Layer8Reports.ps1 turns this into Rdl\Defender health.rdl.
 @{
     Name        = 'Defender health'
-    Description = 'Devices whose Microsoft Defender protection is off, whose definitions are over 7 days old, that haven''t scanned in 30 days, or that still need something done about a threat. Needs Endpoint Protection turned on in client settings: Defender run by Intune or alone doesn''t report to ConfigMgr. Click a device name for its one-pager.'
+    Description = 'Devices where Microsoft Defender is off, out of date, not scanning, or still has a threat to deal with.'
+    Setup       = 'Needs Endpoint Protection turned on in client settings: Defender run by Intune or alone doesn''t report to ConfigMgr.'
+    Help        = @(
+        'Old definitions: over 7 days old. Not scanned: no quick or full scan in 30 days.'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Problems'
            Values = @(@('Problems', 'Devices with a problem'), @('Threat', 'Threat not finished'), @('Off', 'Protection off'), @('Old', 'Old definitions'), @('NoData', 'No Defender data'), @('All', 'All devices')) }
@@ -41,6 +45,7 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "Problems", Fields!IsProblem.Value, IIf(Parameters!Show.Value = "Threat", Fields!IsThreat.Value, IIf(Parameters!Show.Value = "Off", Fields!IsOff.Value, IIf(Parameters!Show.Value = "Old", Fields!IsOldDefinitions.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1)))))'
@@ -49,14 +54,14 @@
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.3
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Status'; Header = 'Status'; Width = 1.5 }
-                @{ Field = 'Protection'; Header = 'Protection'; Width = 1.4 }
-                @{ Field = 'DefinitionDays'; Header = 'Definitions, days old'; Format = 'N0'; Width = 0.9 }
-                @{ Field = 'QuickScanDays'; Header = 'Quick scan, days ago'; Format = 'N0'; Width = 0.9 }
+                @{ Field = 'Status'; Header = 'Status'; Width = 1.5; Tone = @{ Bad = 'Needs*', 'Antivirus off', 'Real-time*', 'Behavior*'; Warn = 'Old definitions', 'Not scanned*'; Good = 'Healthy' } }
+                @{ Field = 'Protection'; Header = 'Protection'; Width = 1.6; Tone = @{ Bad = 'Antivirus off', 'Real-time*', 'Behavior*' } }
+                @{ Field = 'DefinitionDays'; Header = 'Definition age, days'; Format = 'N0'; Width = 0.9 }
+                @{ Field = 'QuickScanDays'; Header = 'Quick scan, days ago'; Format = 'N0'; Width = 0.95 }
                 @{ Field = 'FullScanDays'; Header = 'Full scan, days ago'; Format = 'N0'; Width = 0.9 }
-                @{ Field = 'LastThreatAt'; Header = 'Last threat'; Format = 'g'; Width = 1.1 }
+                @{ Field = 'LastThreatAt'; Header = 'Last threat'; Format = 'd'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'DefenderVersion'; Header = 'Version'; Width = 0.9 }
-                @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.1; User = $true }
+                @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.05; User = $true }
             )
             ExtraFields = @('Definitions', 'ThreatLeft', 'IsNotScanned')
         }

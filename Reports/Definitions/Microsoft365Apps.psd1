@@ -1,7 +1,11 @@
 # Microsoft 365 Apps: Office version and update channel per device. Build-Layer8Reports.ps1 turns this into Rdl\Microsoft 365 Apps.rdl.
 @{
     Name        = 'Microsoft 365 Apps'
-    Description = 'Which Microsoft 365 Apps (Office) version and update channel each device in the collection runs, and which devices are behind the newest build seen on their channel in this collection. No internet lookup: if every device is behind, they all look current. Click a device name for its one-pager.'
+    Description = 'Which Microsoft 365 Apps version and channel each device runs, and which are behind the newest on their channel.'
+    Help        = @(
+        'No internet lookup: newest is the newest build seen on that channel in this collection, so if every device is behind, they all look current.'
+        'Channel comes from the device''s update channel setting, its policy or its install source, in that order.'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Behind'
            Values = @(@('Behind', 'Behind on their channel'), @('Office', 'With Microsoft 365 Apps'), @('UpdatesOff', 'Office updates turned off'), @('NotFound', 'No Microsoft 365 Apps found'), @('All', 'All devices')) }
@@ -43,22 +47,22 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Devices'
-            Note      = 'Channel comes from the device''s update channel setting, its policy or its install source, in that order.'
             Filter    = '=IIf(Parameters!Show.Value = "Behind", Fields!IsBehind.Value, IIf(Parameters!Show.Value = "Office", Fields!HasOffice.Value, IIf(Parameters!Show.Value = "UpdatesOff", Fields!IsUpdatesOff.Value, IIf(Parameters!Show.Value = "NotFound", Fields!IsNotFound.Value, 1))))'
             EmptyText = 'No device in this collection is behind the newest build seen on its channel.'
             Picked    = 'Versions'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.3
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Status';         Header = 'Status';     Width = 0.9 }
+                @{ Field = 'Status';         Header = 'Status';     Width = 0.9; Tone = @{ Warn = 'Behind'; Good = 'Newest seen' } }
                 @{ Field = 'Channel';        Header = 'Channel';    Width = 1.7 }
                 @{ Field = 'Version';        Header = 'Version';    Width = 1.2 }
                 @{ Field = 'NewestVersion';  Header = 'Newest seen'; Width = 1.2 }
-                @{ Field = 'UpdatesEnabled'; Header = 'Updates on'; Width = 0.7 }
-                @{ Field = 'Platform';       Header = 'Bits';       Width = 0.4 }
-                @{ Field = 'InventoryAt';    Header = 'Inventory';  Format = 'g'; Width = 1.0 }
+                @{ Field = 'UpdatesEnabled'; Header = 'Updates on'; Width = 0.75 }
+                @{ Field = 'Platform';       Header = 'Bits';       Width = 0.5 }
+                @{ Field = 'InventoryAt';    Header = 'Inventory';  Format = 'd'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'TopUser';        Header = 'Top user';   Width = 1.4; User = $true }
             )
             ExtraFields = @('Model', 'SharedComputerLicensing')

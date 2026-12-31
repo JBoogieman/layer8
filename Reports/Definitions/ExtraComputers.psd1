@@ -1,7 +1,12 @@
 # Extra computers: people with more than one, and which they don't use. Build-Layer8Reports.ps1 turns this into Rdl\Extra computers.rdl.
 @{
     Name        = 'Extra computers'
-    Description = 'People who are the primary user of more than one computer in the collection, and which ones they haven''t signed in to lately. Main is the computer they signed in to last. Only computers in the collection count, so pick a wide one. Last sign-in is the device''s own time. Ask before taking one back: a shared or test machine can look unused. Click a device name for its one-pager.'
+    Description = 'People who are the primary user of more than one computer, and the ones they haven''t signed in to lately.'
+    Help        = @(
+        'Main: the computer they signed in to last. Not used: no sign-in by them for the days you pick. No sign-in data: the device''s sign-in record is missing or too short to tell.'
+        'Only computers in the collection count, so pick a wide one. Their last sign-in is the device''s own time.'
+        'Ask before taking one back: a shared or test machine can look unused.'
+    )
     Parameters  = @(
         @{ Name = 'Days'; Prompt = 'Not used means'; Default = '30'
            Values = @(@('14', 'No sign-in for 14 days'), @('30', 'No sign-in for 30 days'), @('60', 'No sign-in for 60 days'), @('90', 'No sign-in for 90 days')) }
@@ -23,22 +28,23 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'People and their computers'
-            Note      = 'Click a person to see their computers. No sign-in data means the device''s sign-in record is missing or too short to tell.'
             Filter    = '=IIf(Parameters!Show.Value = "Idle", IIf(Fields!UserIdle.Value > 0, 1, 0), IIf(Parameters!Show.Value = "Extra", Fields!IsExtra.Value, IIf(Parameters!Show.Value = "IdleOnly", Fields!IsIdle.Value, 1)))'
             EmptyText = 'Nobody in this collection has a computer that fits.'
             Groups    = @(@{ Field = 'UserName'; Sort = '=Max(Fields!UserIdle.Value) * 1000 + Max(Fields!Computers.Value)'; Descending = $true })
             DetailSort = '=Fields!Place.Value'
+            Per       = @{ Field = 'UserName'; Rows = 'computers'; Of = 'people'; Link = 'of' }
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Person / computer'; Width = 2.0
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Key = 'Count';       Header = 'Computers';     Format = 'N0'; Agg = 'Count'; Detail = ''; Width = 0.8 }
                 @{ Field = 'IsIdle';    Header = 'Not used';      Format = 'N0'; Agg = 'Sum'; Detail = ''; Width = 0.7 }
-                @{ Field = 'Status';    Header = 'Status';        Width = 1.0 }
-                @{ Field = 'LastUse';   Header = 'Their last sign-in (device time)'; Format = 'g'; Agg = 'Max'; Width = 1.3 }
-                @{ Field = 'LastActive'; Header = 'Device last active'; Format = 'g'; Width = 1.2 }
+                @{ Field = 'Status';    Header = 'Status';        Width = 1.0; Tone = @{ Warn = 'Not used' } }
+                @{ Field = 'LastUse';   Header = 'Their last sign-in'; Format = 'd'; Agg = 'Max'; Width = 1.3; Hover = 'g' }
+                @{ Field = 'LastActive'; Header = 'Device last active'; Format = 'd'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'Model';     Header = 'Model';         Width = 1.8 }
                 @{ Field = 'Serial';    Header = 'Serial';        Width = 1.1 }
             )

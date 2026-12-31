@@ -1,7 +1,12 @@
 # Graphics drivers: graphics driver versions per card. Build-Layer8Reports.ps1 turns this into Rdl\Graphics drivers.rdl.
 @{
     Name        = 'Graphics drivers'
-    Description = 'Which graphics driver each card runs, and which devices are behind the newest version seen on the same card in this collection. Old graphics drivers are behind many screen, docking and video call problems. No internet lookup: if every device is behind, they all look current. Click a device name for its one-pager.'
+    Description = 'Which graphics driver each card runs, and which devices are behind the newest one seen on the same card.'
+    Help        = @(
+        'Old graphics drivers are behind many screen, docking and video call problems.'
+        'No internet lookup: newest is the newest in this collection, so if every device is behind, they all look current.'
+        'PC makers release their own versions, so the newest seen on one model may not be offered for another.'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Behind'
            Values = @(@('Behind', 'Behind or no driver'), @('BehindOnly', 'Behind'), @('NoDriver', 'No graphics driver'), @('Old', 'Driver over 2 years old'), @('All', 'All devices and cards')) }
@@ -24,7 +29,6 @@
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'By graphics card'
-            Note      = 'PC makers release their own versions, so the newest seen on one model may not be offered for another.'
             Filter    = '=Fields!HasCard.Value'
             EmptyText = 'No device in this collection reports a graphics card with its own driver (virtual machines have none).'
             Pick      = $true
@@ -43,16 +47,18 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "Behind", Fields!NeedsDriver.Value, IIf(Parameters!Show.Value = "BehindOnly", Fields!IsBehind.Value, IIf(Parameters!Show.Value = "NoDriver", Fields!IsBasic.Value, IIf(Parameters!Show.Value = "Old", Fields!IsOld.Value, 1))))'
             EmptyText = 'No devices to show for this choice.'
             Picked    = 'ByCard'
+            Per       = @{ Field = 'Device'; Rows = 'cards'; Of = 'devices' }
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.25
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Status'; Header = 'Status'; Width = 1.05 }
-                @{ Field = 'Card'; Header = 'Graphics card'; Width = 2 }
+                @{ Field = 'Status'; Header = 'Status'; Width = 1.25; Tone = @{ Bad = 'No graphics driver'; Warn = 'Behind'; Good = 'Newest seen' } }
+                @{ Field = 'Card'; Header = 'Graphics card'; Width = 1.95 }
                 @{ Field = 'Version'; Header = 'Driver'; Width = 1.15 }
                 @{ Field = 'DriverDate'; Header = 'Driver date'; Format = 'd'; Width = 0.75 }
                 @{ Field = 'NewestVersion'; Header = 'Newest seen'; Width = 1.15 }

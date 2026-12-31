@@ -338,7 +338,7 @@ try {
     [System.IO.File]::WriteAllText((P $pack 'brand.psd1'), ($bl -join "`r`n") + "`r`n")
     [System.IO.File]::WriteAllText((P $pack 'version.txt'), $version)
 
-    $list = @($kept | ForEach-Object { "- **$_**: $((Import-PowerShellDataFile -LiteralPath $defs[$_].FullName).Description)" }) -join "`r`n"
+    $list = @($kept | ForEach-Object { $d = Import-PowerShellDataFile -LiteralPath $defs[$_].FullName; "- **$_**: $($d.Description)$(if ($d.ContainsKey('Setup')) { " $($d.Setup)" })" }) -join "`r`n"
     $readme = [System.IO.File]::ReadAllText((P $PSScriptRoot 'Unbranded' 'README.md'))
     $readme = $readme.Replace('{PackName}', $b.PackName).Replace('{Version}', $version).Replace('{FolderName}', $b.FolderName).Replace('{LogName}', $b.LogName).Replace('{Count}', [string]$kept.Count).Replace('{Reports}', $list)
     if ($Public) {

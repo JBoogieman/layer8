@@ -82,8 +82,12 @@ Six of these came from the separate layer8-reports project, which they replace: 
 
 ## Click in
 
-Anything blue and underlined opens the list behind it. A number opens the rows it counted, a device opens its one-pager, a person opens their devices, and a program, model, version, service or update opens the devices that have it. The report server's back arrow takes you back.
+Anything blue and underlined opens the list behind it. A number opens the rows it counted, a device opens its one-pager, a person opens their devices, and a program, model, version, service or update opens the devices that have it.
 
+- A click opens its list at the top of the page, and the heading says what you clicked and how many: "Devices: Behind (611)". **Back to the full report** above it brings the rest back. When the click opened another report, use the report server's back arrow.
+- A zero has nothing behind it, so it isn't a link.
+- Click a column's name to sort by it. A date shows its time when you point at it.
+- **How to read this report**, under the title, opens what the words mean and where the data comes from.
 - The boxes at the top of a report show what the click picked. Change them, or clear them, to widen the list again.
 - A name in double quotes, such as `"Google Chrome"`, means exactly that name. Without quotes it's any part of the name.
 - Lists of devices stop at 5,000 and say so. Pick a smaller collection for the rest.

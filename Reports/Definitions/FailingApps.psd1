@@ -1,7 +1,13 @@
 # Failing apps: every app deployment that fails here, and the errors behind it. Build-Layer8Reports.ps1 turns this into Rdl\Failing apps.rdl.
 @{
     Name        = 'Failing apps'
-    Description = 'Every application deployment that fails on devices in the collection, whichever collection it was sent to, with the most common error in plain words. Click an app for its failed devices.'
+    Description = 'Application deployments that fail on these devices, with the most common error in plain words.'
+    Help        = @(
+        'It counts every deployment that fails here, whichever collection it was sent to: up to 300, on the most devices first.'
+        'Failed here: devices in this collection. Failed in all and Installed: the whole deployment, from ConfigMgr''s own summary, which can be a few hours old.'
+        'Codes under 65536 are the installer''s own exit code. The rest are Windows or ConfigMgr errors.'
+        'A device failing many apps usually has a client, disk or network problem of its own.'
+    )
     Parameters  = @(
         @{ Name = 'ErrorCode'; Prompt = 'Error code (blank for all)'; Default = ''; AllowBlank = $true }
     )
@@ -21,26 +27,24 @@
             Name      = 'Apps'
             Source    = 'Tiles'
             Heading   = 'Apps that fail'
-            Note      = 'Up to 300, on the most devices first. Failed here: devices in this collection. Failed in all and Installed: the whole deployment, from ConfigMgrs own summary, which can be a few hours old.'
             Filter    = '=IIf(Fields!Section.Value = "App", 1, 0)'
             EmptyText = 'No application deployment has failed on these devices.'
             Columns   = @(
-                @{ Field = 'AppName'; Header = 'App'; Width = 1.9
+                @{ Field = 'AppName'; Header = 'App'; Width = 1.7
                    Drill = @{ Report = 'Application deployments'; Params = @{ CollID = '=Fields!TargetID.Value'; AssignmentID = '=Fields!AssignmentID.Value'; Filter = 'Failed' } } }
-                @{ Field = 'TargetName'; Header = 'Deployed to'; Width = 1.5 }
+                @{ Field = 'TargetName'; Header = 'Deployed to'; Width = 1.4 }
                 @{ Field = 'Intent'; Header = 'Purpose'; Width = 0.8 }
                 @{ Field = 'Devices'; Header = 'Failed here'; Width = 0.8; Format = 'N0' }
                 @{ Field = 'FailedAnywhere'; Header = 'Failed in all'; Width = 0.8; Format = 'N0' }
-                @{ Field = 'SuccessRate'; Header = 'Installed'; Width = 0.7; Format = '0%' }
-                @{ Field = 'ErrorCode'; Header = 'Most common error'; Width = 1.4 }
-                @{ Field = 'Words'; Header = 'What it means'; Width = 2.1 }
+                @{ Field = 'SuccessRate'; Header = 'Installed'; Width = 0.8; Format = '0%' }
+                @{ Field = 'ErrorCode'; Header = 'Most common error'; Width = 1.05 }
+                @{ Field = 'Words'; Header = 'What it means'; Width = 2.65 }
             )
         }
         @{
             Name      = 'Errors'
             Source    = 'Tiles'
             Heading   = 'The errors behind them'
-            Note      = 'Codes under 65536 are the installers own exit code; the rest are Windows or ConfigMgr errors.'
             Filter    = '=IIf(Fields!Section.Value = "Error", 1, 0)'
             EmptyText = 'No errors.'
             Columns   = @(
@@ -52,9 +56,9 @@
         }
         @{
             Name      = 'Devices'
+            List      = $true
             Query     = 'FailingApps\Devices.sql'
             Heading   = '=IIf(Parameters!ErrorCode.Value = "", "Devices with the most failed apps", "Devices with error " & Parameters!ErrorCode.Value)'
-            Note      = 'A device failing many apps usually has a client, disk or network problem of its own.'
             EmptyText = 'No device in this collection has a failed app.'
             Cap       = 5000
             Columns   = @(

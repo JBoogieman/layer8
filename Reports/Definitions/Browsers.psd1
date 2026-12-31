@@ -1,10 +1,15 @@
 # Browsers: which browsers are installed, behind and in use. Build-Layer8Reports.ps1 turns this into Rdl\Browsers.rdl.
 @{
     Name        = 'Browsers'
-    Description = 'The browsers on the devices in the collection: versions, how many devices are behind, which one opens links and which one people use most. Click a number for its devices.'
+    Description = 'Which browsers the devices have, which are behind, which one opens links and which one people use most.'
+    Help        = @(
+        'Behind: an older major version than the newest one seen in this collection, so if every device is behind they all look current.'
+        'Most used: from ConfigMgr''s browser usage data.'
+        'A browser somebody installed only for themselves is not counted.'
+    )
     Parameters  = @(
         @{ Name = 'Filter'; Prompt = 'Show'; Default = 'Behind'
-           Values = @(@('Behind', 'Devices with a browser behind'), @('FarBehind', '3 or more versions behind'), @('Installed', 'Devices with a browser found'), @('Default', 'Its default browser'), @('MostUsed', 'Its most used browser'), @('All', 'All devices')) }
+           Values = @(@('Behind', 'Devices with a browser behind'), @('FarBehind', '3 or more versions behind'), @('Installed', 'Devices with a browser found'), @('Default', 'Devices reporting a default browser'), @('MostUsed', 'Devices by the browser used most'), @('All', 'All devices')) }
         @{ Name = 'Program'; Prompt = 'Browser contains'; Default = ''; AllowBlank = $true }
     )
     DataSets    = @(
@@ -24,11 +29,10 @@
             Name      = 'Browsers'
             Source    = 'Tiles'
             Heading   = 'Browsers'
-            Note      = 'Behind: an older major version than the newest one seen in this collection, so if every device is behind they all look current. A browser somebody installed only for themselves is not in this list. Most used: from ConfigMgrs browser usage data.'
             Filter    = '=IIf(Fields!Section.Value = "Browser", 1, 0)'
             EmptyText = 'No browser data for these devices yet.'
             Columns   = @(
-                @{ Field = 'Browser'; Header = 'Browser'; Width = 2.2; Drill = @{ Self = @{ Filter = 'All'; Program = '="""" & Fields!Browser.Value & """"' } } }
+                @{ Field = 'Browser'; Header = 'Browser'; Width = 2.2; Drill = @{ When = '=Fields!Devices.Value > 0'; Self = @{ Filter = 'All'; Program = '="""" & Fields!Browser.Value & """"' } } }
                 @{ Field = 'Devices'; Header = 'Installed on'; Width = 1.0; Format = 'N0'
                    Drill = @{ Report = 'Browsers'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'All'; Program = '="""" & Fields!Browser.Value & """"' } } }
                 @{ Field = 'NewestVersion'; Header = 'Newest version'; Width = 1.5 }
@@ -42,10 +46,10 @@
         }
         @{
             Name      = 'Devices'
+            List      = $true
             Query     = 'Browsers\Devices.sql'
-            Heading   = '=IIf(Parameters!Program.Value = "", "Devices", "Devices: " & Parameters!Program.Value)'
-            Note      = 'Furthest behind first.'
-            EmptyText = 'No device in this collection has a browser behind the newest one here.'
+            Heading   = '=Parameters!Filter.Label & IIf(Parameters!Program.Value = "", "", ": " & Parameters!Program.Value)'
+            EmptyText = '=IIf(Parameters!Filter.Value = "Behind" And Parameters!Program.Value = "", "No device in this collection has a browser behind the newest one here.", "No device fits this choice.")'
             Cap       = 5000
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.3

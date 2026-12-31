@@ -1,7 +1,11 @@
 # Users and devices: who uses which computer. Build-Layer8Reports.ps1 turns this into Rdl\Users and devices.rdl.
 @{
     Name        = 'Users and devices'
-    Description = 'Each device with its primary users, last signed-in user and top console user. Find a person''s computers, or a device by part of its name, model or serial number; list the computers people share and the ones nobody is known to use. Use All Systems to search everywhere you can see.'
+    Description = 'Each device with its primary users, last signed-in user and top console user.'
+    Help        = @(
+        'Find a person''s computers, or a device by part of its name, model or serial number. Use All Systems to search everywhere you can see.'
+        'Shared: two or more people sign in at the console and nobody has two thirds of the time. People: how many have signed in there. Last console use is the device''s own time.'
+    )
     Parameters  = @(
         @{ Name = 'UserName'; Prompt = 'User name contains'; Default = ''; AllowBlank = $true }
         @{ Name = 'Find'; Prompt = 'Device, model or serial contains'; Default = ''; AllowBlank = $true }
@@ -21,9 +25,9 @@
         }
         @{
             Name      = 'Devices'
+            List      = $true
             Source    = 'Tiles'
             Heading   = '=IIf(Parameters!Show.Value = "All", "Devices", "Devices: " & Parameters!Show.Label)'
-            Note      = 'Shared: two or more people sign in at the console and nobody has two thirds of the time. People: how many have signed in there.'
             Filter    = '=IIf(Fields!Section.Value = "Device", 1, 0)'
             EmptyText = 'No devices in this collection match.'
             Cap       = 5000
@@ -33,10 +37,10 @@
                 @{ Field = 'PrimaryUsers';   Header = 'Primary users';        Width = 1.6 }
                 @{ Field = 'LastUser';       Header = 'Last signed-in user';  Width = 1.3; User = $true }
                 @{ Field = 'TopConsoleUser'; Header = 'Top console user';     Width = 1.3; User = $true }
-                @{ Field = 'TopShare';       Header = 'Share of time';        Width = 0.6; Format = '0%' }
-                @{ Field = 'People';         Header = 'People';               Width = 0.6; Format = 'N0'
+                @{ Field = 'TopShare';       Header = 'Share of time';        Width = 0.7; Format = '0%' }
+                @{ Field = 'People';         Header = 'People';               Width = 0.7; Format = 'N0'
                    Drill = @{ Report = 'Device details'; Params = @{ DeviceName = '=Fields!Device.Value'; Part = 'People' } } }
-                @{ Field = 'LastConsoleUse'; Header = 'Last console use (device time)'; Format = 'g'; Width = 1.1 }
+                @{ Field = 'LastConsoleUse'; Header = 'Last console use'; Format = 'd'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'Model';          Header = 'Model';                Width = 1.3; Drill = @{ Self = @{ Show = 'All'; UserName = ''; Find = '="""" & Fields!Model.Value & """"' } } }
                 @{ Field = 'Serial';         Header = 'Serial number';        Width = 1.0 }
             )

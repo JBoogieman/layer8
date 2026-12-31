@@ -1,7 +1,12 @@
 # Hardware changes: memory and disks that changed between inventories. Build-Layer8Reports.ps1 turns this into Rdl\Hardware changes.rdl.
 @{
     Name        = 'Hardware changes'
-    Description = 'Memory that went missing or was added, and disks that were removed, added or replaced, found by comparing hardware inventory with its own history. The site keeps that history for 90 days by default. The date is when inventory noticed, not when it happened. Click a device name for its one-pager.'
+    Description = 'Memory that went missing or was added, and disks that were removed, added or replaced.'
+    Help        = @(
+        'It compares hardware inventory with its own history, which the site keeps for 90 days by default.'
+        'Noticed is when inventory saw the change, not when it happened. A disk that was removed shows the last time inventory still had it.'
+        'Virtual machines change memory often, that is normal.'
+    )
     Parameters  = @(
         @{ Name = 'Days'; Prompt = 'In the last'; Default = '90'
            Values = @(@('7', '7 days'), @('30', '30 days'), @('90', '90 days'), @('365', 'All history kept')) }
@@ -23,16 +28,17 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Changes'
-            Note      = 'Virtual machines change memory often, that is normal. A disk that was removed shows the last time inventory still had it.'
             Filter    = '=IIf(Parameters!Show.Value = "Lost", IIf(Fields!Change.Value = "Less memory" Or Fields!Change.Value = "Disk removed", 1, 0), IIf(Parameters!Show.Value = "Less", Fields!IsLess.Value, IIf(Parameters!Show.Value = "More", Fields!IsMore.Value, IIf(Parameters!Show.Value = "Replaced", Fields!IsReplaced.Value, IIf(Parameters!Show.Value = "AddedRemoved", Fields!IsAddedOrRemoved.Value, Fields!IsChange.Value)))))'
             EmptyText = 'No memory or disk changes seen in this window.'
+            Per       = @{ Field = 'Device'; Rows = 'changes'; Of = 'devices' }
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.25
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Change'; Header = 'Change'; Width = 0.95 }
-                @{ Field = 'SeenAt'; Header = 'Noticed'; Format = 'g'; Width = 1.05 }
+                @{ Field = 'Change'; Header = 'Change'; Width = 0.95; Tone = @{ Warn = 'Less memory', 'Disk removed' } }
+                @{ Field = 'SeenAt'; Header = 'Noticed'; Format = 'd'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'Before'; Header = 'Before'; Width = 2.2 }
                 @{ Field = 'Now'; Header = 'Now'; Width = 2.2 }
                 @{ Field = 'Model'; Header = 'Model'; Width = 1.25 }

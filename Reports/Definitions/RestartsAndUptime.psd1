@@ -1,7 +1,12 @@
 # Restarts and uptime: how long devices go between restarts. Build-Layer8Reports.ps1 turns this into Rdl\Restarts and uptime.rdl.
 @{
     Name        = 'Restarts and uptime'
-    Description = 'How long each device in the collection has been up since Windows last started, and how many restarts hardware inventory saw in the last 90 days, longest up first, by model. Restarts seen undercounts: two restarts between inventory runs count as one. ConfigMgr does not collect how long a boot takes by default. Click a device name for its one-pager.'
+    Description = 'How long each device has been up since Windows last started, and how often it restarted.'
+    Help        = @(
+        'Up since is the device''s own time from its last hardware inventory.'
+        'Restarts seen: distinct boot times in inventory over the last 90 days, or the history it has. It undercounts: two restarts between inventory runs count as one.'
+        'ConfigMgr does not collect how long a boot takes by default.'
+    )
     Parameters  = @(
         @{ Name = 'UpDays'; Prompt = 'Up too long from'; Default = '7'
            Values = @(@('7', '7 days'), @('14', '14 days'), @('30', '30 days')) }
@@ -24,10 +29,10 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'Devices'
-            Note      = 'Up since is the device''s own time from its last hardware inventory. Restarts seen counts distinct boot times in inventory over the last 90 days (or the history it has).'
             Filter    = '=IIf(Parameters!Show.Value = "Long", Fields!IsUpLong.Value, IIf(Parameters!Show.Value = "Up30", Fields!IsUp30.Value, IIf(Parameters!Show.Value = "LongPending", Fields!IsUpLongPending.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1))))'
             EmptyText = 'No device in this collection has been up too long.'
             Groups    = @(
@@ -40,13 +45,13 @@
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Key = 'Count';            Header = 'Devices'; Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.6 }
                 @{ Field = 'DaysUp';         Header = 'Days up';  Format = 'N0'; Width = 0.6 }
-                @{ Field = 'LastBoot';       Header = 'Up since (device time)'; Format = 'g'; Width = 1.25 }
+                @{ Field = 'LastBoot';       Header = 'Up since'; Format = 'd'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'Restarts90';     Header = 'Restarts seen'; Format = 'N0'; Width = 0.7 }
                 @{ Field = 'HistoryDays';    Header = 'Over (days)'; Format = 'N0'; Width = 0.6 }
-                @{ Field = 'PendingRestart'; Header = 'Waiting for restart'; Width = 0.8 }
-                @{ Field = 'LastActive';     Header = 'Last active'; Format = 'g'; Width = 1.1 }
-                @{ Field = 'TopUser';        Header = 'Top user'; Width = 1.25; User = $true }
-                @{ Field = 'Model';          Header = 'Model'; Width = 1.25 }
+                @{ Field = 'PendingRestart'; Header = 'Waiting for restart'; Width = 0.8; Tone = @{ Warn = 'Yes' } }
+                @{ Field = 'LastActive';     Header = 'Last active'; Format = 'd'; Width = 0.9; Hover = 'g' }
+                @{ Field = 'TopUser';        Header = 'Top user'; Width = 1.5; User = $true }
+                @{ Field = 'Model';          Header = 'Model'; Width = 1.7 }
             )
             ExtraFields = @('StatusSort')
         }
@@ -65,7 +70,7 @@
                 @{ Field = 'Device';      Header = 'Family / model / device'; Width = 2.2
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Key = 'Count';         Header = 'Devices'; Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.6 }
-                @{ Field = 'IsUpLong';    Header = 'Up too long'; Agg = 'Sum'; Detail = '=IIf(Fields!IsUpLong.Value = 1, "Yes", "")'; Width = 0.8 }
+                @{ Field = 'IsUpLong';    Header = 'Up too long'; Agg = 'Sum'; Detail = '=IIf(Fields!IsUpLong.Value = 1, "Yes", "")'; Width = 0.8; Format = 'N0' }
                 @{ Field = 'GenMedianDaysUp'; Header = 'Median days up'; Agg = 'First'; Detail = '=""'; Format = '0.0'; Width = 0.9 }
                 @{ Field = 'DaysUp';      Header = 'Days up'; Format = 'N0'; Width = 0.6 }
                 @{ Field = 'Restarts90';  Header = 'Restarts seen'; Agg = 'Sum'; Format = 'N0'; Width = 0.7 }

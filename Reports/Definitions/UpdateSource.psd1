@@ -1,7 +1,11 @@
 # Update source: which devices use an update server and which go to Microsoft. Build-Layer8Reports.ps1 turns this into Rdl\Update source.rdl.
 @{
     Name        = 'Update source'
-    Description = 'Which devices have a Windows Update policy that points them at an update server (WSUS or ConfigMgr), and which don''t and may be getting updates straight from Microsoft. Inventory holds the policy''s switch, not the server''s name, so a device pointed at the wrong server still counts as using one. Click a device name for its one-pager.'
+    Description = 'Which devices are pointed at an update server, and which may be getting updates straight from Microsoft.'
+    Help        = @(
+        'Inventory holds the policy''s switch, not the server''s name, so a device pointed at the wrong server still counts as using one.'
+        'Devices that Intune or Autopatch updates rightly have no policy here.'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'NotServer'
            Values = @(@('NotServer', 'Not using an update server'), @('Off', 'Policy switched off'), @('NoPolicy', 'No policy'), @('NoData', 'No data'), @('All', 'All devices')) }
@@ -24,7 +28,6 @@
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'By source'
-            Note      = 'Devices that Intune or Autopatch updates rightly have no policy here.'
             Filter    = '=1'
             EmptyText = 'No devices in this collection.'
             Pick      = $true
@@ -41,6 +44,7 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "NotServer", Fields!IsNotServer.Value, IIf(Parameters!Show.Value = "Off", Fields!IsOff.Value, IIf(Parameters!Show.Value = "NoPolicy", Fields!IsNoPolicy.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1))))'
@@ -49,11 +53,11 @@
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.3
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Source'; Header = 'Source'; Width = 1.2 }
-                @{ Field = 'OperatingSystem'; Header = 'Windows'; Width = 1.8 }
+                @{ Field = 'Source'; Header = 'Source'; Width = 1.2; Tone = @{ Warn = 'No policy', 'Policy switched off'; Good = 'Update server' } }
+                @{ Field = 'OperatingSystem'; Header = 'Windows'; Width = 1.95 }
                 @{ Field = 'AgentVersion'; Header = 'Update agent'; Width = 1.3 }
-                @{ Field = 'InventoryAt'; Header = 'Inventory'; Format = 'g'; Width = 1.1 }
-                @{ Field = 'Model'; Header = 'Model'; Width = 1.6 }
+                @{ Field = 'InventoryAt'; Header = 'Inventory'; Format = 'd'; Width = 0.9; Hover = 'g' }
+                @{ Field = 'Model'; Header = 'Model'; Width = 1.8 }
                 @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.4; User = $true }
             )
         }

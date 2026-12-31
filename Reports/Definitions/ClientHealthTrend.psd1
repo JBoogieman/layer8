@@ -1,7 +1,11 @@
 # Client health trend: active and healthy clients day by day. Build-Layer8Reports.ps1 turns this into Rdl\Client health trend.rdl.
 @{
     Name        = 'Client health trend'
-    Description = 'Whether clients in the collection are getting healthier or worse: active clients, and clients passing their checks, day by day for as long as the site keeps client status (31 days unless changed in Client Status Settings).'
+    Description = 'Whether clients are getting healthier or worse, day by day.'
+    Help        = @(
+        'It goes back as far as the site keeps client status: 31 days unless changed in Client Status Settings.'
+        'Active: the client contacted the site within the days set in Client Status Settings. Shares are out of active and inactive clients.'
+    )
     DataSets    = @(
         @{
             Name  = 'Days'
@@ -35,7 +39,6 @@
             Name      = 'Table'
             Source    = 'Days'
             Heading   = 'Day by day'
-            Note      = 'Shares are out of active and inactive clients. Active means the client contacted the site within the days set in Client Status Settings.'
             Filter    = '=IIf(Fields!Part.Value = "Table", 1, 0)'
             EmptyText = 'The site has no client status history for this collection. Pick All Desktop and Server Clients, or look in the console under Monitoring, Client Status.'
             Columns   = @(
@@ -48,7 +51,7 @@
                 @{ Field = 'ClientsUnhealthy'; Header = 'Failing checks'; Format = 'N0'; Width = 0.9 }
                 @{ Field = 'ClientsHealthUnknown'; Header = 'Not checked'; Format = 'N0'; Width = 0.8 }
                 @{ Field = 'PolicyShare'; Header = 'Asked for policy'; Format = '0.0%'; Width = 0.9 }
-                @{ Field = 'HeartbeatShare'; Header = 'Heartbeat'; Format = '0.0%'; Width = 0.8 }
+                @{ Field = 'HeartbeatShare'; Header = 'Heartbeat'; Format = '0.0%'; Width = 0.9 }
                 @{ Field = 'InventoryShare'; Header = 'Hardware inventory'; Format = '0.0%'; Width = 0.9 }
             )
         }

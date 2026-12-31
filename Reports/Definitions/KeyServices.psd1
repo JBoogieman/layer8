@@ -1,7 +1,12 @@
 # Key services off: devices where a service Windows, security or ConfigMgr needs is disabled. Build-Layer8Reports.ps1 turns this into Rdl\Key services off.rdl.
 @{
     Name        = 'Key services off'
-    Description = 'Devices where a service that Windows, security or ConfigMgr needs is disabled, or set to Manual when it has to start by itself, and what stops working without it. Click a number for its devices. Shows how services are set to start, not whether they are running now.'
+    Description = 'Devices where a service that Windows, security or ConfigMgr needs is off, and what stops working without it.'
+    Help        = @(
+        'Off: disabled. On Manual: counted only where the service must start by itself.'
+        'It shows how services are set to start, not whether they are running now.'
+        'Microsoft Defender Antivirus can be off on purpose when another antivirus is installed.'
+    )
     Parameters  = @(
         @{ Name = 'Filter'; Prompt = 'Service'; Default = 'All'
            Values = @(@('All', 'Any key service'), @('AnySecurity', 'Any security service'), @('AnyUpdate', 'Any update service'), @('CcmExec', 'ConfigMgr client'), @('Winmgmt', 'Windows Management Instrumentation'), @('gpsvc', 'Group Policy Client'), @('Schedule', 'Task Scheduler'), @('mpssvc', 'Windows Defender Firewall'), @('WinDefend', 'Microsoft Defender Antivirus'), @('EventLog', 'Windows Event Log'), @('CryptSvc', 'Cryptographic Services'), @('wuauserv', 'Windows Update'), @('UsoSvc', 'Update Orchestrator'), @('BITS', 'Background Intelligent Transfer'), @('TrustedInstaller', 'Windows Modules Installer'), @('msiserver', 'Windows Installer'), @('W32Time', 'Windows Time'), @('Dnscache', 'DNS Client'), @('LanmanWorkstation', 'Workstation'), @('Netlogon', 'Netlogon')) }
@@ -25,7 +30,6 @@
             Name      = 'Services'
             Source    = 'Tiles'
             Heading   = 'What was checked'
-            Note      = 'Off: disabled. On Manual: counted only where the service must start by itself. Microsoft Defender Antivirus can be off on purpose when another antivirus is installed.'
             EmptyText = 'No devices in this collection.'
             Columns   = @(
                 @{ Field = 'Area'; Header = 'Area'; Width = 0.9 }
@@ -41,9 +45,9 @@
         }
         @{
             Name      = 'Devices'
+            List      = $true
             Query     = 'KeyServices\Devices.sql'
-            Heading   = '=IIf(Parameters!Filter.Value = "All", "Devices with a key service off", "Devices with " & Parameters!Filter.Label & " off") & IIf(Parameters!StartType.Value = "Any", "", " (" & Parameters!StartType.Label & ")")'
-            Note      = 'Most services off first.'
+            Heading   = '=IIf(Parameters!Filter.Value = "All", "Devices with a key service off", "Devices with " & Replace(Parameters!Filter.Label, "Any ", "any ") & " off") & IIf(Parameters!StartType.Value = "Any", "", " (set to " & Parameters!StartType.Value & ")")'
             EmptyText = 'No device in this collection has it off.'
             Cap       = 5000
             Columns   = @(
@@ -51,7 +55,7 @@
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Field = 'Findings'; Header = 'Services off'; Width = 0.8; Format = 'N0' }
                 @{ Field = 'ServicesOff'; Header = 'Which'; Width = 5.1 }
-                @{ Field = 'InventoryAt'; Header = 'Inventory'; Width = 1.2; Format = 'g' }
+                @{ Field = 'InventoryAt'; Header = 'Inventory'; Width = 0.9; Hover = 'g'; Format = 'd' }
                 @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.5; User = $true }
             )
         }

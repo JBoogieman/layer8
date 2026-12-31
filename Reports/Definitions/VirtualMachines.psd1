@@ -1,7 +1,11 @@
 # Virtual machines: which, on what, and which went quiet. Build-Layer8Reports.ps1 turns this into Rdl\Virtual machines.rdl.
 @{
     Name        = 'Virtual machines'
-    Description = 'Virtual machines in the collection by platform and host, with Windows, processors, memory and whether they still check in. Virtual means the site says so or the hardware name belongs to a hypervisor. Only Hyper-V tells its machines which host they run on, so others show no host. Quiet ones may be off or forgotten. Click a device name for its one-pager.'
+    Description = 'Virtual machines by platform and host, with Windows, processors, memory and whether they still check in.'
+    Help        = @(
+        'Virtual means the site says so or the hardware name belongs to a hypervisor. Only Hyper-V tells its machines which host they run on, so others show no host.'
+        'Quiet: no contact with the site for the days you pick. It may be off or forgotten.'
+    )
     Parameters  = @(
         @{ Name = 'IdleDays'; Prompt = 'Quiet means'; Default = '30'
            Values = @(@('14', 'No contact for 14 days'), @('30', 'No contact for 30 days'), @('60', 'No contact for 60 days'), @('90', 'No contact for 90 days')) }
@@ -24,10 +28,10 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'Platforms, hosts and machines'
-            Note      = 'Click a platform for its hosts, and a host for its machines.'
             Filter    = '=IIf(Parameters!Show.Value = "Servers", Fields!IsServer.Value, IIf(Parameters!Show.Value = "Desktops", Fields!IsDesktop.Value, IIf(Parameters!Show.Value = "Quiet", Fields!IsQuiet.Value, 1)))'
             EmptyText = 'No virtual machine in this collection fits.'
             Groups    = @(@{ Field = 'Platform'; Sort = '=Count(Fields!Device.Value)'; Descending = $true }, @{ Field = 'HostName' })
@@ -40,8 +44,8 @@
                 @{ Field = 'Cpus';      Header = 'Processors';  Format = 'N0'; Agg = 'Sum'; Width = 0.85 }
                 @{ Field = 'RamGB';     Header = 'Memory GB';   Format = 'N0'; Agg = 'Sum'; Width = 0.85 }
                 @{ Field = 'Windows';   Header = 'Windows';     Width = 1.8 }
-                @{ Field = 'Status';    Header = 'Status';      Width = 0.95 }
-                @{ Field = 'LastActive'; Header = 'Last active'; Format = 'g'; Agg = 'Max'; Width = 1.15 }
+                @{ Field = 'Status';    Header = 'Status';      Width = 0.95; Tone = @{ Warn = 'Quiet' } }
+                @{ Field = 'LastActive'; Header = 'Last active'; Format = 'd'; Agg = 'Max'; Width = 0.9; Hover = 'g' }
             )
         }
     )

@@ -1,7 +1,12 @@
 # Where devices are: by boundary group, AD site, subnet or OU. Build-Layer8Reports.ps1 turns this into Rdl\Where devices are.rdl.
 @{
     Name        = 'Where devices are'
-    Description = 'Which boundary group, Active Directory site, IP subnet or OU each device in the collection is in, and how many are online now. Boundary group and online come from the client''s last connection to its management point. A device on several subnets shows under each but counts once in the tiles. OUs need Active Directory System Discovery. Click a device name for its one-pager.'
+    Description = 'Which boundary group, Active Directory site, subnet or OU each device is in, and how many are online now.'
+    Help        = @(
+        'Boundary group and online come from the client''s last connection to its management point. OUs need Active Directory System Discovery.'
+        'A device on several subnets shows under each but counts once in the tiles.'
+        'A client in no boundary group can''t find nearby content, so it may fail to install or use a slow link.'
+    )
     Parameters  = @(
         @{ Name = 'GroupBy'; Prompt = 'Group by'; Default = 'BoundaryGroup'
            Values = @(@('BoundaryGroup', 'Boundary group'), @('ADSite', 'Active Directory site'), @('Subnet', 'IP subnet'), @('OU', 'OU')) }
@@ -23,10 +28,10 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'Places and their devices'
-            Note      = 'Click a place to see its devices. A client in no boundary group can''t find nearby content, so it may fail to install or use a slow link.'
             EmptyText = 'No devices in this collection.'
             Filter    = '=IIf(Parameters!Show.Value = "Online", Fields!IsOnline.Value, IIf(Parameters!Show.Value = "Internet", Fields!IsInternet.Value, IIf(Parameters!Show.Value = "NoGroup", Fields!IsNoGroup.Value, 1)))'
             Groups    = @(@{ Field = 'Place'; Sort = '=Count(Fields!Device.Value)'; Descending = $true })
@@ -36,11 +41,11 @@
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Key = 'Count';           Header = 'Devices';        Format = 'N0'; Agg = 'Count'; Detail = ''; Width = 0.7 }
                 @{ Field = 'IsOnline';      Header = 'Online';         Format = 'N0'; Agg = 'Sum'; Detail = ''; Width = 0.6 }
-                @{ Field = 'OnlineNow';     Header = 'Now';            Width = 0.7 }
+                @{ Field = 'OnlineNow';     Header = 'Now';            Width = 0.7; Tone = @{ Good = 'Online' } }
                 @{ Field = 'Internet';      Header = 'Internet';       Width = 0.65 }
                 @{ Field = 'BoundaryGroups'; Header = 'Boundary groups'; Width = 1.5 }
                 @{ Field = 'ADSite';        Header = 'AD site';        Width = 1.0 }
-                @{ Field = 'LastActive';    Header = 'Last active';    Format = 'g'; Agg = 'Max'; Width = 1.1 }
+                @{ Field = 'LastActive';    Header = 'Last active';    Format = 'd'; Agg = 'Max'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'LastUser';      Header = 'Last user';      Width = 0.75; Drill = @{ Report = 'Users and devices'; Params = @{ UserName = '=Fields!LastUser.Value' } } }
             )
         }

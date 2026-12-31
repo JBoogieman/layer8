@@ -1,7 +1,14 @@
 # Hardware lifecycle: ported from layer8-reports. Build-Layer8Reports.ps1 turns this into Rdl\Hardware lifecycle.rdl.
 @{
     Name        = 'Hardware lifecycle'
-    Description = 'Devices in a collection by model family and generation: how old they are, how many went quiet over the last few months and how fast that is per year, and what likely replaced them. ConfigMgr deletes devices that stop checking in, so this counts what went quiet in the window, out of what was there when it began. Set the window to the site''s Delete Aged Discovery Data setting. Click a family to open it.'
+    Description = 'How old each model is, how many devices went quiet lately, and what likely replaced them.'
+    Help        = @(
+        'ConfigMgr deletes devices that stop checking in, so this counts what went quiet in the window, out of what was there when it began. Set the window to the site''s Delete Aged Discovery Data setting.'
+        'Per year: the share of those here at the start that went quiet, scaled to a year.'
+        'Likely replaced: its top user got a device in the window that is still active, paired one to one by the closest dates.'
+        'Age: years since the site first saw the device (its serial number''s earliest record), not since it was bought. A device older than the site counts as younger than it is.'
+        'Type a price per device to see what the replacements cost.'
+    )
     Parameters  = @(
         @{ Name = 'IdleDays'; Prompt = 'Gone quiet after'; Default = '30'
            Values = @(@('14', '14 days'), @('30', '30 days'), @('60', '60 days')) }
@@ -19,7 +26,7 @@
             Query     = 'HardwareLifecycle\Devices.sql'
             Show      = 'Grouped'
             Heading   = 'By model'
-            Note      = '="Gone quiet: here when the window began, and no contact with the site for " & First(Fields!IdleDaysUsed.Value, "Devices") & " days. Per year: the share of those here at the start that went quiet, scaled to a year from the " & First(Fields!SpanDays.Value, "Devices") & " days it measures. Likely replaced: its top user got a device in the window that is still active, paired one to one by the closest dates. Age: years since the site first saw the device, not since it was bought."'
+            Note      = '="Gone quiet: here when the window began, and no contact with the site for " & First(Fields!IdleDaysUsed.Value, "Devices") & " days. Per year is worked out from the " & First(Fields!SpanDays.Value, "Devices") & " days it measures."'
             EmptyText = 'No devices with a ConfigMgr client in this collection.'
             Tiles     = @(
                 @{ Name = 'Devices';  Expr = 'CountRows("Devices")'; Caption = 'Devices'; Drill = @{ Self = @{ Show = 'All' } } }
@@ -38,16 +45,16 @@
                 @{ Field = 'Device';     Header = 'Family / model / device'; Width = 1.6
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Key = 'Count';        Header = 'Devices';   Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.6 }
-                @{ Field = 'AgeYears';   Header = 'Age';       Agg = '=IIf(Min(Fields!GenMedianAge.Value) = Max(Fields!GenMedianAge.Value), Format(Min(Fields!GenMedianAge.Value), "0.0"), Format(Min(Fields!GenMedianAge.Value), "0.0") & "-" & Format(Max(Fields!GenMedianAge.Value), "0.0")) & " median"'; Format = '0.0'; Width = 0.8 }
-                @{ Field = 'AtStart';    Header = 'At start';  Agg = 'Sum'; Detail = '=IIf(Fields!AtStart.Value = 1, "Yes", "")'; Width = 0.6 }
-                @{ Field = 'Departed';   Header = 'Gone quiet'; Agg = 'Sum'; Detail = '=IIf(Fields!Departed.Value = 1, "Yes", "")'; Width = 0.7 }
-                @{ Key = 'PerYear';      Header = 'Per year';  Agg = '=IIf(Sum(Fields!AtStart.Value) = 0 Or First(Fields!SpanDays.Value) <= 0, "-", Format(100 * Sum(Fields!Departed.Value) / Sum(Fields!AtStart.Value) * 365 / First(Fields!SpanDays.Value), "0.0") & "%")'; Detail = '=""'; Width = 0.7 }
-                @{ Field = 'Arrived';    Header = 'Arrived';   Agg = 'Sum'; Detail = '=IIf(Fields!Arrived.Value = 1, "Yes", "")'; Width = 0.6 }
-                @{ Field = 'Rebuilt';    Header = 'Rebuilt';   Agg = 'Sum'; Detail = '=IIf(Fields!Rebuilt.Value = 1, "Yes", "")'; Width = 0.6 }
+                @{ Field = 'AgeYears';   Header = 'Age';       Agg = '=IIf(Min(Fields!GenMedianAge.Value) = Max(Fields!GenMedianAge.Value), Format(Min(Fields!GenMedianAge.Value), "0.0"), Format(Min(Fields!GenMedianAge.Value), "0.0") & "-" & Format(Max(Fields!GenMedianAge.Value), "0.0")) & " median"'; Format = '0.0'; Width = 0.9 }
+                @{ Field = 'AtStart';    Header = 'At start';  Agg = 'Sum'; Detail = '=IIf(Fields!AtStart.Value = 1, "Yes", "")'; Width = 0.6; Format = 'N0' }
+                @{ Field = 'Departed';   Header = 'Gone quiet'; Agg = 'Sum'; Detail = '=IIf(Fields!Departed.Value = 1, "Yes", "")'; Width = 0.7; Format = 'N0' }
+                @{ Key = 'PerYear';      Header = 'Per year';  Agg = '=IIf(Sum(Fields!AtStart.Value) = 0 Or First(Fields!SpanDays.Value) <= 0, "-", CDbl(Sum(Fields!Departed.Value)) / IIf(Sum(Fields!AtStart.Value) = 0, 1, Sum(Fields!AtStart.Value)) * 365 / IIf(First(Fields!SpanDays.Value) <= 0, 1, First(Fields!SpanDays.Value)))'; Detail = '=""'; Width = 0.7; Format = '0.0%' }
+                @{ Field = 'Arrived';    Header = 'Arrived';   Agg = 'Sum'; Detail = '=IIf(Fields!Arrived.Value = 1, "Yes", "")'; Width = 0.6; Format = 'N0' }
+                @{ Field = 'Rebuilt';    Header = 'Rebuilt';   Agg = 'Sum'; Detail = '=IIf(Fields!Rebuilt.Value = 1, "Yes", "")'; Width = 0.6; Format = 'N0' }
                 @{ Field = 'Lifecycle';  Header = 'State';     Width = 0.7 }
                 @{ Field = 'LastActive'; Header = 'Last active'; Agg = 'Max'; Format = 'd'; Width = 0.8 }
                 @{ Field = 'TopUser';    Header = 'Top user';  Width = 0.9; User = $true }
-                @{ Field = 'ReplacedBy'; Header = 'Likely replaced by'; Agg = '=IIf(Sum(Fields!Replaced.Value) = 0, "", Sum(Fields!Replaced.Value) & " replaced")'; Detail = '=IIf(IsNothing(Fields!ReplacedBy.Value), "", Fields!ReplacedBy.Value & " (" & Fields!ReplacedByModel.Value & ")")'; Width = 1.4 }
+                @{ Field = 'ReplacedBy'; Header = 'Likely replaced by'; Agg = '=IIf(Sum(Fields!Replaced.Value) = 0, "", Sum(Fields!Replaced.Value) & " replaced")'; Detail = '=IIf(IsNothing(Fields!ReplacedBy.Value), "", Fields!ReplacedBy.Value & " (" & Fields!ReplacedByModel.Value & ")")'; Width = 1.3 }
             )
             ExtraFields = @('Status', 'Serial', 'Manufacturer', 'FirstSeenEver', 'OSInstalled', 'BiosVersion', 'Records', 'WindowDaysUsed', 'GenDepartedPerYear',
                             'InForecast', 'ReplaceDue', 'ReplaceDueSort', 'IsDueNow', 'IsDueYear', 'CostYear', 'PriceUsed', 'ReplaceYearsUsed')
@@ -75,7 +82,7 @@
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'Replacement forecast'
-            Note      = '="Active devices by when they reach " & First(Fields!ReplaceYearsUsed.Value, "Devices") & " years old. Age is years since the site first saw the device (its serial number''s earliest record), so a device older than the site counts as younger than it is." & IIf(IsNothing(First(Fields!PriceUsed.Value, "Devices")), " Type a price per device to see the cost.", "")'
+            Note      = '="Active devices by when they reach " & First(Fields!ReplaceYearsUsed.Value, "Devices") & " years old." & IIf(IsNothing(First(Fields!PriceUsed.Value, "Devices")), " Type a price per device to see the cost.", "")'
             Filter    = '=Fields!InForecast.Value'
             EmptyText = 'No active devices in this collection.'
             Pick      = $true
@@ -97,6 +104,7 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Picked    = @('Replacements', 'Forecast')
             Heading   = 'Devices'
@@ -107,8 +115,8 @@
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Field = 'ModelName'; Header = 'Model'; Width = 1.8 }
                 @{ Field = 'AgeYears'; Header = 'Age'; Format = '0.0'; Width = 0.5 }
-                @{ Field = 'Lifecycle'; Header = 'State'; Width = 1.0 }
-                @{ Field = 'ReplaceDue'; Header = 'Replace'; Width = 1.3 }
+                @{ Field = 'Lifecycle'; Header = 'State'; Width = 1.0; Tone = @{ Warn = 'Gone quiet' } }
+                @{ Field = 'ReplaceDue'; Header = 'Replace'; Width = 1.3; Tone = @{ Bad = 'Due now'; Warn = 'In the next 3 months' } }
                 @{ Field = 'LastActive'; Header = 'Last active'; Format = 'd'; Width = 0.9 }
                 @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.4; User = $true }
                 @{ Field = 'ReplacedBy'; Header = 'Likely replaced by'; Width = 1.4 }

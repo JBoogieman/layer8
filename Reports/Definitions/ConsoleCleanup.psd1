@@ -1,7 +1,11 @@
 # Console cleanup: what nothing seems to use. Build-Layer8Reports.ps1 turns this into Rdl\Console cleanup.rdl.
 @{
     Name        = 'Console cleanup'
-    Description = 'Empty collections, deployments aimed at nobody, and applications, packages and task sequences that are deployed nowhere. Covers the whole site. These are leads, not a list to delete: check that no collection includes an empty one, that no client settings are deployed to it, and that nobody keeps the item for something else. Run it as a full administrator, because it only knows what your role can see.'
+    Description = 'Empty collections, deployments aimed at nobody, and content that is deployed nowhere, across the whole site.'
+    Help        = @(
+        'These are leads, not a list to delete: check that no collection includes an empty one, that no client settings are deployed to it, and that nobody keeps the item for something else.'
+        'Run it as a full administrator, because it only knows what your role can see.'
+    )
     Scope       = 'Site'
     Parameters  = @(
         @{ Name = 'Days'; Prompt = 'Not changed for'; Default = '90'
@@ -25,10 +29,10 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Leftovers'
             Show      = 'Grouped'
             Heading   = 'What to look at'
-            Note      = 'Click a kind to see its items, oldest first.'
             Filter    = '=IIf(Parameters!Show.Value = "Collections", Fields!IsCollection.Value, IIf(Parameters!Show.Value = "Deployments", Fields!IsDeployment.Value, IIf(Parameters!Show.Value = "Apps", Fields!IsApp.Value, IIf(Parameters!Show.Value = "Packages", Fields!IsPackage.Value, IIf(Parameters!Show.Value = "TaskSequences", Fields!IsTaskSequence.Value, 1)))))'
             EmptyText = 'Nothing fits. Either the console is tidy, or your role can''t see these items.'
             Groups    = @(@{ Field = 'Kind' })

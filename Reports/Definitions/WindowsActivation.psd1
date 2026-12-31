@@ -1,7 +1,11 @@
 # Windows activation: who isn't activated. Build-Layer8Reports.ps1 turns this into Rdl\Windows activation.rdl.
 @{
     Name        = 'Windows activation'
-    Description = 'Whether Windows is activated on each device in the collection, how it is licensed (KMS, MAK, OEM, retail or subscription) and when a time-limited activation runs out. Never shows any part of a product key. Needs the SW Licensing Product class, which is off by default: tick it in Default Client Settings, Hardware Inventory, Set Classes, and untick its product key properties.'
+    Description = 'Whether Windows is activated on each device, how it is licensed and when a time-limited activation runs out.'
+    Setup       = 'Needs the SW Licensing Product class, which is off by default: tick it in Default Client Settings, Hardware Inventory, Set Classes, and untick its product key properties.'
+    Help        = @(
+        'This report never shows any part of a product key.'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Problem'
            Values = @(@('Problem', 'Not activated or running out'), @('Not', 'Not activated'), @('Ending', 'Activation running out'), @('Activated', 'Activated'), @('Reporting', 'Devices reporting activation'), @('All', 'All devices')) }
@@ -40,6 +44,7 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Devices, not activated first'
             Filter    = '=IIf(Parameters!Show.Value = "Problem", Fields!IsProblem.Value, IIf(Parameters!Show.Value = "Not", Fields!IsNot.Value, IIf(Parameters!Show.Value = "Ending", Fields!IsEnding.Value, IIf(Parameters!Show.Value = "Activated", Fields!IsActivated.Value, IIf(Parameters!Show.Value = "Reporting", Fields!HasData.Value, 1)))))'
@@ -48,12 +53,12 @@
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.4
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Status';          Header = 'Status';       Width = 1.7 }
-                @{ Field = 'Channel';         Header = 'License type'; Width = 1.2 }
+                @{ Field = 'Status';          Header = 'Status';       Width = 1.7; Tone = @{ Bad = 'Not activated*'; Warn = 'Grace period'; Good = 'Activated' } }
+                @{ Field = 'Channel';         Header = 'License type'; Width = 1.5 }
                 @{ Field = 'DaysLeft';        Header = 'Days left';    Format = 'N0'; Width = 0.7 }
                 @{ Field = 'OperatingSystem'; Header = 'Windows';      Width = 2.0 }
                 @{ Field = 'TopUser';         Header = 'Top user';     Width = 1.6; User = $true }
-                @{ Field = 'Inventoried';     Header = 'Inventoried';  Format = 'g'; Width = 1.3 }
+                @{ Field = 'Inventoried';     Header = 'Inventoried';  Format = 'd'; Width = 0.95; Hover = 'g' }
             )
             ExtraFields = @('StatusSort')
         }
