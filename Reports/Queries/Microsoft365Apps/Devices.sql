@@ -124,7 +124,8 @@ Device_rows AS (
     LEFT JOIN Newest AS nw ON nw.Channel = n.Channel
 )
 SELECT
-    d.Device, d.Model, d.TopUser, d.Channel, d.Version, d.NewestVersion, d.Platform, d.UpdatesEnabled,
+    d.Device, d.Model, d.TopUser, d.Channel, d.Version, d.NewestVersion, d.Platform,
+    CASE d.UpdatesEnabled WHEN N'True' THEN N'Yes' WHEN N'False' THEN N'No' ELSE d.UpdatesEnabled END AS UpdatesEnabled,
     d.SharedComputerLicensing, d.InventoryAt, d.Status,
     CASE WHEN d.Status <> N'Not found' THEN 1 ELSE 0 END AS HasOffice,
     CASE WHEN d.Status = N'Behind' THEN 1 ELSE 0 END AS IsBehind,
