@@ -65,6 +65,7 @@
             List      = '=Parameters!View.Value <> "List" Or Parameters!Program.Value <> "" Or Parameters!Filter.Value = "Problems" Or Parameters!Filter.Value = "Slow"'
             Query     = 'OfficeAddins\Devices.sql'
             Heading   = '=IIf(Parameters!Program.Value = "", IIf(Parameters!Filter.Value = "Slow", "Devices with an add-in over 1 second", "Devices where an add-in crashed or failed to load"), "Devices with: " & Parameters!Program.Value & IIf(Parameters!App.Value = "", "", ", in " & Parameters!App.Value))'
+            Per       = @{ Field = 'Device'; Rows = 'add-ins'; Of = 'devices' }
             EmptyText = 'No device to list.'
             Cap       = 5000
             Columns   = @(

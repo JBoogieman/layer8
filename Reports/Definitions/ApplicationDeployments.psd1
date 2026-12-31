@@ -30,6 +30,7 @@
             List      = $true
             Query     = 'ApplicationDeployments\Devices.sql'
             Heading   = 'Devices'
+            Per       = @{ Field = 'Device'; Rows = 'results'; Of = 'devices' }
             EmptyText = 'No devices match. Either nothing is targeted yet, or no device is in this state.'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.4

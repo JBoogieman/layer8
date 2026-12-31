@@ -36,7 +36,7 @@
             Source = 'Page'
             Show   = 'Bar'
             Filter = '=IIf(Fields!Section.Value = "Build", 1, 0)'
-            Chart  = @{ Title = 'Devices by Windows build'; Category = '=Fields!Label.Value'; Value = 'Value'
+            Chart  = @{ Title = 'Devices by Windows release'; Category = '=Fields!Label.Value'; Value = 'Value'
                         Drill = @{ Report = 'Windows releases'; Params = @{ CollID = '=Parameters!CollID.Value' } } }
         }
         @{

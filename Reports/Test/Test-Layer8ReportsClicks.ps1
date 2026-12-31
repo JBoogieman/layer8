@@ -124,6 +124,7 @@ function Resolve-Value {
     param([string]$Expression, [hashtable]$Current, [hashtable]$Fields, [System.Xml.XmlElement]$RowNode)
     if ($Expression -notlike '=*') { return $Expression }
     if ($Expression -match '^=Parameters!(\w+)\.Value$') { if ($Current.ContainsKey($Matches[1])) { return $Current[$Matches[1]] } else { return $null } }
+    if ($Expression -eq '=First(Fields!CollectionID.Value, "LinkCollection")') { return $Current['LinkCollection'] }   # what the page says, below
     if ($Expression -match '^=(""""\s*&\s*)?Fields!(\w+)\.Value(\s*&\s*"""")?$') {
         $quoted = $Matches.ContainsKey(1) -and $Matches[1]
         $f = $Matches[2]
@@ -215,6 +216,8 @@ foreach ($file in @(Get-ChildItem -LiteralPath $RdlFolder -Filter '*.rdl' | Wher
     foreach ($k in 'UserSIDs', 'UserTokenSIDs') { $now.Remove($k) }
     $page = Get-Render "$folder/$rn" $now
     if (-not $page.Ok) { Add-Result FAIL "$rn" "didn't open: $($page.Error)"; continue }
+    # A device report opened by name picks the collection its links use, and says which: "Links look in All Systems (SMS00001)".
+    if ($page.Xml.SelectSingleNode("//@*[local-name() = 'Scope']").Value -match 'Links look in .+ \((\w{8})\)$') { $now['LinkCollection'] = $Matches[1] }
     foreach ($c in @(Get-Clicks $file.FullName)) {
         $check = "$rn, $($c.Box) opens $($c.Target)"
         if ($c.Target -like '=*' -or $deployed -notcontains $c.Target) { if ($c.Target -notlike '=*') { Add-Result FAIL $check 'the target is not deployed' } else { $untested++ }; continue }

@@ -89,6 +89,7 @@
             List      = $true
             Query     = 'SoftwareUsage\Devices.sql'
             Heading   = '=IIf(Parameters!Program.Value = "" And Parameters!Person.Value = "", "Type a program or a person above to see each device", Replace(IIf(Parameters!Show.Value = "Used", "Devices that used it in the window", IIf(Parameters!Show.Value = "NotUsed", "Devices that have run it, but not in the window", "Devices that have run it, not used first")), " it", " " & IIf(Parameters!Program.Value = "", "it", Parameters!Program.Value)))'
+            Per       = @{ Field = 'Device'; Rows = 'programs'; Of = 'devices' }
             EmptyText = '=IIf(Parameters!Program.Value = "" And Parameters!Person.Value = "", "", "No device in this collection has run a matching program.")'
             Cap       = 5000
             Columns   = @(

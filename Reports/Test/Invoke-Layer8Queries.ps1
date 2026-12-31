@@ -101,7 +101,7 @@ function Invoke-Timed([string]$Sql) {
     # M3b's number choices, at the reports' defaults (text, as the report sends them).
     foreach ($kv in @(@('TargetBuild', '0'), @('IdleDays', '30'), @('WindowDays', '90'), @('LowGB', '10'), @('Days', '30'), @('WornBelow', '60'), @('UpDays', '14'), @('ReplaceYears', '5'), @('Price', ''), @('Owned', ''), @('Few', '2'), @('MinRam', '16'), @('MinMinutes', '120'), @('Seconds', '10'), @('Virtual', 'No'), @('Who', ''), @('GroupBy', 'BoundaryGroup'),
             # What a click fills in, at its resting value.
-            @('Version', ''), @('UpdateID', ''), @('RecordID', ''), @('Part', 'Programs'), @('StartType', 'Any'), @('Component', 'SMS_EXECUTIVE'), @('MessageID', ''), @('App', ''), @('ErrorCode', ''), @('WindowColl', ''))) {
+            @('Version', ''), @('UpdateID', ''), @('RecordID', ''), @('FromColl', 'SMS00001'), @('Part', 'Programs'), @('StartType', 'Any'), @('Component', 'SMS_EXECUTIVE'), @('MessageID', ''), @('App', ''), @('ErrorCode', ''), @('WindowColl', ''))) {
         if ($Sql -match "@$($kv[0])\b") { $null = $cmd.Parameters.Add("@$($kv[0])", [System.Data.SqlDbType]::NVarChar, 20); $cmd.Parameters["@$($kv[0])"].Value = $kv[1] }
     }
     if ($Sql -match '@DeviceName\b') { $null = $cmd.Parameters.Add('@DeviceName', [System.Data.SqlDbType]::NVarChar, 256); $cmd.Parameters['@DeviceName'].Value = $script:DeviceName }

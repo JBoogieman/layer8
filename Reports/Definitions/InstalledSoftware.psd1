@@ -32,6 +32,7 @@
             List      = $true
             Query     = 'InstalledSoftware\Devices.sql'
             Heading   = '="Devices" & IIf(Parameters!Software.Value = "", "", IIf(Parameters!Filter.Value = "Has", " with: ", " without: ") & Parameters!Software.Value & IIf(Parameters!Version.Value = "", "", ", version " & Parameters!Version.Value))'
+            Per       = @{ Field = 'Device'; Rows = 'installs'; Of = 'devices' }
             EmptyText = 'Nothing to list. Type part of a program name above to list the devices that have it, or do not.'
             Cap       = 5000
             Columns   = @(

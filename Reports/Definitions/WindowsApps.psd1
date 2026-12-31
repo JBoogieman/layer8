@@ -47,6 +47,7 @@
             List      = '=Parameters!Program.Value <> ""'
             Query     = 'WindowsApps\Devices.sql'
             Heading   = '=IIf(Parameters!Program.Value = "", "Type an app name above to see its devices", "Devices with: " & Parameters!Program.Value)'
+            Per       = @{ Field = 'Device'; Rows = 'installs'; Of = 'devices' }
             EmptyText = '=IIf(Parameters!Program.Value = "", "", "No device in this collection has a matching app.")'
             Cap       = 5000
             Columns   = @(

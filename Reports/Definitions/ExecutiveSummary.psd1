@@ -28,9 +28,9 @@
         }
         @{
             Name  = 'OsBuilds'
-            Query = 'FleetAtAGlance\OsBuilds.sql'
+            Query = 'ExecutiveSummary\Releases.sql'
             Show  = 'Bar'
-            Chart = @{ Title = 'Devices by Windows build'; Category = '=Replace(Fields!OperatingSystem.Value, "Microsoft ", "") & " " & Fields!Build.Value'; Value = 'Devices'
+            Chart = @{ Title = 'Devices by Windows release'; Category = '=Fields!Label.Value'; Value = 'Devices'
                         Drill = @{ Report = 'Windows releases'; Params = @{ CollID = '=Parameters!CollID.Value' } } }
         }
         @{

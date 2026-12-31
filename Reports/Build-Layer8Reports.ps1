@@ -159,7 +159,8 @@ function New-Drill {
     # Drillthrough to another Layer8 report in the same folder. Only report parameters a person could pick
     # themselves are passed; the role-based ones never are (lint R11).
     # A device report remembers the collection it was opened from (FromColl, hidden), so a click there can go
-    # back to a collection report on the same collection.
+    # back to a collection report on the same collection. LinkCollection checks that this user may see it, and
+    # picks another when the report was opened by name.
     # A click on a report whose other parts step aside for the list (View) says so, even when the choice it passes is the one showing.
     param([hashtable]$Drill, [string]$Some = '')
     if (-not $Drill) { return '' }
@@ -172,7 +173,7 @@ function New-Drill {
             elseif (-not $script:Current.BySite) { $params['FromColl'] = '=Parameters!CollID.Value' }
         }
         elseif (-not $to.ByDevice -and -not $to.BySite -and -not $params.ContainsKey('CollID')) {
-            if ($script:Current.ByDevice) { $params['CollID'] = '=Parameters!FromColl.Value' }
+            if ($script:Current.ByDevice) { $params['CollID'] = '=First(Fields!CollectionID.Value, "LinkCollection")' }
             elseif (-not $script:Current.BySite) { $params['CollID'] = '=Parameters!CollID.Value' }
         }
     }
@@ -557,7 +558,7 @@ function New-Properties {
         $fmt = if ($p.ContainsKey('Format')) { $p.Format } else { '' }
         # Outside a table a field needs its dataset named.
         $link = Get-Link $p "Fields!$($p.Field).Value"
-        $action = $link.Action -replace 'Fields!(\w+)\.Value', "First(Fields!`$1.Value, &quot;$name&quot;)"
+        $action = $link.Action -replace 'Fields!(\w+)\.Value(?!, &quot;)', "First(Fields!`$1.Value, &quot;$name&quot;)"
         $color = $link.Color -replace 'Fields!(\w+)\.Value', "First(Fields!`$1.Value, `"$name`")"
         $line = $link.Line -replace 'Fields!(\w+)\.Value', "First(Fields!`$1.Value, `"$name`")"
         $xml += New-Textbox -Name "$($name)_l_$($p.Field)" -Value $p.Label -Top $y -Left $left -Width 1.8 -Color $Theme.Subtle -NoGrow
@@ -730,6 +731,7 @@ function Build-Report {
         # can share a name). The queries use the ID only while it belongs to DeviceName, so typing another name works.
         $picked += @{ Name = 'FromColl'; Prompt = 'Opened from'; Default = 'SMS00001'; Hidden = $true }
         $picked += @{ Name = 'RecordID'; Prompt = 'Record'; Default = ''; AllowBlank = $true; Hidden = $true }
+        $sets += New-DataSet -Name 'LinkCollection' -Sql (Read-Layer8Query (Join-Path $shared 'LinkCollection.sql')) -Params @('UserSIDs', 'DeviceName', 'RecordID', 'FromColl') -Fields @('CollectionID', 'CollectionName')
     }
     elseif (-not $bySite) {
         $sets += New-DataSet -Name 'Collections' -Sql (Read-Layer8Query (Join-Path $shared 'Collections.sql')) -Params @('UserSIDs') -Fields @('CollectionID', 'Label')
@@ -770,7 +772,7 @@ function Build-Report {
     $top = 0.0
     $body += New-Textbox -Name 'Title' -Value $def.Name -Top $top -Left 0 -Width $bodyWidth -Height 0.4 -Size '16pt' -Weight 'Bold' -Color $Theme.Title
     $top += 0.45
-    $scope = if ($byDevice) { '="Device: " & Parameters!DeviceName.Value' }
+    $scope = if ($byDevice) { '="Device: " & Parameters!DeviceName.Value & IIf(First(Fields!CollectionName.Value, "LinkCollection") & "" = "", "", "  |  Links look in " & First(Fields!CollectionName.Value, "LinkCollection") & " (" & First(Fields!CollectionID.Value, "LinkCollection") & ")")' }
              elseif ($bySite) { 'Whole site' }
              else { '="Collection: " & First(Fields!CollectionName.Value, "CollectionInfo") & " (" & Parameters!CollID.Value & "), " & Format(First(Fields!MemberCount.Value, "CollectionInfo"), "N0") & " members"' }
     $body += New-Textbox -Name 'Scope' -Value $scope -Top $top -Left 0 -Width $bodyWidth
@@ -794,7 +796,7 @@ function Build-Report {
 
     $maxWidth = $bodyWidth
     $chartLeft = $null; $chartHeight = 0   # bar charts sit two to a row
-    $script:reportSets = @($def.DataSets | ForEach-Object { $_.Name })
+    $script:reportSets = @('CollectionInfo', 'LinkCollection') + @($def.DataSets | ForEach-Object { $_.Name })
     $lists = @($def.DataSets | Where-Object { -not $_.ContainsKey('Show') -or $_.Show -in 'Table', 'Grouped' })
     $backBar = -not $hasView; $afterTable = $false
     $setOrder = @(); $setFields = @{}; $setSql = @{}; $noteRefs = @()
@@ -913,12 +915,15 @@ function Build-Report {
         $names += 'CollID'
     }
     $names += @($picked | Where-Object { -not ($_.ContainsKey('Hidden') -and $_.Hidden) } | ForEach-Object { $_.Name })
+    # Up to four choices go on one row, the hidden ones after them (the report server takes 8 columns at most). With more,
+    # it's four to a row, so the bar isn't wider than the screen, and the hidden ones get rows of their own.
+    $perRow = if ($names.Count -gt 4) { 4 } else { 8 }
+    while ($names.Count -gt 4 -and $names.Count % $perRow) { $names += '' }
     $names += @('UserTokenSIDs', 'UserSIDs') + @($picked | Where-Object { $_.ContainsKey('Hidden') -and $_.Hidden } | ForEach-Object { $_.Name })
-    # The report server takes 8 columns at most; more parameters go on a second row.
     $cells = ''
-    $columns = [math]::Min(8, $names.Count)
-    $rows = [math]::Ceiling($names.Count / 8)
-    for ($i = 0; $i -lt $names.Count; $i++) { $cells += "<CellDefinition><ColumnIndex>$($i % 8)</ColumnIndex><RowIndex>$([math]::Floor($i / 8))</RowIndex><ParameterName>$($names[$i])</ParameterName></CellDefinition>" }
+    $columns = [math]::Min($perRow, $names.Count)
+    $rows = [math]::Ceiling($names.Count / $perRow)
+    for ($i = 0; $i -lt $names.Count; $i++) { if ($names[$i]) { $cells += "<CellDefinition><ColumnIndex>$($i % $perRow)</ColumnIndex><RowIndex>$([math]::Floor($i / $perRow))</RowIndex><ParameterName>$($names[$i])</ParameterName></CellDefinition>" } }
     $params = @"
 <ReportParameters>
 <ReportParameter Name="UserTokenSIDs"><DataType>String</DataType><DefaultValue><Values><Value>=SrsResources.UserIdentity.GetUserSIDs(User!UserID)</Value></Values></DefaultValue></ReportParameter>

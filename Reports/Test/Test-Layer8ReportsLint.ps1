@@ -213,6 +213,8 @@ function Test-RdlFile([string]$Path) {
             $n = $p.GetAttribute('Name')
             if ($n -in 'UserSIDs', 'UserTokenSIDs') { $bad += "R11 drillthrough to '$target' passes $n" }
             elseif ($has -notcontains $n) { $bad += "R11 drillthrough to '$target' passes $n, which it doesn't have" }
+            # R17: a device report opened by name says All Systems in FromColl, and an admin limited to some collections can't open that.
+            elseif ($n -eq 'CollID' -and $p.SelectSingleNode('r:Value', $ns).InnerText -match 'Parameters!FromColl\.') { $bad += "R17 a click opens '$target' on FromColl, which this user may not see; use LinkCollection" }
         }
     }
     # R15: a click opens its list at the top. A report where the other parts step aside for the list (it has a View
@@ -292,7 +294,7 @@ if ($SelfTest) {
             @{ Rule = 'R11'; What = 'drillthrough passes UserSIDs'; Sample = 'Executive summary'; From = '<Parameter Name="CollID">'; To = '<Parameter Name="UserSIDs"><Value>x</Value></Parameter><Parameter Name="CollID">' }
             @{ Rule = 'R11'; What = 'drillthrough passes a parameter the target lacks'; Sample = 'Client health'; From = '<Parameter Name="DeviceName">'; To = '<Parameter Name="Colour"><Value>x</Value></Parameter><Parameter Name="DeviceName">' }
             @{ Rule = 'R10'; What = 'a field only a view''s filter uses, not declared'; Sample = 'Dashboard'; From = '<Field Name="Section"><DataField>Section</DataField></Field>'; To = '' }
-            @{ Rule = 'R13'; What = 'more than 8 parameter columns'; Sample = 'Hardware lifecycle'; From = '<NumberOfColumns>8</NumberOfColumns>'; To = '<NumberOfColumns>9</NumberOfColumns>' }
+            @{ Rule = 'R13'; What = 'more than 8 parameter columns'; Sample = 'Hardware lifecycle'; From = '<NumberOfColumns>4</NumberOfColumns>'; To = '<NumberOfColumns>9</NumberOfColumns>' }
             @{ Rule = 'R14'; What = 'quotes lost from a clicked value'; Sample = 'Software usage'; From = '=&quot;&quot;&quot;&quot; &amp; Fields!Person.Value &amp; &quot;&quot;&quot;&quot;'; To = '= &amp; Fields!Person.Value &amp; ' }
             @{ Rule = 'R14'; What = 'a bracket never closed'; Sample = 'Software usage'; From = '=First(Fields!'; To = '=(First(Fields!' }
             @{ Rule = 'R12'; What = 'a declared field the query does not return'; Sample = 'Shared folders'; From = '<Field Name="ShareName">'; To = '<Field Name="NotThere"><DataField>NotThere</DataField></Field><Field Name="ShareName">' }
@@ -300,6 +302,7 @@ if ($SelfTest) {
             @{ Rule = 'R15'; What = 'a click that leaves the list where it was'; Sample = 'Windows releases'; From = '<Parameter Name="View"><Value>List</Value></Parameter>'; To = '' }
             @{ Rule = 'R15'; What = 'no way back to the full report'; Sample = 'Windows releases'; From = '<Parameter Name="View"><Value></Value></Parameter>'; To = '<Parameter Name="View"><Value>List</Value></Parameter>' }
             @{ Rule = 'R16'; What = 'a table higher than its rows'; From = '<Height>0.5in</Height>'; To = '<Height>0.9in</Height>' }
+            @{ Rule = 'R17'; What = 'a device report''s click on a collection the user may not see'; Sample = 'Device details'; From = '=First(Fields!CollectionID.Value, &quot;LinkCollection&quot;)</Value>'; To = '=Parameters!FromColl.Value</Value>' }
         )
         $tmp = Join-Path $rdlDir ('l8lint-selftest-' + [guid]::NewGuid().ToString('N') + '.rdl')
         try {
