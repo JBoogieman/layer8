@@ -24,7 +24,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_data_pie_blue</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>
@@ -42,7 +42,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_question_circle_blue</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>
@@ -62,7 +62,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_arrow_repeat_all_orange</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>
@@ -82,7 +82,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_copy_grey</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>
@@ -102,7 +102,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_error_circle_grey</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>
@@ -120,7 +120,7 @@
           <Assembly>Layer8.dll</Assembly>
           <Type>Layer8.Properties.Resources.resources</Type>
         </ResourceAssembly>
-        <ImageResourceName>tools</ImageResourceName>
+        <ImageResourceName>menu_settings_grey</ImageResourceName>
       </ImagesDescription>
       <ActionAssembly>
         <Assembly>Layer8.Device.dll</Assembly>

@@ -1,7 +1,11 @@
 # Disk space: ported from layer8-reports. Build-Layer8Reports.ps1 turns this into Rdl\Disk space.rdl.
 @{
     Name        = 'Disk space'
-    Description = 'Free space on C: for each device in a collection, which way it''s heading from inventory history, and when it''ll be low at that rate, by model family and generation. Low: below the limit now. Running out: will be below it within the look-ahead at its recent rate (the trend needs 3 or more inventory figures over a week). Click a family to open it.'
+    Description = 'Free space on C:, which way it''s heading, and when each device will be low at that rate.'
+    Help        = @(
+        'Low: below the limit now. Running out: will be below it within the look-ahead at its recent rate.'
+        'The trend comes from inventory history and needs 3 or more figures over a week.'
+    )
     Parameters  = @(
         @{ Name = 'LowGB'; Prompt = 'Low means under'; Default = '10'
            Values = @(@('5', '5 GB'), @('10', '10 GB'), @('20', '20 GB'), @('30', '30 GB'), @('50', '50 GB')) }
@@ -13,9 +17,10 @@
     DataSets    = @(
         @{
             Name      = 'Devices'
+            List      = $true
             Query     = 'DiskSpace\Devices.sql'
             Show      = 'Grouped'
-            Heading   = '=IIf(Parameters!Show.Value = "Risk", "Devices low or running out", "Devices: " & Parameters!Show.Label)'
+            Heading   = '=IIf(Parameters!Show.Value = "Risk", "Devices low or running out", IIf(Parameters!Show.Value = "All", "Devices", "Devices: " & Parameters!Show.Label))'
             Filter    = '=IIf(Parameters!Show.Value = "Risk", Fields!IsAtRisk.Value, IIf(Parameters!Show.Value = "Low", Fields!IsLow.Value, IIf(Parameters!Show.Value = "RunningOut", Fields!IsRunningOut.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1))))'
             EmptyText = '=IIf(Parameters!Show.Value = "Risk", "No device is low on C: or running out at its recent rate.", "None.")'
             Tiles     = @(
@@ -57,8 +62,8 @@
                 @{ Field = 'Device';    Header = 'Family / model / device'; Width = 2.2
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Key = 'Count';       Header = 'Devices'; Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.6 }
-                @{ Field = 'IsLow';     Header = 'Low';     Agg = 'Sum'; Detail = '=IIf(Fields!IsLow.Value = 1, "Yes", "")'; Width = 0.5 }
-                @{ Field = 'IsRunningOut'; Header = 'Running out'; Agg = 'Sum'; Detail = '=IIf(Fields!IsRunningOut.Value = 1, "Yes", "")'; Width = 0.7 }
+                @{ Field = 'IsLow';     Header = 'Low';     Agg = 'Sum'; Detail = '=IIf(Fields!IsLow.Value = 1, "Yes", "")'; Width = 0.5; Format = 'N0' }
+                @{ Field = 'IsRunningOut'; Header = 'Running out'; Agg = 'Sum'; Detail = '=IIf(Fields!IsRunningOut.Value = 1, "Yes", "")'; Width = 0.7; Format = 'N0' }
                 @{ Field = 'GenMedianFreeGB'; Header = 'Median free'; Agg = 'First'; Detail = '=""'; Format = '0.0'; Width = 0.8 }
                 @{ Field = 'SizeGB';    Header = 'Size GB'; Format = '0.0'; Width = 0.7 }
                 @{ Field = 'FreeGB';    Header = 'Free GB'; Format = '0.0'; Width = 0.7 }

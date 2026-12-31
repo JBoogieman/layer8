@@ -1,7 +1,12 @@
 # Stopped services: automatic services that weren't running. Build-Layer8Reports.ps1 turns this into Rdl\Stopped services.rdl.
 @{
     Name        = 'Stopped services'
-    Description = 'Services set to start with Windows that were not running at the last hardware inventory. By default only the unusual ones: stopped here, but running on at least 80% of the devices that have the service. Type part of a service name to find it. Needs State ticked under the Services class, which is off by default: Default Client Settings, Hardware Inventory, Set Classes.'
+    Description = 'Services set to start with Windows that were not running at the last hardware inventory.'
+    Setup       = 'Needs State ticked under the Services class, which is off by default: Default Client Settings, Hardware Inventory, Set Classes.'
+    Help        = @(
+        'By default only the unusual ones: stopped here, but running on at least 80% of the devices that have the service. Type part of a service name to find it.'
+        'It is the state when hardware inventory ran, not now. Many automatic services stop by themselves when they have nothing to do.'
+    )
     Parameters  = @(
         @{ Name = 'Service'; Prompt = 'Service name contains'; Default = ''; AllowBlank = $true }
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Unusual'
@@ -21,9 +26,9 @@
         }
         @{
             Name      = 'List'
+            List      = 'Typed'
             Source    = 'Services'
             Heading   = 'By service, stopped on the most devices first'
-            Note      = 'The state when hardware inventory ran, not now. Many automatic services stop by themselves when they have nothing to do.'
             Filter    = '=IIf(IsNothing(Fields!HasRow.Value), 0, 1)'
             EmptyText = '=IIf(First(Fields!DevicesWithData.Value, "Services") > 0, "None stopped that match.", "No service states reported. Tick State under Services in Default Client Settings > Hardware Inventory > Set Classes, then wait for the next hardware inventory.")'
             Columns   = @(
@@ -36,10 +41,12 @@
         }
         @{
             Name      = 'Devices'
+            List      = $true
             Query     = 'StoppedServices\Devices.sql'
-            Heading   = 'By device, the most stopped first'
+            Heading   = '=IIf(Parameters!Service.Value = "", "By device: " & Parameters!Show.Label, "Devices with " & Parameters!Service.Value & " stopped")'
             Cap       = 5000
             EmptyText = 'No devices to show.'
+            Per       = @{ Field = 'Device'; Rows = 'services'; Of = 'devices' }
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.4
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
@@ -48,7 +55,7 @@
                 @{ Field = 'Name';        Header = 'Short name';   Width = 1.5 }
                 @{ Field = 'State';       Header = 'State';        Width = 0.8 }
                 @{ Field = 'RunsAs';      Header = 'Runs as';      Width = 1.4 }
-                @{ Field = 'Inventoried'; Header = 'Inventoried';  Format = 'g'; Width = 1.25 }
+                @{ Field = 'Inventoried'; Header = 'Inventoried';  Format = 'd'; Width = 0.95; Hover = 'g' }
             )
         }
     )

@@ -4,5 +4,12 @@
     <string>DefaultHomeTab</string>
     <string>ContextMenu</string>
   </ShowOn>
+  <ImagesDescription>
+    <ResourceAssembly>
+      <Assembly>Layer8.dll</Assembly>
+      <Type>Layer8.Properties.Resources.resources</Type>
+    </ResourceAssembly>
+    <ImageResourceName>menu_arrow_download_orange</ImageResourceName>
+  </ImagesDescription>
   <DialogId>Layer8LenovoDriverPackWizard</DialogId>
 </ActionDescription>

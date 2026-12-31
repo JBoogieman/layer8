@@ -4,7 +4,8 @@ Purpose:    With @Software set: the valid client devices in the collection that 
             that have hardware inventory and no such program. Blank @Software returns no rows.
 Parameters: @UserSIDs, @CollID, @Software (part of a program name), @Version (one version exactly, (none) for programs without one, blank for all), @Filter (Has, Missing)
 SSMS:       DECLARE @UserSIDs nvarchar(max) = 'disabled', @CollID nvarchar(8) = N'SMS00001', @Software nvarchar(200) = N'Edge', @Version nvarchar(200) = N'', @Filter nvarchar(20) = N'Has';
-Times:      Add_Remove_Programs.InstallDate0 is the date the program recorded (text, as the device wrote it).
+Times:      Add_Remove_Programs.InstallDate0 is the date the program recorded: text, shown as 2026-04-07 where it is
+            20260407 (what Windows Installer writes), else as the program wrote it.
             WORKSTATION_STATUS.LastHWScan is the site server's local time (lab, Dec 14, 2026), shown as is.
 Tier:       default
 Notes:      Missing counts only devices with hardware inventory, so a device that never reported isn't
@@ -36,7 +37,9 @@ has AS (
       AND (ISNULL(@Version, N'') = N'' OR ISNULL(arp.Version0, N'') = CASE WHEN @Version = N'(none)' THEN N'' ELSE @Version END)
     GROUP BY arp.ResourceID, arp.DisplayName0, arp.Version0
 )
-SELECT TOP (5000) x.Device, x.Title, x.Version, x.Publisher, x.InstallDate, x.LastHardwareInventory
+SELECT TOP (5000) x.Device, x.Title, x.Version, x.Publisher,
+       CASE WHEN x.InstallDate LIKE N'[12][0-9][0-9][0-9][01][0-9][0-3][0-9]' THEN STUFF(STUFF(x.InstallDate, 7, 0, N'-'), 5, 0, N'-') ELSE x.InstallDate END AS InstallDate,
+       x.LastHardwareInventory
 FROM (
     SELECT dev.Device, has.Title, has.Version, has.Publisher, has.InstallDate, CAST(NULL AS datetime) AS LastHardwareInventory
     FROM dev

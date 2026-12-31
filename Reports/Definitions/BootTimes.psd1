@@ -3,7 +3,11 @@
     Name        = 'Boot times and crashes'
     # Needs: something beyond default inventory. The unbranded pack leaves out every report that has it.
     Needs       = 'the Layer8 boot and crash collector on the devices and its two hardware inventory classes'
-    Description = 'How long devices in a collection take to start, and how often they stopped unexpectedly, by model and BIOS version. Boot time is Windows'' own figure (from power on until the desktop is ready and startup has settled); Windows doesn''t time every boot. Needs the Layer8 boot and crash collector on the devices (Reports\Collector in the Layer8 download). Click a model to open it.'
+    Description = 'How long devices take to start, and how often they stopped unexpectedly, by model and BIOS version.'
+    Setup       = 'Needs the Layer8 boot and crash collector on the devices (Reports\Collector in the Layer8 download).'
+    Help        = @(
+        'Boot time is Windows'' own figure: from power on until the desktop is ready and startup has settled. Windows doesn''t time every boot.'
+    )
     Parameters  = @(
         @{ Name = 'Days'; Prompt = 'Look back'; Default = '30'
            Values = @(@('7', '7 days'), @('14', '14 days'), @('30', '30 days (as far as the collector keeps by default)'), @('60', '60 days'), @('90', '90 days')) }
@@ -48,7 +52,7 @@
             Heading   = 'Unexpected stops, newest first (up to 500)'
             EmptyText = 'No unexpected stops in this period, or no collector data.'
             Columns   = @(
-                @{ Field = 'DetectedAt';   Header = 'When';    Format = 'g'; Width = 1.3 }
+                @{ Field = 'DetectedAt';   Header = 'When';    Format = 'd'; Width = 1.3; Hover = 'g' }
                 @{ Field = 'Device';       Header = 'Device';  Width = 1.5
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Field = 'Model';        Header = 'Model';   Width = 1.8 }

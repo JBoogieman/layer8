@@ -9,7 +9,9 @@
     opens the target with exactly that and checks:
       - the target renders,
       - when what was clicked is a whole number, a list the click changes has that many rows or devices (lists stop at
-        5,000 rows, so a bigger number needs a list of 5,000). A table on the page that ignores the click doesn't count.
+        5,000 rows, so a bigger number needs a list of 5,000). A table on the page that ignores the click, or that steps
+        aside for the list, doesn't count,
+      - when the list's heading has a count, "Devices: Behind (611)", it's that number too.
     Links whose values it can't work out from the page (choices inside grouped rows, conditions) are counted and
     listed as INFO, not tested; the cloud check covers their queries, a person clicks a few of them by hand.
     Run it a second time as the limited user (-Credential, -CollectionId) to prove a click never opens more than the
@@ -29,7 +31,7 @@
     Another user to render as. Default: you.
 
 .PARAMETER Report
-    Only reports with names like this. Default all.
+    Only reports with names like these, e.g. after a fix. Separate names with commas. Default all.
 
 .PARAMETER FolderName
     The report folder under ConfigMgr_<site>. Default from Reports\brand.psd1 (Layer8).
@@ -46,7 +48,7 @@ param(
     [ValidatePattern('^[A-Za-z0-9]{8}$')][string]$CollectionId = 'SMS00001',
     [string]$DeviceName,
     [System.Management.Automation.PSCredential]$Credential,
-    [string]$Report = '*',
+    [string[]]$Report = '*',
     [string]$FolderName,
     [string]$RdlFolder
 )
@@ -92,7 +94,14 @@ function Get-Clicks {
         }
         $params = [ordered]@{}
         foreach ($p in $dt.SelectNodes('r:Parameters/r:Parameter', $ns)) { $params[$p.GetAttribute('Name')] = $p.SelectSingleNode('r:Value', $ns).InnerText }
-        [pscustomobject]@{ Box = $box.GetAttribute('Name'); Target = $dt.SelectSingleNode('r:ReportName', $ns).InnerText; Params = $params; Row = [bool]$table; Fields = $fields }
+        # "=IIf(<there's something in the box>, "Client health", Nothing)": a blank or a zero isn't a link. Any other
+        # condition (When in the definition) can't be worked out from the page and stays an expression.
+        $target = $dt.SelectSingleNode('r:ReportName', $ns).InnerText
+        if ($target -match '^=IIf\((.+), "([^"]+)", Nothing\)$') {
+            $name = $Matches[2]
+            if ($Matches[1] -match '^\((.+) & ""\) <> "" And \(\1 & ""\) <> "0"$|^Not IsNothing\(.+\)$') { $target = $name }
+        }
+        [pscustomobject]@{ Box = $box.GetAttribute('Name'); Target = $target; Params = $params; Row = [bool]$table; Fields = $fields }
     }
 }
 
@@ -115,6 +124,7 @@ function Resolve-Value {
     param([string]$Expression, [hashtable]$Current, [hashtable]$Fields, [System.Xml.XmlElement]$RowNode)
     if ($Expression -notlike '=*') { return $Expression }
     if ($Expression -match '^=Parameters!(\w+)\.Value$') { if ($Current.ContainsKey($Matches[1])) { return $Current[$Matches[1]] } else { return $null } }
+    if ($Expression -eq '=First(Fields!CollectionID.Value, "LinkCollection")') { return $Current['LinkCollection'] }   # what the page says, below
     if ($Expression -match '^=(""""\s*&\s*)?Fields!(\w+)\.Value(\s*&\s*"""")?$') {
         $quoted = $Matches.ContainsKey(1) -and $Matches[1]
         $f = $Matches[2]
@@ -126,20 +136,23 @@ function Resolve-Value {
 }
 
 function Get-ClickedTables {
-    # The target's tables that the click changes: their filter, visibility or query uses a choice the click set to
-    # something other than its default. When the click sets nothing special, every table that lists rows.
+    # The target's tables that the click changes: their filter or query uses a choice the click set to something other
+    # than its default. When the click sets nothing special, every table that lists rows. With View = List the parts
+    # that aren't the list are hidden, so they don't count.
     param([Parameter(Mandatory)][string]$Path, [Parameter(Mandatory)][hashtable]$Passed)
     $x = [xml][System.IO.File]::ReadAllText($Path)
     $ns = New-Object System.Xml.XmlNamespaceManager $x.NameTable
     $ns.AddNamespace('r', $x.DocumentElement.NamespaceURI)
     $default = Get-Defaults $Path
-    $set = @($Passed.Keys | Where-Object { $_ -notin 'CollID', 'DeviceName', 'FromColl', 'RecordID' -and $Passed[$_] -ne $(if ($default.ContainsKey($_)) { $default[$_] } else { '' }) })
+    $set = @($Passed.Keys | Where-Object { $_ -notin 'CollID', 'DeviceName', 'FromColl', 'RecordID', 'View' -and $Passed[$_] -ne $(if ($default.ContainsKey($_)) { $default[$_] } else { '' }) })
     $all = @(); $changed = @()
     foreach ($t in $x.SelectNodes('//r:Tablix[r:DataSetName]', $ns)) {
         $name = $t.GetAttribute('Name') -replace '^tbl_', ''
         if (-not $t.SelectSingleNode(".//r:Group[@Name='$($name)_Details']", $ns)) { continue }
+        $hidden = @($t.SelectNodes('ancestor-or-self::*/r:Visibility/r:Hidden', $ns) | ForEach-Object { $_.InnerText })
+        if ($Passed.ContainsKey('View') -and $Passed['View'] -eq 'List' -and @($hidden | Where-Object { $_ -match 'Parameters!View\.Value' -and $_ -notmatch ' And Not \(' }).Count) { continue }
         $all += $name
-        $uses = @($t.SelectNodes('r:Filters//r:FilterExpression | ancestor-or-self::*/r:Visibility/r:Hidden', $ns) | ForEach-Object { $_.InnerText })
+        $uses = @($t.SelectNodes('r:Filters//r:FilterExpression', $ns) | ForEach-Object { $_.InnerText }) + $hidden
         $uses += @($x.SelectNodes("//r:DataSet[@Name='$($t.SelectSingleNode('r:DataSetName', $ns).InnerText)']//r:QueryParameter/r:Value", $ns) | ForEach-Object { $_.InnerText })
         if (@($set | Where-Object { $uses -match "Parameters!$_\." }).Count) { $changed += $name }
     }
@@ -153,6 +166,14 @@ function Get-ListCounts {
         $rows = @($Xml.SelectNodes("//*[local-name() = '$($t)_Details']"))
         $rows.Count
         if ($rows.Count) { @($rows | ForEach-Object { $_.Attributes } | Where-Object { $_.LocalName -like '*_Device' } | ForEach-Object { $_.Value } | Select-Object -Unique).Count }
+    }
+}
+
+function Get-HeadingCount([xml]$Xml, [string[]]$Table) {
+    # The number a list's heading gives: 611 in "Devices: Behind (611)", 36 and 29 in "(36 parts on 29 devices)".
+    foreach ($t in $Table) {
+        $h = $Xml.SelectSingleNode("//@*[local-name() = 'head_$t']")
+        if ($h -and $h.Value -match '\((?:first )?([\d.,\s]+?)(?: \D+ ([\d.,\s]+?) \D+)?\)$') { foreach ($g in 1, 2) { if ($Matches.ContainsKey($g)) { [int64]($Matches[$g] -replace '\D') } } }
     }
 }
 
@@ -186,7 +207,7 @@ Write-Host "Site $($site.SiteCode), folder $folder, as $who, collection $Collect
 
 $opened = @{}
 $untested = 0
-foreach ($file in @(Get-ChildItem -LiteralPath $RdlFolder -Filter '*.rdl' | Where-Object { $_.BaseName -like $Report -and $deployed -contains $_.BaseName })) {
+foreach ($file in @(Get-ChildItem -LiteralPath $RdlFolder -Filter '*.rdl' | Where-Object { $n = $_.BaseName; $deployed -contains $n -and @($Report -split ',' | Where-Object { $n -like $_.Trim() }).Count })) {
     $rn = $file.BaseName
     $now = Get-Defaults $file.FullName
     $names = @(([xml][System.IO.File]::ReadAllText($file.FullName)).Report.ReportParameters.ReportParameter | ForEach-Object { $_.Name })
@@ -195,13 +216,18 @@ foreach ($file in @(Get-ChildItem -LiteralPath $RdlFolder -Filter '*.rdl' | Wher
     foreach ($k in 'UserSIDs', 'UserTokenSIDs') { $now.Remove($k) }
     $page = Get-Render "$folder/$rn" $now
     if (-not $page.Ok) { Add-Result FAIL "$rn" "didn't open: $($page.Error)"; continue }
+    # A device report opened by name picks the collection its links use, and says which: "Links look in All Systems (SMS00001)".
+    # A report on the whole site (Remote control sessions) has no such line.
+    $scopeLine = $page.Xml.SelectSingleNode("//@*[local-name() = 'Scope']")
+    if ($scopeLine -and $scopeLine.Value -match 'Links look in .+ \((\w{8})\)$') { $now['LinkCollection'] = $Matches[1] }
     foreach ($c in @(Get-Clicks $file.FullName)) {
         $check = "$rn, $($c.Box) opens $($c.Target)"
         if ($c.Target -like '=*' -or $deployed -notcontains $c.Target) { if ($c.Target -notlike '=*') { Add-Result FAIL $check 'the target is not deployed' } else { $untested++ }; continue }
         # The first place on the page where the box has something in it.
-        $node = $page.Xml.SelectSingleNode("//*[@*[local-name() = '$($c.Box)' and string-length(.) > 0]]")
+        $node = $page.Xml.SelectSingleNode("//*[@*[local-name() = '$($c.Box)' and string-length(.) > 0 and . != '0']]")
         if (-not $node) { $untested++; continue }
         $shown = $node.GetAttribute($c.Box)
+        if ($shown -match '^(-|no .*)$') { $untested++; continue }   # a tile with no data isn't a link
         $pass = @{}; $known = $true
         foreach ($k in $c.Params.Keys) {
             $v = Resolve-Value $c.Params[$k] $now $c.Fields $(if ($c.Row) { $node } else { $null })
@@ -212,14 +238,18 @@ foreach ($file in @(Get-ChildItem -LiteralPath $RdlFolder -Filter '*.rdl' | Wher
         $key = $c.Target + '|' + (($pass.Keys | Sort-Object | ForEach-Object { "$_=$($pass[$_])" }) -join '|')
         if (-not $opened.ContainsKey($key)) {
             $r = Get-Render "$folder/$($c.Target)" $pass
-            $opened[$key] = if ($r.Ok) { @{ Ok = $true; Counts = @(Get-ListCounts $r.Xml (Get-ClickedTables (Join-Path $RdlFolder "$($c.Target).rdl") $pass)) } } else { $r }
+            $opened[$key] = if ($r.Ok) {
+                $lists = @(Get-ClickedTables (Join-Path $RdlFolder "$($c.Target).rdl") $pass)
+                @{ Ok = $true; Counts = @(Get-ListCounts $r.Xml $lists); Heads = @(Get-HeadingCount $r.Xml $lists) }
+            } else { $r }
         }
         $o = $opened[$key]
         if (-not $o.Ok) { Add-Result FAIL $check "the click failed: $($o.Error)"; continue }
         if ($shown -notmatch '^[\d,.\s]+$' -or $shown -match '[.,]\d{1,2}$' -or $c.Box -match '_(Version|Build|Release|Code|KB)$') { Add-Result PASS $check "'$shown' opened"; continue }
         $n = [int64]($shown -replace '\D', '')
         if ($notRows.ContainsKey("$rn|$($c.Box)")) { Add-Result PASS $check "$n $($notRows["$rn|$($c.Box)"])" }
-        elseif ($o.Counts -contains $n -or ($n -gt 5000 -and $o.Counts -contains 5000)) { Add-Result PASS $check "$n, and the list has $n" }
+        elseif (($o.Counts -contains $n -and (-not $o.Heads -or $o.Heads -contains $n)) -or ($n -gt 5000 -and $o.Counts -contains 5000)) { Add-Result PASS $check "$n, and the list has $n" }
+        elseif ($o.Counts -contains $n) { Add-Result FAIL $check "$n clicked and the list has $n, but its heading says $($o.Heads -join ', ')" }
         else { Add-Result FAIL $check "$n clicked, but the list it opens has $(@($o.Counts | Select-Object -Unique) -join ', ') rows or devices" }
     }
 }

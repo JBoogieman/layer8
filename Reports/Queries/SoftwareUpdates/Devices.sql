@@ -45,7 +45,8 @@ SELECT
          ELSE CONVERT(nvarchar(10), CAST(uss.LastErrorCode AS varbinary(4)), 1) END AS ScanError,
     CASE WHEN cdr.ClientState IS NULL THEN N''
          WHEN cdr.ClientState = 0 THEN N'No' ELSE N'Yes' END AS PendingRestart,
-    (SELECT MAX(loc.DisplayName) FROM dbo.fn_rbac_LocalizedCIProperties_SiteLoc(@UserSIDs) AS loc WHERE loc.CI_ID = TRY_CAST(@UpdateID AS int)) AS PickedUpdate
+    ISNULL((SELECT MAX(loc.DisplayName) FROM dbo.fn_rbac_LocalizedCIProperties_SiteLoc(@UserSIDs) AS loc WHERE loc.CI_ID = TRY_CAST(@UpdateID AS int)),
+           N'Update ' + NULLIF(@UpdateID, N'')) AS PickedUpdate
 FROM dev
 LEFT JOIN upd
     ON upd.ResourceID = dev.ResourceID

@@ -30,6 +30,13 @@
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_layer_diagonal_orange</ImageResourceName>
+          </ImagesDescription>
           <DialogId>Layer8IncrementalCollectionsWizard</DialogId>
         </ActionDescription>
         <ActionDescription Class="AssemblyType" DisplayName="Collection Evaluation Statistics" MnemonicDisplayName="Collection Evaluation Statistics" Description="Show collection evaluation statistics">
@@ -37,6 +44,13 @@
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_timer_blue</ImageResourceName>
+          </ImagesDescription>
           <ActionAssembly>
             <Assembly>Layer8.dll</Assembly>
             <Type>Layer8.CollevalStatisticsDialog</Type>

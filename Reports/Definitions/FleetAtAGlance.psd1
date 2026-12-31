@@ -1,13 +1,14 @@
 # Fleet at a glance: the M1 proof report. Build-Layer8Reports.ps1 turns this into Rdl\Fleet at a glance.rdl.
 @{
     Name        = 'Fleet at a glance'
-    Description = 'Valid client devices in a collection, how many are active, and their Windows builds.'
+    Description = 'How many devices there are, how many are active, and their Windows builds.'
     DataAsOf    = @{ DataSet = 'Summary'; Field = 'NewestHardwareInventory'; Label = 'Newest hardware inventory' }
     DataSets    = @(
         @{
             Name    = 'Summary'
             Query   = 'FleetAtAGlance\Summary.sql'
             Heading = 'Clients'
+            Count   = $false
             Columns = @(
                 @{ Field = 'ValidDevices';  Header = 'Devices';           Format = 'N0';  Width = 1.1 }
                 @{ Field = 'Active';        Header = 'Active';            Format = 'N0';  Width = 1.0 }

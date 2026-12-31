@@ -1,7 +1,11 @@
 # Memory and disk upgrades: devices a cheap part would speed up. Build-Layer8Reports.ps1 turns this into Rdl\Memory and disk upgrades.rdl.
 @{
     Name        = 'Memory and disk upgrades'
-    Description = 'Devices a cheap part would speed up instead of a replacement: too little memory, or running on a spinning disk only, by model, with the sticks fitted now. Inventory doesn''t say whether a slot is free or the memory is soldered on, so check the model before buying. Virtual machines are left out. Click a device name for its one-pager.'
+    Description = 'Devices a cheap part would speed up instead of a replacement: too little memory, or only a spinning disk.'
+    Help        = @(
+        'Inventory doesn''t say whether a slot is free or the memory is soldered on, so check the model before buying.'
+        'Virtual machines are left out.'
+    )
     Parameters  = @(
         @{ Name = 'MinRam'; Prompt = 'Needs memory below'; Default = '16'
            Values = @(@('8', '8 GB'), @('16', '16 GB'), @('32', '32 GB')) }
@@ -45,6 +49,7 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "Any", Fields!NeedsUpgrade.Value, IIf(Parameters!Show.Value = "Memory", Fields!NeedsMemory.Value, IIf(Parameters!Show.Value = "Ssd", Fields!NeedsSsd.Value, IIf(Parameters!Show.Value = "Both", Fields!NeedsBoth.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1)))))'
@@ -53,13 +58,13 @@
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.2
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Upgrade'; Header = 'Upgrade'; Width = 1 }
-                @{ Field = 'MemoryGB'; Header = 'Memory GB'; Format = '0'; Width = 0.65 }
+                @{ Field = 'Upgrade'; Header = 'Upgrade'; Width = 1.15 }
+                @{ Field = 'MemoryGB'; Header = 'Memory GB'; Format = '0'; Width = 0.8 }
                 @{ Field = 'Fitted'; Header = 'Fitted'; Width = 1.3 }
                 @{ Field = 'Disks'; Header = 'Disks'; Width = 1.1 }
                 @{ Field = 'DiskGB'; Header = 'Disk GB'; Format = 'N0'; Width = 0.65 }
-                @{ Field = 'Model'; Header = 'Model'; Width = 1.6 }
-                @{ Field = 'InventoryAt'; Header = 'Inventory'; Format = 'g'; Width = 1 }
+                @{ Field = 'Model'; Header = 'Model'; Width = 1.7 }
+                @{ Field = 'InventoryAt'; Header = 'Inventory'; Format = 'd'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.2; User = $true }
             )
         }

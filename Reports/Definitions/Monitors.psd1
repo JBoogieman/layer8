@@ -1,7 +1,12 @@
 # Monitors: the screens plugged into each device. Build-Layer8Reports.ps1 turns this into Rdl\Monitors.rdl.
 @{
     Name        = 'Monitors'
-    Description = 'The monitors plugged into the devices in the collection when hardware inventory last ran: maker, model, serial number and the year each was made, for counting and replacing them. A laptop away from its desk lists only its own screen. Needs Reports\Inventory\Monitors.mof imported once in Default Client Settings, Hardware Inventory, Set Classes. Nothing runs on the devices.'
+    Description = 'The monitors plugged into these devices: maker, model, serial number and the year each was made.'
+    Setup       = 'Needs Reports\Inventory\Monitors.mof imported once in Default Client Settings, Hardware Inventory, Set Classes. Nothing runs on the devices.'
+    Help        = @(
+        'It is what was plugged in when hardware inventory last ran: a laptop away from its desk lists only its own screen.'
+        'The year is what the monitor says about itself.'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'External'
            Values = @(@('External', 'Monitors only'), @('Two', 'Monitors on devices with two or more'), @('All', 'Built-in laptop screens too')) }
@@ -21,10 +26,10 @@
         }
         @{
             Name      = 'ByModel'
+            List      = $true
             Source    = 'Screens'
             Show      = 'Grouped'
-            Heading   = 'By maker and model, with each serial number'
-            Note      = 'Click a maker, then a model, for its devices. The year is what the monitor says about itself.'
+            Heading   = 'Monitors'
             Filter    = '=IIf(Parameters!Show.Value = "External", Fields!IsExternal.Value, IIf(Parameters!Show.Value = "Two", Fields!IsOneOfTwo.Value, Fields!HasScreen.Value))'
             EmptyText = '=IIf(Sum(Fields!HasScreen.Value, "Screens") > 0, "No monitors, only built-in screens.", "No screens reported. Import Monitors.mof in Default Client Settings > Hardware Inventory > Set Classes, then wait for the next hardware inventory. Virtual machines never report one.")'
             Groups    = @(
@@ -33,6 +38,8 @@
             )
             DetailSort = '=Fields!Device.Value'
             Total     = $true
+            Per       = @{ Field = 'Device'; Rows = 'screens'; Of = 'devices' }
+            TotalLabel= 'All screens'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Maker / monitor / device'; Width = 2.6
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }

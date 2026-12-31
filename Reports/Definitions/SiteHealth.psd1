@@ -1,7 +1,12 @@
 # Site health: components, site systems and the backup. Build-Layer8Reports.ps1 turns this into Rdl\Site health.rdl.
 @{
     Name        = 'Site health'
-    Description = 'What needs a look on the site''s own servers: components with errors or warnings since midnight, site system roles and their disk space, the site backup, and the errors written most in the last 7 days. Covers the whole site. Only people whose ConfigMgr role can read the site see anything here. Component and site system times are the site server''s own.'
+    Description = 'What needs a look on the site''s own servers: components, site systems, disk space, backup and errors.'
+    Help        = @(
+        'It covers the whole site. Only people whose ConfigMgr role can read the site see anything here.'
+        'Component errors are counted since midnight. Component and site system times are the site server''s own.'
+        'Look a message ID up in the console: Monitoring, System Status, Status Message Queries. Details are the values in the message; the site keeps its sentence on the site server, not in the database.'
+    )
     Scope       = 'Site'
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Problems'
@@ -24,27 +29,27 @@
         }
         @{
             Name      = 'List'
+            List      = '=Parameters!Component.Value = ""'
             Source    = 'Parts'
             Heading   = 'Components, site systems and backup'
             Filter    = '=IIf(Parameters!Show.Value = "Problems", IIf(Fields!Level.Value > 0 Or Fields!Status.Value = "Never run", 1, 0), IIf(Parameters!Show.Value = "Critical", Fields!IsCritical.Value, IIf(Parameters!Show.Value = "Warning", Fields!IsWarning.Value, IIf(Parameters!Show.Value = "Components", Fields!IsBadComponent.Value, IIf(Parameters!Show.Value = "Systems", Fields!IsBadSystem.Value, 1)))))'
             EmptyText = 'No problems found, or your ConfigMgr role can''t read the site.'
             Columns   = @(
                 @{ Field = 'Part';      Header = 'Part';          Width = 0.95 }
-                @{ Field = 'Name';      Header = 'Name';          Width = 2.5; Drill = @{ Self = @{ Component = '=Fields!Name.Value'; MessageID = '' }; When = '=Fields!Part.Value = "Component"' } }
+                @{ Field = 'Name';      Header = 'Name';          Width = 1.95; Drill = @{ Self = @{ Component = '=Fields!Name.Value'; MessageID = '' }; When = '=Fields!Part.Value = "Component"' } }
                 @{ Field = 'Server';    Header = 'Server';        Width = 1.4 }
-                @{ Field = 'Status';    Header = 'Status';        Width = 0.75 }
-                @{ Field = 'Problem';   Header = 'What''s wrong'; Width = 1.5 }
-                @{ Field = 'Errors';    Header = 'Errors';        Format = 'N0'; Width = 0.55 }
-                @{ Field = 'Warnings';  Header = 'Warnings';      Format = 'N0'; Width = 0.7 }
-                @{ Field = 'FreeShare'; Header = 'Free';          Format = 'P0'; Width = 0.5 }
-                @{ Field = 'LastSeen';  Header = 'Last seen';     Format = 'g'; Width = 1.1 }
+                @{ Field = 'Status';    Header = 'Status';        Width = 0.75; Tone = @{ Bad = 'Critical'; Warn = 'Warning', 'Never run'; Good = 'OK' } }
+                @{ Field = 'Problem';   Header = 'What''s wrong'; Width = 2 }
+                @{ Field = 'Errors';    Header = 'Errors';        Format = 'N0'; Width = 0.65 }
+                @{ Field = 'Warnings';  Header = 'Warnings';      Format = 'N0'; Width = 0.85 }
+                @{ Field = 'FreeShare'; Header = 'Free';          Format = 'P0'; Width = 0.55 }
+                @{ Field = 'LastSeen';  Header = 'Last seen';     Format = 'd'; Width = 0.9; Hover = 'g' }
             )
         }
         @{
             Name      = 'Errors'
             Query     = 'SiteHealth\Errors.sql'
             Heading   = 'Errors written most, last 7 days'
-            Note      = 'Look a message ID up in the console: Monitoring, System Status, Status Message Queries.'
             EmptyText = 'No errors from the site''s components in the last 7 days, or your role can''t read status messages.'
             Columns   = @(
                 @{ Field = 'Component'; Header = 'Component';  Width = 3.2; Drill = @{ Self = @{ Component = '=Fields!Component.Value'; MessageID = '' } } }
@@ -56,13 +61,14 @@
         }
         @{
             Name      = 'Messages'
+            List      = '=Parameters!Component.Value <> ""'
             Query     = 'SiteHealth\Messages.sql'
             Heading   = '="Errors and warnings, last 7 days" & IIf(Parameters!Component.Value = "", "", ": " & Parameters!Component.Value & IIf(Parameters!MessageID.Value = "", "", ", message " & Parameters!MessageID.Value))'
-            Note      = 'At most the newest 500. Details are the values in the message; the site keeps its sentence on the site server, not in the database.'
+            Note      = 'The newest 500 at most.'
             EmptyText = '=IIf(Parameters!Component.Value = "", "Click a component above to see what it wrote.", "No errors or warnings from this component in the last 7 days.")'
             Columns   = @(
                 @{ Field = 'WrittenAt'; Header = 'When';       Format = 'g'; Width = 1.3 }
-                @{ Field = 'Severity';  Header = 'Level';      Width = 0.7 }
+                @{ Field = 'Severity';  Header = 'Level';      Width = 0.7; Tone = @{ Bad = 'Error'; Warn = 'Warning' } }
                 @{ Field = 'MessageID'; Header = 'Message ID'; Width = 0.9 }
                 @{ Field = 'Server';    Header = 'Server';     Width = 1.5 }
                 @{ Field = 'Details';   Header = 'Details';    Width = 5.5 }

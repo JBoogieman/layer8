@@ -1,7 +1,10 @@
 # Device details: everything listed for one device, one list at a time. Build-Layer8Reports.ps1 turns this into Rdl\Device details.rdl.
 @{
     Name        = 'Device details'
-    Description = 'One device''s lists: its programs, the ones it ran, updates missing and installed, app deployments, services, startup programs, collections and the people who signed in. Pick a list at the top. Click a row for every other device with the same thing.'
+    Description = 'One device''s lists: programs, updates, app deployments, services, startup programs, collections and people.'
+    Help        = @(
+        'Pick a list at the top. A link in a row opens every other device with the same thing.'
+    )
     Scope       = 'Device'
     Parameters  = @(
         @{ Name = 'Part'; Prompt = 'Show'; Default = 'Programs'
@@ -12,7 +15,7 @@
             Name      = 'Programs'
             Query     = 'DeviceDetails\Lists.sql'
             ShowWhen  = @{ Part = 'Programs' }
-            Heading   = '=Parameters!Part.Label & " (" & Format(CountRows("Programs"), "N0") & ")"'
+            Heading   = '=Parameters!Part.Label'
             EmptyText = 'No programs, no hardware inventory yet, or no device by that name that you can see.'
             Columns   = @(
                 @{ Field = 'Name';      Header = 'Program';   Width = 4.4; Drill = @{ Report = 'Installed software'; Params = @{ Software = '="""" & Fields!Name.Value & """"'; Filter = 'Has' } } }
@@ -66,7 +69,7 @@
             Columns   = @(
                 @{ Field = 'Name';   Header = 'App';         Width = 3.4; Drill = @{ Report = 'Application deployments'; Params = @{ CollID = '=Fields!Extra.Value'; AssignmentID = '=Fields!ItemID.Value'; Filter = 'All' } } }
                 @{ Field = 'Detail'; Header = 'Deployed to'; Width = 3.0 }
-                @{ Field = 'Status'; Header = 'State';       Width = 1.8 }
+                @{ Field = 'Status'; Header = 'State';       Width = 1.8; Tone = @{ Bad = 'Failed'; Warn = 'Requirements not met'; Good = 'Installed' } }
             )
         }
         @{

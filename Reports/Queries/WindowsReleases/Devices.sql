@@ -209,7 +209,7 @@ SELECT
              N'Windows (build ' + CAST(c.TargetBuildNo AS nvarchar(10)) + N')') AS TargetRelease,
     c.TargetBuildNo,
     c.UBR,
-    CAST(c.BuildNo AS nvarchar(10)) + N'.' + CAST(c.UBR AS nvarchar(10)) AS FullBuild
+    ISNULL(CAST(c.BuildNo AS nvarchar(10)) + N'.' + CAST(c.UBR AS nvarchar(10)), N'Not reported yet') AS FullBuild
 FROM Classified AS c
 ORDER BY c.Family, c.Generation, c.Device;
 

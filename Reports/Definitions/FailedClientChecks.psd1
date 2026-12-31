@@ -1,7 +1,11 @@
 # Failed client checks: why ConfigMgr clients are unhealthy. Build-Layer8Reports.ps1 turns this into Rdl\Failed client checks.rdl.
 @{
     Name        = 'Failed client checks'
-    Description = 'Why clients are unhealthy: each check the ConfigMgr client runs on itself every day, how many devices fail it, the error, and which devices they are. Client health says who is failing, this says why. Click a device name for its one-pager.'
+    Description = 'Why clients are unhealthy: which of the client''s own daily checks fail, with the error, and on which devices.'
+    Help        = @(
+        'Client health says who is failing, this says why.'
+        'The site keeps only each client''s latest run, so a check that failed last week and passes now isn''t here.'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Failed'
            Values = @(@('Failed', 'Failed checks'), @('Fixed', 'Checks that fixed themselves'), @('NoResult', 'Devices with no result'), @('All', 'All devices')) }
@@ -24,7 +28,6 @@
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'Checks that fail'
-            Note      = 'The site keeps only each client''s latest run, so a check that failed last week and passes now isn''t here.'
             Filter    = '=Fields!IsFailed.Value'
             EmptyText = 'No device in this collection fails a client check.'
             Pick      = $true
@@ -41,19 +44,21 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "Failed", Fields!IsFailed.Value, IIf(Parameters!Show.Value = "Fixed", Fields!IsFixed.Value, IIf(Parameters!Show.Value = "NoResult", Fields!IsNoResult.Value, 1)))'
             EmptyText = 'No devices to show for this choice.'
             Picked    = 'ByCheck'
+            Per       = @{ Field = 'Device'; Rows = 'checks'; Of = 'devices' }
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.25
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Activity'; Header = 'Client'; Width = 0.75 }
-                @{ Field = 'CheckName'; Header = 'Check'; Width = 2.45 }
-                @{ Field = 'Outcome'; Header = 'How it ended'; Width = 1.25 }
+                @{ Field = 'Activity'; Header = 'Client'; Width = 0.75; Tone = @{ Warn = 'Inactive' } }
+                @{ Field = 'CheckName'; Header = 'Check'; Width = 2.6 }
+                @{ Field = 'Outcome'; Header = 'How it ended'; Width = 1.45; Tone = @{ Bad = 'Failed', 'Couldn''t be fixed'; Good = 'Fixed itself' } }
                 @{ Field = 'ErrorCode'; Header = 'Error'; Width = 0.85 }
-                @{ Field = 'CheckedAt'; Header = 'Checked'; Format = 'g'; Width = 1.05 }
+                @{ Field = 'CheckedAt'; Header = 'Checked'; Format = 'd'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'ClientVersion'; Header = 'Client version'; Width = 1.05 }
                 @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.15; User = $true }
             )

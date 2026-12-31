@@ -1,7 +1,11 @@
 # Fleet by model: ported from layer8-reports. Build-Layer8Reports.ps1 turns this into Rdl\Fleet by model.rdl.
 @{
     Name        = 'Fleet by model'
-    Description = 'Devices in a collection by model family and generation: how many are in use, unused or not seen, with their Windows release, RAM, C: free space and BIOS. Click a family to open it. In use: someone signed in at it recently. Unused: checks in with the site, but nobody signed in (the ones to reclaim). Not seen: no recent contact. Unknown: no sign-in data from it.'
+    Description = 'How many devices of each model are in use, unused or not seen, with their Windows release, memory, disk and BIOS.'
+    Help        = @(
+        'In use: someone signed in at it recently. Unused: it checks in with the site, but nobody signed in (the ones to reclaim). Not seen: no recent contact.'
+        'Unknown: no sign-in data from it.'
+    )
     Parameters  = @(
         @{ Name = 'IdleDays'; Prompt = 'Recent means the last'; Default = '30'
            Values = @(@('7', '7 days'), @('14', '14 days'), @('30', '30 days'), @('60', '60 days'), @('90', '90 days')) }
@@ -11,6 +15,7 @@
     DataSets    = @(
         @{
             Name      = 'Devices'
+            List      = $true
             Query     = 'FleetByModel\Devices.sql'
             Show      = 'Grouped'
             Heading   = 'By model'
@@ -33,9 +38,9 @@
                 @{ Field = 'Device'; Header = 'Family / model / device'; Width = 2.0
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Key = 'Count';      Header = 'Devices'; Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.6 }
-                @{ Key = 'InUse';      Header = 'In use';  Agg = '=Sum(Fields!IsInUse.Value)'; Detail = '=IIf(Fields!Status.Value = "In use", "Yes", "")'; Width = 0.6 }
-                @{ Key = 'Unused';     Header = 'Unused';  Agg = '=Sum(Fields!IsUnused.Value)'; Detail = '=IIf(Fields!Status.Value = "Unused", "Yes", "")'; Width = 0.6 }
-                @{ Key = 'NotSeen';    Header = 'Not seen'; Agg = '=Sum(Fields!IsNotSeen.Value)'; Detail = '=IIf(Fields!Status.Value = "Not seen", "Yes", "")'; Width = 0.65 }
+                @{ Key = 'InUse';      Header = 'In use';  Agg = '=Sum(Fields!IsInUse.Value)'; Detail = '=IIf(Fields!Status.Value = "In use", "Yes", "")'; Width = 0.6; Format = 'N0' }
+                @{ Key = 'Unused';     Header = 'Unused';  Agg = '=Sum(Fields!IsUnused.Value)'; Detail = '=IIf(Fields!Status.Value = "Unused", "Yes", "")'; Width = 0.6; Format = 'N0' }
+                @{ Key = 'NotSeen';    Header = 'Not seen'; Agg = '=Sum(Fields!IsNotSeen.Value)'; Detail = '=IIf(Fields!Status.Value = "Not seen", "Yes", "")'; Width = 0.65; Format = 'N0' }
                 @{ Field = 'Windows';  Header = 'Windows';  Agg = 'One'; Width = 1.3 }
                 @{ Field = 'RamGB';    Header = 'RAM GB';   Agg = '=IIf(Min(Fields!RamGB.Value) = Max(Fields!RamGB.Value), CStr(Min(Fields!RamGB.Value)), Min(Fields!RamGB.Value) & "-" & Max(Fields!RamGB.Value))'; Width = 0.65 }
                 @{ Field = 'CFreeGB';  Header = 'C: free GB'; Agg = '=IIf(IsNothing(Min(Fields!CFreeGB.Value)), Nothing, "min " & Format(Min(Fields!CFreeGB.Value), "0.0"))'; Format = '0.0'; Width = 0.8 }

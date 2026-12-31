@@ -1,7 +1,11 @@
 # Driver problems: parts Device Manager reports a problem with. Build-Layer8Reports.ps1 turns this into Rdl\Driver problems.rdl.
 @{
     Name        = 'Driver problems'
-    Description = 'Hardware that Device Manager shows with a warning: missing drivers, parts that can''t start or that stopped, on which models, and what to try. By hardware shows which driver to add for which model, so one fix covers them all. Click a device name for its one-pager.'
+    Description = 'Hardware that Device Manager shows with a warning, on which models, and what to try.'
+    Help        = @(
+        'By hardware shows which driver to add for which model, so one fix covers them all.'
+        'Search the hardware ID at the PC maker''s site to find the driver.'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Problems'
            Values = @(@('Problems', 'Parts with a problem'), @('NoDriver', 'Parts with no driver'), @('Off', 'Parts turned off'), @('NoData', 'Devices with no driver data'), @('All', 'All devices')) }
@@ -24,7 +28,6 @@
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'By hardware'
-            Note      = 'Click a part to see which models have it. Search the hardware ID at the PC maker''s site to find the driver.'
             Filter    = '=Fields!IsProblem.Value'
             EmptyText = 'No device in this collection reports a part with a problem.'
             Pick      = $true
@@ -42,20 +45,22 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "Problems", Fields!IsProblem.Value, IIf(Parameters!Show.Value = "NoDriver", Fields!IsNoDriver.Value, IIf(Parameters!Show.Value = "Off", Fields!IsDisabled.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1))))'
             EmptyText = 'No parts to show for this choice.'
             Picked    = 'ByPart'
+            Per       = @{ Field = 'Device'; Rows = 'parts'; Of = 'devices' }
             Columns   = @(
-                @{ Field = 'Device'; Header = 'Device'; Width = 1.2
+                @{ Field = 'Device'; Header = 'Device'; Width = 1.1
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Field = 'Model'; Header = 'Model'; Width = 1.3 }
-                @{ Field = 'PartName'; Header = 'Part'; Width = 1.6 }
+                @{ Field = 'PartName'; Header = 'Part'; Width = 1.5 }
                 @{ Field = 'HardwareId'; Header = 'Hardware ID'; Width = 1.65 }
-                @{ Field = 'Problem'; Header = 'Problem'; Width = 1.5 }
-                @{ Field = 'Fix'; Header = 'What to try'; Width = 1.65 }
-                @{ Field = 'TopUser'; Header = 'Top user'; Width = 0.9; User = $true }
+                @{ Field = 'Problem'; Header = 'Problem'; Width = 1.45; Tone = @{ Bad = 'Can''t start', 'No driver installed', 'Stopped*' } }
+                @{ Field = 'Fix'; Header = 'What to try'; Width = 1.75 }
+                @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.25; User = $true }
             )
             ExtraFields = @('Code', 'InventoryAt')
         }

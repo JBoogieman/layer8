@@ -111,7 +111,10 @@ ELSE IF @Part = N'People'
     WHERE x.ResourceID IN (SELECT p.ResourceID FROM #Pick AS p)
     ORDER BY x.LastConsoleUse0 DESC;
 ELSE
-    SELECT x.DisplayName0 AS Name, x.Version0 AS Detail, MAX(x.Publisher0) AS Extra, MAX(CAST(x.InstallDate0 AS nvarchar(50))) AS Status,
+    SELECT x.DisplayName0 AS Name, x.Version0 AS Detail, MAX(x.Publisher0) AS Extra,
+           -- 20260407, what Windows Installer writes, shows as 2026-04-07; anything else as the program wrote it.
+           CASE WHEN MAX(CAST(x.InstallDate0 AS nvarchar(50))) LIKE N'[12][0-9][0-9][0-9][01][0-9][0-3][0-9]'
+                THEN STUFF(STUFF(MAX(CAST(x.InstallDate0 AS nvarchar(50))), 7, 0, N'-'), 5, 0, N'-') ELSE MAX(CAST(x.InstallDate0 AS nvarchar(50))) END AS Status,
            CAST(NULL AS nvarchar(256)) AS ItemID, CAST(NULL AS datetime) AS At, CAST(NULL AS bigint) AS Number
     FROM dbo.fn_rbac_Add_Remove_Programs(@UserSIDs) AS x
     WHERE x.ResourceID IN (SELECT p.ResourceID FROM #Pick AS p)

@@ -1,7 +1,11 @@
 # Update scan errors: why devices fail to scan for updates. Build-Layer8Reports.ps1 turns this into Rdl\Update scan errors.rdl.
 @{
     Name        = 'Update scan errors'
-    Description = 'Devices whose scan for ConfigMgr updates fails, grouped by error with what it means and what to try, and devices that haven''t scanned in 14 days. A device that can''t scan can''t patch. Empty where updates don''t come from ConfigMgr (plain WSUS, Windows Update or Intune). Click a device name for its one-pager.'
+    Description = 'Devices whose scan for updates fails, with what the error means and what to try.'
+    Help        = @(
+        'A device that can''t scan can''t patch. It also finds devices that haven''t scanned in 14 days.'
+        'Empty where updates don''t come from ConfigMgr (plain WSUS, Windows Update or Intune).'
+    )
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Failed'
            Values = @(@('Failed', 'Scan failed'), @('Old', 'Not scanned in 14 days'), @('NoData', 'No scan data'), @('All', 'All devices')) }
@@ -41,6 +45,7 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Devices'
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "Failed", Fields!IsFailed.Value, IIf(Parameters!Show.Value = "Old", Fields!IsOld.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1)))'
@@ -49,10 +54,10 @@
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.25
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Field = 'Status'; Header = 'Status'; Width = 1.15 }
+                @{ Field = 'Status'; Header = 'Status'; Width = 1.15; Tone = @{ Bad = 'Failed'; Warn = 'Not scanned*', 'Never finished*'; Good = 'Scanned' } }
                 @{ Field = 'ErrorCode'; Header = 'Error'; Width = 0.85 }
                 @{ Field = 'Meaning'; Header = 'What it means'; Width = 2.1 }
-                @{ Field = 'LastScan'; Header = 'Last scan'; Format = 'g'; Width = 1.05 }
+                @{ Field = 'LastScan'; Header = 'Last scan'; Format = 'd'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'ScanState'; Header = 'Last state'; Width = 1.05 }
                 @{ Field = 'Model'; Header = 'Model'; Width = 1.25 }
                 @{ Field = 'TopUser'; Header = 'Top user'; Width = 1.15; User = $true }

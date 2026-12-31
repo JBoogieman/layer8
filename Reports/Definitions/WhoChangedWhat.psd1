@@ -1,7 +1,12 @@
 # Who changed what: changes made in the console, by person. Build-Layer8Reports.ps1 turns this into Rdl\Who changed what.rdl.
 @{
     Name        = 'Who changed what'
-    Description = 'What people created, changed, deployed or deleted in ConfigMgr, newest first, from the site''s own audit messages. Covers the whole site. Changes made by scripts count too, and the site makes a few itself (NT AUTHORITY\SYSTEM). One click in the console can write several messages. A type this report doesn''t know shows its message number. Shows the newest 5,000.'
+    Description = 'What people created, changed, deployed or deleted in ConfigMgr, newest first.'
+    Help        = @(
+        'From the site''s own audit messages, for the whole site: the newest 5,000.'
+        'Changes made by scripts count too, and the site makes a few itself (NT AUTHORITY\SYSTEM). One click in the console can write several messages.'
+        'A type this report doesn''t know shows its message number.'
+    )
     Scope       = 'Site'
     Parameters  = @(
         @{ Name = 'Days'; Prompt = 'Changes in the last'; Default = '7'
@@ -43,19 +48,20 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Changes'
             Heading   = 'Changes, newest first'
             Filter    = '=IIf(Parameters!Show.Value = "Deletes", Fields!IsDelete.Value, IIf(Parameters!Show.Value = "Deployments", Fields!IsDeployment.Value, IIf(Parameters!Show.Value = "Settings", Fields!IsSettings.Value, 1)))'
             EmptyText = 'No changes fit. ConfigMgr shows these only to people whose role can read status messages.'
             Picked    = 'ByPerson'
             Columns   = @(
-                @{ Field = 'ChangedAt'; Header = 'When';       Format = 'g'; Width = 1.2 }
+                @{ Field = 'ChangedAt'; Header = 'When';       Format = 'g'; Width = 1.3 }
                 @{ Field = 'Who';       Header = 'Who';        Width = 1.5 }
-                @{ Field = 'Did';       Header = 'Did';        Width = 0.95 }
+                @{ Field = 'Did';       Header = 'Did';        Width = 0.95; Tone = @{ Bad = 'Deleted' } }
                 @{ Field = 'Kind';      Header = 'To a';       Width = 1.0 }
                 @{ Field = 'Item';      Header = 'Item';       Width = 2.1 }
                 @{ Field = 'Tool';      Header = 'With';       Width = 0.8 }
-                @{ Field = 'Details';   Header = 'The message''s own words'; Width = 2.4 }
+                @{ Field = 'Details';   Header = 'The message''s own words'; Width = 2.35 }
             )
         }
     )

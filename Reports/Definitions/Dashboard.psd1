@@ -1,7 +1,10 @@
 # Dashboard: the page to open first. One query feeds every tile, chart and list. Build-Layer8Reports.ps1 turns this into Rdl\Dashboard.rdl.
 @{
     Name        = 'Dashboard'
-    Description = 'The devices in a collection at a glance: what needs attention today, how Windows 11 is moving, and every other report one click away. Green meets the target, amber is close, red needs work. Click a tile, a bar or a device name for the detail.'
+    Description = 'What needs attention today, how Windows 11 is moving, and every other report one click away.'
+    Help        = @(
+        'Green meets the target, amber is close, red needs work. Up since is the device''s own time.'
+    )
     DataAsOf    = @{ DataSet = 'Page'; Field = 'NewestHardwareInventory'; Label = 'Newest hardware inventory' }
     DataSets    = @(
         @{
@@ -15,11 +18,11 @@
                 @{ Field = 'HealthPercent'; Caption = 'Client health (target 95%)'; Format = '0.0'; Suffix = '%'; Target = 95; Amber = 85
                    Drill = @{ Report = 'Client health'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'Inactive' } } }
                 @{ Field = 'PatchPercent'; Caption = 'Patched (target 95%)'; OfField = 'PatchReporting'; Format = '0.0'; Suffix = '%'; Target = 95; Amber = 85; NoData = 'no ConfigMgr update data'
-                   Drill = @{ Report = 'Software updates'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'All' } } }
+                   Drill = @{ Report = 'Software updates'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'MissingDeployed' } } }
                 @{ Field = 'Windows11Percent'; Caption = 'Windows 11 (target 100%)'; OfField = 'Workstations'; Format = '0.0'; Suffix = '%'; Target = 100; Amber = 90; NoData = 'no workstations'
-                   Drill = @{ Report = 'Windows releases'; Params = @{ CollID = '=Parameters!CollID.Value' } } }
+                   Drill = @{ Report = 'Windows releases'; Params = @{ CollID = '=Parameters!CollID.Value'; Show = 'Windows10' } } }
                 @{ Field = 'BitLockerPercent'; Caption = 'BitLocker on (target 100%)'; OfField = 'BitLockerReporting'; Format = '0.0'; Suffix = '%'; Target = 100; Amber = 90
-                   Drill = @{ Report = 'BitLocker and TPM'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'All' } } }
+                   Drill = @{ Report = 'BitLocker and TPM'; Params = @{ CollID = '=Parameters!CollID.Value'; Filter = 'NotProtected' } } }
                 @{ Field = 'PendingRestart'; Caption = 'Waiting for a restart'; Target = 0; Amber = 50; LowerIsBetter = $true
                    Drill = @{ Report = 'Pending restarts'; Params = @{ CollID = '=Parameters!CollID.Value'; Show = 'Pending' } } }
                 @{ Field = 'LowDisk'; Caption = 'Under 10 GB free on C:'; Target = 0; Amber = 10; LowerIsBetter = $true
@@ -33,7 +36,7 @@
             Source = 'Page'
             Show   = 'Bar'
             Filter = '=IIf(Fields!Section.Value = "Build", 1, 0)'
-            Chart  = @{ Title = 'Devices by Windows build'; Category = '=Fields!Label.Value'; Value = 'Value'
+            Chart  = @{ Title = 'Devices by Windows release'; Category = '=Fields!Label.Value'; Value = 'Value'
                         Drill = @{ Report = 'Windows releases'; Params = @{ CollID = '=Parameters!CollID.Value' } } }
         }
         @{
@@ -70,7 +73,7 @@
                 @{ Field = 'Device'; Header = 'Device'; Width = 2.0
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Field = 'Detail'; Header = 'Status';      Width = 2.5 }
-                @{ Field = 'At';     Header = 'Last active'; Format = 'g'; Width = 1.5 }
+                @{ Field = 'At';     Header = 'Last active'; Format = 'd'; Width = 1.2; Hover = 'g' }
             )
         }
         @{
@@ -96,7 +99,7 @@
                 @{ Field = 'Device'; Header = 'Device'; Width = 2.0
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
                 @{ Field = 'Detail'; Header = 'Why';     Width = 2.5 }
-                @{ Field = 'At';     Header = 'Up since (device time)'; Format = 'g'; Width = 1.5 }
+                @{ Field = 'At';     Header = 'Up since'; Format = 'd'; Width = 1.2; Hover = 'g' }
             )
         }
         @{

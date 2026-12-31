@@ -30,6 +30,13 @@
             <string>DefaultHomeTab</string>
             <string>ContextMenu</string>
           </ShowOn>
+          <ImagesDescription>
+            <ResourceAssembly>
+              <Assembly>Layer8.dll</Assembly>
+              <Type>Layer8.Properties.Resources.resources</Type>
+            </ResourceAssembly>
+            <ImageResourceName>menu_box_search_orange</ImageResourceName>
+          </ImagesDescription>
           <DialogId>Layer8DriverLegacyPackageImportWizard</DialogId>
         </ActionDescription>
         <ActionDescription NamespaceGuid="B28AE9E9-01CF-4537-96A5-308CE406BBE0" Class="None" />

@@ -1,7 +1,12 @@
 # Slow collections: which cost the site the most time. Build-Layer8Reports.ps1 turns this into Rdl\Slow collections.rdl.
 @{
     Name        = 'Slow collections'
-    Description = 'How long the site takes to work out each collection''s members, and what would make it cheaper. Covers the whole site. Times are from each collection''s last run and move with how busy the site is. Incremental ones are checked every few minutes, so Microsoft advises about 200 at most. Lists the collections your role can see.'
+    Description = 'How long the site takes to work out each collection''s members, and what would make it cheaper.'
+    Help        = @(
+        'Times are from each collection''s last run and move with how busy the site is.'
+        'Incremental ones are checked every few minutes, so Microsoft advises about 200 at most.'
+        'It covers the whole site and lists the collections your role can see.'
+    )
     Scope       = 'Site'
     Parameters  = @(
         @{ Name = 'Seconds'; Prompt = 'Slow means'; Default = '10'
@@ -24,21 +29,22 @@
         }
         @{
             Name      = 'List'
+            List      = $true
             Source    = 'Collections'
             Heading   = 'Collections, slowest first'
             Filter    = '=IIf(Parameters!Show.Value = "Slow", Fields!IsSlow.Value, IIf(Parameters!Show.Value = "Inc", Fields!IsInc.Value, IIf(Parameters!Show.Value = "Idle", Fields!IsIdleInc.Value, IIf(Parameters!Show.Value = "Advice", IIf(Fields!Advice.Value = "" Or Fields!Advice.Value = "ConfigMgr''s own", 0, 1), 1))))'
             EmptyText = 'No collection fits.'
             Columns   = @(
-                @{ Field = 'CollectionName'; Header = 'Collection';       Width = 1.9; Drill = @{ Report = 'Client health'; When = '=Fields!Kind.Value = "Devices"'; Params = @{ CollID = '=Fields!CollectionID.Value'; Filter = 'All' } } }
-                @{ Field = 'CollectionID';   Header = 'ID';               Width = 0.8 }
+                @{ Field = 'CollectionName'; Header = 'Collection';       Width = 1.6; Drill = @{ Report = 'Client health'; When = '=Fields!Kind.Value = "Devices" And Fields!Members.Value > 0'; Params = @{ CollID = '=Fields!CollectionID.Value'; Filter = 'All' } } }
+                @{ Field = 'CollectionID';   Header = 'ID';               Width = 0.75 }
                 @{ Field = 'Kind';           Header = 'Of';               Width = 0.65 }
-                @{ Field = 'Members';        Header = 'Members';          Format = 'N0'; Width = 0.7 }
-                @{ Field = 'FullSeconds';    Header = 'Full, seconds';    Format = 'N1'; Width = 0.7 }
-                @{ Field = 'IncSeconds';     Header = 'Incremental, seconds'; Format = 'N1'; Width = 0.85 }
-                @{ Field = 'Updates';        Header = 'Updates by';       Width = 0.95 }
-                @{ Field = 'LimitedTo';      Header = 'Limited to';       Width = 1.1 }
-                @{ Field = 'LastChange';     Header = 'Members changed';  Format = 'd'; Width = 0.75 }
-                @{ Field = 'Advice';         Header = 'What to do';       Width = 1.6 }
+                @{ Field = 'Members';        Header = 'Members';          Format = 'N0'; Width = 0.85 }
+                @{ Field = 'FullSeconds';    Header = 'Full, seconds';    Format = 'N1'; Width = 0.75 }
+                @{ Field = 'IncSeconds';     Header = 'Incremental, seconds'; Format = 'N1'; Width = 1.05 }
+                @{ Field = 'Updates';        Header = 'Updates by';       Width = 0.85 }
+                @{ Field = 'LimitedTo';      Header = 'Limited to';       Width = 0.95 }
+                @{ Field = 'LastChange';     Header = 'Members changed';  Format = 'd'; Width = 0.85 }
+                @{ Field = 'Advice';         Header = 'What to do';       Width = 1.7 }
             )
         }
     )
