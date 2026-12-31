@@ -92,16 +92,16 @@
             Filter    = '=IIf(Fields!Section.Value <> "Session", 0, IIf(Parameters!Show.Value = "Sessions", Fields!IsSession.Value, IIf(Parameters!Show.Value = "Now", Fields!IsNow.Value, IIf(Parameters!Show.Value = "NoEnd", Fields!IsNoEnd.Value, IIf(Parameters!Show.Value = "Failed", Fields!IsFailed.Value, 1)))))'
             EmptyText = 'Nothing fits these choices. If the whole report is empty, your role may not be allowed to read status messages.'
             Columns   = @(
-                @{ Field = 'EventAt';      Header = 'When';       Format = 'g'; Width = 1.35 }
-                @{ Field = 'EndedAt';      Header = 'Ended';      Format = 'g'; Width = 1.35 }
+                @{ Field = 'EventAt';      Header = 'When';       Format = 'g'; Width = 1.3 }
+                @{ Field = 'EndedAt';      Header = 'Ended';      Format = 't'; Width = 0.75 }
                 @{ Field = 'Length';       Header = 'Length';     Width = 0.85 }
-                @{ Field = 'Who';          Header = 'Who';        Width = 1.3 }
-                @{ Field = 'FromComputer'; Header = 'From';       Width = 1.0 }
-                @{ Field = 'Device';       Header = 'Device';     Width = 1.0
+                @{ Field = 'Who';          Header = 'Who';        Width = 1.35 }
+                @{ Field = 'FromComputer'; Header = 'From';       Width = 1.3 }
+                @{ Field = 'Device';       Header = 'Device';     Width = 1.3
                    Drill = @{ Report = 'Device one-pager'; When = '=Not IsNothing(Fields!SiteName.Value)'; Params = @{ DeviceName = '=Fields!SiteName.Value' } } }
-                @{ Field = 'Result';       Header = 'Result';     Width = 1.3; Tone = @{ Bad = 'Failed*'; Warn = 'No end recorded', 'May still be connected', 'Under 30 s*' } }
-                @{ Field = 'LastUser';     Header = 'Last user';  Width = 1.15 }
-                @{ Field = 'OnlineNow';    Header = 'Online now'; Width = 0.7 }
+                @{ Field = 'Result';       Header = 'Result';     Width = 1.15; Tone = @{ Bad = 'Failed*'; Warn = 'No end recorded', 'May still be connected', 'Under 30 s*' } }
+                @{ Field = 'LastUser';     Header = 'Last user';  Width = 1.35 }
+                @{ Field = 'OnlineNow';    Header = 'Online now'; Width = 0.65 }
             )
         }
     )
