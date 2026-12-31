@@ -78,7 +78,7 @@ SELECT i.RecordID, i.Time AS EventTime, i.Who, i.FromComputer, i.Device,
        CASE WHEN i.Kind = 'S' AND i.NextKind = 'E' THEN i.NextTime WHEN i.Kind = 'E' THEN i.Time END AS EndTime,
        CASE WHEN i.Kind = 'F' THEN CASE WHEN i.MessageID = 30086 THEN N'Failed: not allowed' ELSE N'Failed to connect' END
             WHEN i.Kind = 'E' THEN N'Ended, start not recorded'
-            WHEN i.NextKind = 'E' THEN CASE WHEN DATEDIFF(SECOND, i.Time, i.NextTime) < 30 THEN N'Under 30 s, maybe refused' ELSE N'Ended' END
+            WHEN i.NextKind = 'E' THEN CASE WHEN DATEDIFF_BIG(MILLISECOND, i.Time, i.NextTime) < 30000 THEN N'Under 30 s, maybe refused' ELSE N'Ended' END
             WHEN i.NewerTime IS NULL AND i.Time >= DATEADD(HOUR, -12, GETUTCDATE()) THEN N'May still be connected'
             ELSE N'No end recorded' END AS Result
 INTO #Rows
@@ -155,11 +155,11 @@ FROM (
            DATEADD(MINUTE, tz.Offset, f.EventTime) AS EventAt,
            DATEADD(MINUTE, tz.Offset, f.StartTime) AS StartedAt,
            DATEADD(MINUTE, tz.Offset, f.EndTime) AS EndedAt,
-           DATEDIFF(SECOND, f.StartTime, f.EndTime) / 60.0 AS Minutes,
-           CASE WHEN f.StartTime IS NULL OR f.EndTime IS NULL THEN NULL
-                WHEN DATEDIFF(SECOND, f.StartTime, f.EndTime) < 60 THEN CONCAT(DATEDIFF(SECOND, f.StartTime, f.EndTime), N' s')
-                WHEN DATEDIFF(SECOND, f.StartTime, f.EndTime) < 3600 THEN CONCAT(DATEDIFF(SECOND, f.StartTime, f.EndTime) / 60, N' min')
-                ELSE CONCAT(DATEDIFF(SECOND, f.StartTime, f.EndTime) / 3600, N' h ', DATEDIFF(SECOND, f.StartTime, f.EndTime) % 3600 / 60, N' min') END AS Length,
+           l.Seconds / 60.0 AS Minutes,
+           CASE WHEN l.Seconds IS NULL THEN NULL
+                WHEN l.Seconds < 60 THEN CONCAT(l.Seconds, N' s')
+                WHEN l.Seconds < 3600 THEN CONCAT(l.Seconds / 60, N' min ', l.Seconds % 60, N' s')
+                ELSE CONCAT(l.Seconds / 3600, N' h ', l.Seconds % 3600 / 60, N' min') END AS Length,
            f.Who, f.FromComputer, f.Device, f.Result, d.Name AS SiteName, d.LastUser, mn.Model,
            CASE WHEN o.IsOnline = 1 THEN N'Online' WHEN o.IsOnline = 0 THEN N'Offline' END AS OnlineNow,
            CASE WHEN f.Result LIKE N'Failed%' THEN 0 ELSE 1 END AS IsSession,
@@ -169,6 +169,8 @@ FROM (
            -DATEDIFF_BIG(SECOND, '2000-01-01T00:00:00', f.EventTime) AS Place, f.RecordID
     FROM #Found AS f
     CROSS JOIN (SELECT DATEDIFF(MINUTE, GETUTCDATE(), GETDATE()) AS Offset) AS tz
+    -- Whole seconds, rounded down from milliseconds: DATEDIFF in seconds counts clock ticks, up to one too many.
+    CROSS APPLY (SELECT DATEDIFF_BIG(MILLISECOND, f.StartTime, f.EndTime) / 1000 AS Seconds) AS l
     LEFT JOIN #Devices AS d ON d.Name = f.ShortName
     LEFT JOIN #Models AS mn ON mn.ResourceID = d.ResourceID
     LEFT JOIN #Online AS o ON o.ResourceID = d.ResourceID
