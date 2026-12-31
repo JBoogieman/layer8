@@ -14,10 +14,11 @@ Where Layer8 might go next. These are ideas, not promises: Layer8 is built in sp
 
 Nothing is picked for the next release yet: the ideas below are the candidates.
 
-The last release, [1.8.0](https://github.com/JBoogieman/layer8/releases/tag/v1.8.0), was about reading the [reports](../Reports/README.md):
+The last release, [1.8.0](https://github.com/JBoogieman/layer8/releases/tag/v1.8.0), made the [reports](../Reports/README.md) easier to read and the menus easier to scan:
 
 - **Click a number and its list opens at the top,** with what you clicked and how many in its heading.
-- **Easier to read:** a short intro, dates on one line, colour on the words that need action, lists you can sort.
+- **Easier to read:** a short intro, dates on one line, color on the words that need action, lists you can sort.
+- **An icon for every action** in the Layer8 menus: the shape says which one, the color what kind.
 - **Remote control sessions:** who connected to which device with ConfigMgr remote control, when, for how long, and what failed.
 - **Shared computers, licences and people:** more in Users and devices and Software usage, for sites that lost the Asset Intelligence reports in 2609.
 
