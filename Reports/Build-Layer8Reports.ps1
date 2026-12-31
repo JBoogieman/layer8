@@ -880,6 +880,15 @@ function Build-Report {
         if (-not $isChart) { $top += $after }
     }
     if ($null -ne $chartLeft) { $top += $chartHeight }
+    $bodyHeight = $top + 0.2
+    if ($def.ContainsKey('OnePage') -and $def.OnePage) {
+        # OnePage = $true: it prints on one sheet. The body ends where the last box does, and a table can get a few rows
+        # more than the one it's drawn with (a second and a third disk).
+        $x = [xml]('<b xmlns:rd="rd">' + ($body -join '') + '</b>')
+        $bodyHeight = [math]::Round(($x.DocumentElement.ChildNodes | ForEach-Object { [double]("$($_.Top)" -replace 'in$') + [double]("$($_.Height)" -replace 'in$') } | Measure-Object -Maximum).Maximum, 3)
+        $room = 8.5 - 2 * 0.5 - 0.35
+        if ($bodyHeight + 0.5 -gt $room) { throw "$($def.Name) is $bodyHeight in high; with two more table rows it needs $room in or less to print on one page." }
+    }
     # A part's text can read another dataset too (EmptyText does): First(Fields!X.Value, "Set") is Set's field.
     $noteRefs += @([regex]::Matches(($body -join ''), 'Fields!(\w+)\.Value,\s*&quot;(\w+)&quot;') | Where-Object { $setFields.ContainsKey($_.Groups[2].Value) })
     foreach ($m in $noteRefs) { $setFields[$m.Groups[2].Value] = @($setFields[$m.Groups[2].Value]) + $m.Groups[1].Value }
@@ -932,7 +941,7 @@ $($sets -join "`r`n")
 </DataSets>
 <ReportSections><ReportSection><Body><ReportItems>
 $body
-</ReportItems><Height>$($top + 0.2)in</Height><Style /></Body><Width>$($maxWidth)in</Width><Page><PageFooter><Height>0.35in</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage><ReportItems>$footer</ReportItems><Style /></PageFooter><PageHeight>8.5in</PageHeight><PageWidth>11in</PageWidth><InteractiveHeight>$($webPageHeight)in</InteractiveHeight><InteractiveWidth>11in</InteractiveWidth><LeftMargin>0.5in</LeftMargin><RightMargin>0.5in</RightMargin><TopMargin>0.5in</TopMargin><BottomMargin>0.5in</BottomMargin><Style /></Page></ReportSection></ReportSections>
+</ReportItems><Height>$($bodyHeight)in</Height><Style /></Body><Width>$($maxWidth)in</Width><Page><PageFooter><Height>0.35in</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage><ReportItems>$footer</ReportItems><Style /></PageFooter><PageHeight>8.5in</PageHeight><PageWidth>11in</PageWidth><InteractiveHeight>$($webPageHeight)in</InteractiveHeight><InteractiveWidth>11in</InteractiveWidth><LeftMargin>0.5in</LeftMargin><RightMargin>0.5in</RightMargin><TopMargin>0.5in</TopMargin><BottomMargin>0.5in</BottomMargin><Style /></Page></ReportSection></ReportSections>
 $params
 <CodeModules><CodeModule>SrsResources, culture=neutral</CodeModule></CodeModules>
 <Language>=User!Language</Language>

@@ -3,13 +3,13 @@
     Name        = 'Device one-pager'
     Description = 'Everything ConfigMgr knows about one device, on one page.'
     Scope       = 'Device'
+    OnePage     = $true
     DataAsOf    = @{ DataSet = 'Identity'; Field = 'LastHardwareInventory'; Label = 'Last hardware inventory' }
     DataSets    = @(
         @{
             Name       = 'Identity'
             Query      = 'DeviceOnePager\Identity.sql'
             Show       = 'Properties'
-            Heading    = 'Device'
             EmptyText  = 'No device by that name that you can see. Check the spelling, or ask for access to a collection it is in.'
             Properties = @(
                 @{ Field = 'Device';           Label = 'Name' }
