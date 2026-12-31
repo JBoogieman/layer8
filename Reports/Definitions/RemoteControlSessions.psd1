@@ -7,6 +7,7 @@
         'Only ConfigMgr''s own remote control is recorded. Remote Desktop, Remote Assistance and other tools don''t write these messages.'
         'May still be connected: started in the last 12 hours, with no end message and nothing newer from that person to that device. No end recorded: older than that, or a newer one followed; a viewer that crashed can leave it. Neither has a length.'
         'Not recorded: whether the person at the device agreed, whether anyone was there, and what was done. A refused request looks like a very short session, so one under 30 seconds says maybe refused. The length starts before the person is asked.'
+        'A failed attempt is recorded when its window is closed, so its time can be later than the attempt, and one with its window still open doesn''t show yet.'
         'Last user and Online now are the device''s state today, not at the time of the session. They''re blank for a device your role can''t see, or one that was typed as an address.'
     )
     Scope       = 'Site'
@@ -89,7 +90,7 @@
             Picked    = @('ByPerson', 'ByDevice')
             Heading   = 'Connections, newest first'
             Filter    = '=IIf(Fields!Section.Value <> "Session", 0, IIf(Parameters!Show.Value = "Sessions", Fields!IsSession.Value, IIf(Parameters!Show.Value = "Now", Fields!IsNow.Value, IIf(Parameters!Show.Value = "NoEnd", Fields!IsNoEnd.Value, IIf(Parameters!Show.Value = "Failed", Fields!IsFailed.Value, 1)))))'
-            EmptyText = 'Nothing fits. ConfigMgr shows this only to people whose role can read status messages.'
+            EmptyText = 'Nothing fits these choices. If the whole report is empty, your role may not be allowed to read status messages.'
             Columns   = @(
                 @{ Field = 'EventAt';      Header = 'When';       Format = 'g'; Width = 1.35 }
                 @{ Field = 'EndedAt';      Header = 'Ended';      Format = 'g'; Width = 1.35 }
