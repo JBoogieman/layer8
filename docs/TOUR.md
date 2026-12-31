@@ -161,7 +161,7 @@ The [Layer8 reports](../Reports/README.md) are optional and installed apart from
 
 Anything blue and underlined in a report opens the list behind it.
 
-![The Dashboard report: eight tiles from devices to not seen in 30 days, then charts of Windows builds and client status](images/reports-dashboard.png)
+![The Dashboard report: eight tiles from devices to not seen in 30 days, then charts of Windows releases and client status](images/reports-dashboard.png)
 
 ## Collections
 
