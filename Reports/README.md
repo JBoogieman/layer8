@@ -33,7 +33,6 @@ Free SSRS reports for Configuration Manager, built only on the site database's o
 | Key services off | Services that Windows, security and ConfigMgr need but are disabled, what stops working, and which devices. | default hardware inventory |
 | Out of support | Windows, Office, SQL Server and ConfigMgr clients past or near the end of Microsoft support, with dates. | default hardware inventory |
 | Software sprawl | Programs with many versions, on only a few devices, or new in the last 30 days. | default hardware inventory |
-| Exploited vulnerabilities | Security flaws attackers are known to use (CISA's list) that are open on your devices: what to update, which flaws, and which devices, for Windows and 15 programs such as Chrome, Firefox and Acrobat. No scanner needed and nothing goes online: the list is inside the report, shows its date, and [a new one comes with each release](#exploited-vulnerabilities). | default |
 | Browsers | Browsers installed, how far behind, which is the default and which people use. | default hardware inventory |
 | Office add-ins | Office add-ins that crash, fail or load slowly, and where people open files with macros. | default hardware inventory |
 | Windows apps | Store apps, the consumer ones many organisations remove, and which devices and people have them. | default hardware inventory |
@@ -120,62 +119,6 @@ Nothing replaces these: the volume licence ledger (Licence 01A to 01D, 14A, 14B:
 (05A), processor counts (06A, 06B), software families and categories (Software 02A to 02C, 03A: the catalog behind them no
 longer updates), browser helper objects (05A to 05C: Internet Explorer), custom labels (10A to 12A) and software ID tags
 (14A to 14C).
-
-## Exploited vulnerabilities
-
-The report compares two things ConfigMgr already collects, the Windows build (heartbeat discovery) and program versions (hardware inventory), with the versions that fix each flaw on [CISA's list](https://www.cisa.gov/known-exploited-vulnerabilities-catalog). It isn't a vulnerability scanner:
-
-- It names the products it checks, and says nothing about any other. Office, .NET and Defender are out because their public records don't give a version inventory can be compared with.
-- It goes by the last heartbeat and inventory, so a device patched since then still shows.
-- Windows releases that get no more fixes have their own number: there's no build that would close anything on them.
-- Edge counts are at least: Google's records give Chrome's version only, so an Edge on the same major version as the fix isn't counted. A hotpatched Windows can look behind, because hotpatches have lower build numbers.
-- The list has a date, and the report says so in capitals once it's more than 35 days old.
-
-To refresh the list yourself, on a PC with internet and the whole repository: `.\tools\Update-ExploitedList.ps1`, then `.\Reports\Build-Layer8Reports.ps1`, then deploy.
-
-## Scan action plan
-
-`New-ScanPlan.ps1` turns the CSV your security team exports from Tenable (Vulnerability Management, Nessus or Security
-Center) into a plan. A script, not a report, because the scan isn't in the site database. It's read-only: it changes
-nothing on the site and sends nothing anywhere.
-
-```powershell
-.\Reports\New-ScanPlan.ps1 -Csv C:\Scans\weekly.csv -SiteServer <your site server>
-```
-
-What you get, in **Documents\Scan plans**, a folder per run:
-
-- **Scan action plan.html**: one line per fix, worst first. Ten "Google Chrome < x" findings are one fix. Known exploited
-  flaws past their date come first.
-- **plan.csv** and **devices.csv**: the same for Excel, with every device's answer.
-- **Device lists**: the device names for each step, one per line, to paste wherever you add devices from a list.
-
-| Action | Means |
-|---|---|
-| Deploy | The site has an application, package or update that's new enough, and these devices aren't targeted (or it's only Available) |
-| Retry | It's deployed and fails; the plan has the error codes |
-| Wait | Deployed and not installed yet, or installed and waiting for inventory |
-| Package it | The site has nothing that new; it names the newest it has |
-| Look | A copy in somebody's own profile, or one inventory doesn't show |
-| Windows update, Office update | Comes with the monthly updates |
-| Replace it | No longer supported, so no fix is coming |
-| Setting | A registry, protocol or certificate finding; it needs a person |
-| Can't reach | Not in ConfigMgr, no client, or a client that stopped reporting |
-| Looks fixed | Inventory already has the fixed version: ask for a rescan |
-
-**Every week:** give `-Csv` the folder the file lands in. It takes the newest, shows what's new, still open and gone since
-the last one, and says so when the file is over 8 days old. Add `-InstallTask` to have it run by itself; it asks first,
-and runs as you while you're signed in.
-
-**If it can't tell which column has the device's name**, it lists the columns it found; name the right one with
-`-HostColumn`. Devices are matched by name, so a scan that only has IP addresses comes out as Can't reach.
-
-**What it can't know:** a version is only as fresh as the device's last hardware inventory. For packages and updates it
-says the site has one, not who got it. A program it has no rule for is matched by the name in the finding; the rules are
-in `ScanPlan\scan-rules.json`, and you can add your own.
-
-**Keep it private.** The scan and the plan list every weak spot of every device. Don't put them in a ticket, a chat or a
-shared folder everybody can read.
 
 ## Battery wear
 
