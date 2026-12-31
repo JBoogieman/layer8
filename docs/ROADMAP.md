@@ -14,13 +14,14 @@ Where Layer8 might go next. These are ideas, not promises: Layer8 is built in sp
 
 Nothing is picked for the next release yet: the ideas below are the candidates.
 
-The last release, [1.7.0](https://github.com/JBoogieman/layer8/releases/tag/v1.7.0), was about the [reports](../Reports/README.md):
+The last release, [1.8.0](https://github.com/JBoogieman/layer8/releases/tag/v1.8.0), was about reading the [reports](../Reports/README.md):
 
-- **60 reports, up from 15:** a Dashboard to open first, then devices, software, security, updates and the site itself.
-- **Click in:** a number, program, model or person opens the list behind it, down to one device and everything on it.
-- **Layer8 > Reports** opens the Dashboard and Pending restarts on a collection, and Device details on a device.
+- **Click a number and its list opens at the top,** with what you clicked and how many in its heading.
+- **Easier to read:** a short intro, dates on one line, colour on the words that need action, lists you can sort.
+- **Remote control sessions:** who connected to which device with ConfigMgr remote control, when, for how long, and what failed.
+- **Shared computers, licences and people:** more in Users and devices and Software usage, for sites that lost the Asset Intelligence reports in 2609.
 
-Before that, [1.6.0](https://github.com/JBoogieman/layer8/releases/tag/v1.6.0) brought the first 15 reports (the separate layer8-reports project, moved in and rebuilt) and the menu that opens them. [1.5.0](https://github.com/JBoogieman/layer8/releases/tag/v1.5.0): Deployment Status, Why Isn't It Installed?, Install Application on many devices, scheduled restarts, Warranty, Free Up Space, new System Information tabs, and Dell's .exe driver packs. [1.3.0](https://github.com/JBoogieman/layer8/releases/tag/v1.3.0): Why Isn't It Patched?, Recent Sign-ins, tidier menus, and List Missing Updates and the Software Updates Compliance tab counting updates deployed without a group.
+Before that, [1.7.0](https://github.com/JBoogieman/layer8/releases/tag/v1.7.0) took the reports from 15 to 60, with a Dashboard to open first and a list behind every number. [1.6.0](https://github.com/JBoogieman/layer8/releases/tag/v1.6.0) brought the first 15 reports (the separate layer8-reports project, moved in and rebuilt) and the menu that opens them. [1.5.0](https://github.com/JBoogieman/layer8/releases/tag/v1.5.0): Deployment Status, Why Isn't It Installed?, Install Application on many devices, scheduled restarts, Warranty, Free Up Space, new System Information tabs, and Dell's .exe driver packs. [1.3.0](https://github.com/JBoogieman/layer8/releases/tag/v1.3.0): Why Isn't It Patched?, Recent Sign-ins, tidier menus, and List Missing Updates and the Software Updates Compliance tab counting updates deployed without a group.
 
 ## Soon-ish
 
