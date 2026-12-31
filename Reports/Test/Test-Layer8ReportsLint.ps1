@@ -241,6 +241,14 @@ function Test-RdlFile([string]$Path) {
         $high = [double]($t.SelectSingleNode('r:Height', $ns).InnerText -replace 'in$')
         if ([math]::Abs($high - $rowsHigh) -gt 0.001) { $bad += "R16 $($t.GetAttribute('Name')) is $high in high and its rows are $rowsHigh in" }
     }
+    # R18: nothing sticks out of the paper. A box a hair too wide prints on a page of its own.
+    $in = { param($Node, $What) $v = $Node.SelectSingleNode("r:$What", $ns); if ($v) { [double]($v.InnerText -replace 'in$') } else { 0.0 } }
+    $page = $x.SelectSingleNode('//r:ReportSection/r:Page', $ns)
+    $room = (& $in $page 'PageWidth') - (& $in $page 'LeftMargin') - (& $in $page 'RightMargin')
+    foreach ($item in $x.SelectNodes('//r:Body/r:ReportItems/*', $ns)) {
+        $right = (& $in $item 'Left') + (& $in $item 'Width')
+        if ($right -gt $room + 0.0001) { $bad += "R18 $($item.GetAttribute('Name')) ends at $right in and the page is $room in wide" }
+    }
     $footer = $x.SelectSingleNode("//r:PageFooter//r:Textbox[@Name='Footer']", $ns)
     if (-not $footer -or $footer.InnerText -notmatch 'Layer8 ') { $bad += 'R06 footer with the Layer8 version missing' }
     ,$bad
@@ -302,6 +310,7 @@ if ($SelfTest) {
             @{ Rule = 'R15'; What = 'a click that leaves the list where it was'; Sample = 'Windows releases'; From = '<Parameter Name="View"><Value>List</Value></Parameter>'; To = '' }
             @{ Rule = 'R15'; What = 'no way back to the full report'; Sample = 'Windows releases'; From = '<Parameter Name="View"><Value></Value></Parameter>'; To = '<Parameter Name="View"><Value>List</Value></Parameter>' }
             @{ Rule = 'R16'; What = 'a table higher than its rows'; From = '<Height>0.5in</Height>'; To = '<Height>0.9in</Height>' }
+            @{ Rule = 'R18'; What = 'a box wider than the paper'; From = '<Left>0in</Left><Height>0.4in</Height><Width>10in</Width>'; To = '<Left>0in</Left><Height>0.4in</Height><Width>10.001in</Width>' }
             @{ Rule = 'R17'; What = 'a device report''s click on a collection the user may not see'; Sample = 'Device details'; From = '=First(Fields!CollectionID.Value, &quot;LinkCollection&quot;)</Value>'; To = '=Parameters!FromColl.Value</Value>' }
         )
         $tmp = Join-Path $rdlDir ('l8lint-selftest-' + [guid]::NewGuid().ToString('N') + '.rdl')

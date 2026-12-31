@@ -502,7 +502,8 @@ function New-Tiles {
     $tiles = @($DataSet.Tiles)
     $gap = 0.1
     $perRow = if ($DataSet.ContainsKey('PerRow')) { [int]$DataSet.PerRow } else { $tiles.Count }
-    $w = [math]::Round(($bodyWidth - $gap * ($perRow - 1)) / $perRow, 3)
+    # Rounded down: three tiles of 3.267 end a hair past the page, and the last one then prints on a page of its own.
+    $w = [math]::Floor(($bodyWidth - $gap * ($perRow - 1)) / $perRow * 1000) / 1000
     $rowTop = $Top
     $xml = ''; $fields = @(); $i = 0
     foreach ($t in $tiles) {
@@ -823,6 +824,9 @@ function Build-Report {
         if (-not $backBar -and $d.ContainsKey('List')) { $body += New-BackBar $top; $top += 0.25; $backBar = $true }
         # Everything from a heading to the end of its table touches, and the space sits inside the heading: hidden parts leave no gap.
         $hide = if ($show -in 'Table', 'Grouped', 'Properties') { Get-Hidden $d } else { '' }
+        # Together = $true: a short table that prints on one page with its heading. They share a rectangle, placed from its own top.
+        $together = $d.ContainsKey('Together') -and $d.Together
+        if ($together) { $outside = $body; $outsideTop = $top; $body = ''; $top = 0.0 }
         if ($hasHeading) {
             $body += New-Textbox -Name "head_$($d.Name)" -Value (Get-Heading $d $isList @($picked) "$sql") -Top $top -Left 0 -Width $bodyWidth -Height 0.42 -Above 11 -Size '11pt' -Weight 'Bold' -Hidden $hide
             $top += 0.42
@@ -856,6 +860,11 @@ function Build-Report {
             default      { throw "$($def.Name): dataset $($d.Name) has an unknown Show '$show'." }
         }
         $after = if ($show -in 'Table', 'Grouped') { $part.Height } else { $part.Height + 0.15 }
+        if ($together) {
+            $high = [math]::Round($top + $part.Height, 3)
+            $part.Xml = "<Rectangle Name=`"keep_$($d.Name)`"><ReportItems>$body$($part.Xml)</ReportItems><KeepTogether>true</KeepTogether><Top>$($outsideTop)in</Top><Left>0in</Left><Height>$($high)in</Height><Width>$($bodyWidth)in</Width>$(if ($hide) { "<Visibility><Hidden>$(X $hide)</Hidden></Visibility>" })<Style /></Rectangle>"
+            $body = $outside; $top = $outsideTop; $after = $high
+        }
         # Wider than the page between its margins, the last columns print on a page of their own (PDF, print, image).
         if ($part.Width -gt $bodyWidth + 0.001) { throw "$($def.Name): dataset $($d.Name) is $($part.Width) in wide; the page holds $bodyWidth in. Narrow its columns." }
         $fields = @($part.Fields)

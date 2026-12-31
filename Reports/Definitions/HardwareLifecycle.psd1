@@ -81,6 +81,7 @@
             Name      = 'Forecast'
             Source    = 'Devices'
             Show      = 'Grouped'
+            Together  = $true
             Heading   = 'Replacement forecast'
             Note      = '="Active devices by when they reach " & First(Fields!ReplaceYearsUsed.Value, "Devices") & " years old." & IIf(IsNothing(First(Fields!PriceUsed.Value, "Devices")), " Type a price per device to see the cost.", "")'
             Filter    = '=Fields!InForecast.Value'
