@@ -109,6 +109,26 @@ foreach ($f in Get-ChildItem -LiteralPath $queryRoot -Recurse -Filter '*.sql' | 
     else { Add-Result PASS $rel 'L*' 'all query rules' }
 }
 
+function Get-FieldScope([string]$Text, [int]$At) {
+    # The dataset an aggregate around a field names as its last argument, or nothing: First(Fields!X.Value, "Set"),
+    # Sum(IIf(Fields!X.Value = 1, 1, 0), "Set"). A name anywhere else isn't a scope.
+    $bare = [regex]::Replace($Text, '"[^"]*"', { param($q) '"' + ('_' * ($q.Length - 2)) + '"' })   # brackets inside text don't count
+    $depth = 0
+    for ($i = $At - 1; $i -ge 0; $i--) {
+        if ($bare[$i] -eq ')') { $depth++; continue }
+        if ($bare[$i] -ne '(') { continue }
+        if ($depth) { $depth--; continue }
+        if ($bare.Substring(0, $i) -notmatch '\b(First|Last|Sum|Count|CountDistinct|Max|Min|Avg)$') { continue }
+        $d = 0
+        for ($j = $i; $j -lt $bare.Length; $j++) {
+            if ($bare[$j] -eq '(') { $d++ } elseif ($bare[$j] -eq ')') { $d--; if (-not $d) { break } }
+        }
+        if ($Text.Substring($i, [math]::Min($j, $Text.Length) - $i) -match ',\s*"([^"]+)"\s*$') { return $Matches[1] }
+        return ''
+    }
+    ''
+}
+
 function Test-RdlFile([string]$Path) {
     $text = [System.IO.File]::ReadAllText($Path)
     try { [xml]$x = $text } catch { return ,@("R01 not valid XML: $($_.Exception.Message)") }
@@ -164,16 +184,15 @@ function Test-RdlFile([string]$Path) {
     }
     # Any expression (values, chart groups and labels, colours, visibility), not just <Value>.
     foreach ($v in $x.SelectNodes("//*[not(*) and contains(text(), 'Fields!')]", $ns)) {
-        # A dataset name counts as the scope only as an aggregate's second argument: First(Fields!X.Value, "Set").
-        foreach ($m in [regex]::Matches($v.InnerText, '(?:\b(First|Last|Sum|Count|CountDistinct|Max|Min|Avg)\(\s*)?Fields!(\w+)\.Value(?:\s*,\s*"([^"]+)"\s*\))?')) {
-            $scope = if ($m.Groups[1].Success) { $m.Groups[3].Value } else { '' }
+        foreach ($m in [regex]::Matches($v.InnerText, 'Fields!(\w+)\.Value')) {
+            $scope = Get-FieldScope $v.InnerText $m.Index
             if (-not $scope) {
                 $t = $v.SelectSingleNode('(ancestor::r:Tablix | ancestor::r:Chart)[last()]/r:DataSetName', $ns)
                 if ($t) { $scope = $t.InnerText }
             }
             if (-not $scope) { $bad += "R10 $($m.Value) has no dataset scope"; continue }
             if (-not $declared.ContainsKey($scope)) { $bad += "R10 $($m.Value): no dataset $scope"; continue }
-            if ($declared[$scope] -notcontains $m.Groups[2].Value) { $bad += "R10 $($m.Value): $scope doesn't declare field $($m.Groups[2].Value)" }
+            if ($declared[$scope] -notcontains $m.Groups[1].Value) { $bad += "R10 $($m.Value): $scope doesn't declare field $($m.Groups[1].Value)" }
         }
     }
     # R11: a drillthrough opens a Layer8 report that's built here, passes only parameters that report has,
@@ -184,14 +203,41 @@ function Test-RdlFile([string]$Path) {
         if ($target -match '^=IIf\(.+, "([^"]+)", Nothing\)$') { $target = $Matches[1] }
         $targetPath = Join-Path (Join-Path $reports 'Rdl') ($target + '.rdl')
         if (-not (Test-Path -LiteralPath $targetPath)) { $bad += "R11 drillthrough to '$target', which isn't a Layer8 report"; continue }
-        [xml]$tx = [System.IO.File]::ReadAllText($targetPath)
-        $tns = New-Object System.Xml.XmlNamespaceManager($tx.NameTable); $tns.AddNamespace('r', $tx.DocumentElement.NamespaceURI)
-        $has = @($tx.SelectNodes('//r:ReportParameters/r:ReportParameter', $tns) | ForEach-Object { $_.GetAttribute('Name') })
+        if (-not $script:targetParams.ContainsKey($target)) {
+            [xml]$tx = [System.IO.File]::ReadAllText($targetPath)
+            $tns = New-Object System.Xml.XmlNamespaceManager($tx.NameTable); $tns.AddNamespace('r', $tx.DocumentElement.NamespaceURI)
+            $script:targetParams[$target] = @($tx.SelectNodes('//r:ReportParameters/r:ReportParameter', $tns) | ForEach-Object { $_.GetAttribute('Name') })
+        }
+        $has = $script:targetParams[$target]
         foreach ($p in $dt.SelectNodes('r:Parameters/r:Parameter', $ns)) {
             $n = $p.GetAttribute('Name')
             if ($n -in 'UserSIDs', 'UserTokenSIDs') { $bad += "R11 drillthrough to '$target' passes $n" }
             elseif ($has -notcontains $n) { $bad += "R11 drillthrough to '$target' passes $n, which it doesn't have" }
         }
+    }
+    # R15: a click opens its list at the top. A report where the other parts step aside for the list (it has a View
+    # parameter) says View = List in every click on itself, has one way back, and has a table that stays.
+    if ($x.SelectSingleNode("//r:ReportParameters/r:ReportParameter[@Name='View']", $ns)) {
+        $self = $x.SelectSingleNode("//r:Textbox[@Name='Title']//r:Value", $ns).InnerText
+        $back = 0
+        foreach ($dt in $x.SelectNodes('//r:Drillthrough', $ns)) {
+            $target = $dt.SelectSingleNode('r:ReportName', $ns).InnerText
+            if ($target -match '^=IIf\(.+, "([^"]+)", Nothing\)$') { $target = $Matches[1] }
+            if ($target -ne $self) { continue }
+            $view = $dt.SelectSingleNode("r:Parameters/r:Parameter[@Name='View']/r:Value", $ns)
+            if ($view -and $view.InnerText -eq '') { $back++ }
+            elseif (-not $view -or $view.InnerText -ne 'List') { $bad += "R15 a click on the report itself doesn't pass View = List: $($dt.ParentNode.ParentNode.ParentNode.ParentNode.GetAttribute('Name'))" }
+        }
+        if ($back -ne 1) { $bad += "R15 $back links go back to the full report; it needs exactly one" }
+        $stay = @($x.SelectNodes('//r:Tablix', $ns) | Where-Object { $h = $_.SelectSingleNode('r:Visibility/r:Hidden', $ns); -not $h -or $h.InnerText -notmatch 'Parameters!View\.Value' })
+        $stayIf = @($x.SelectNodes('//r:Tablix', $ns) | Where-Object { $h = $_.SelectSingleNode('r:Visibility/r:Hidden', $ns); $h -and $h.InnerText -match 'Not \(' })
+        if (-not $stay -and -not $stayIf) { $bad += 'R15 no table stays when a click opens the list' }
+    }
+    # R16: a table is as high as its rows say. Any more and the report server leaves that gap when the table is hidden.
+    foreach ($t in $x.SelectNodes('//r:Tablix', $ns)) {
+        $rowsHigh = 0.0; foreach ($h in $t.SelectNodes('r:TablixBody/r:TablixRows/r:TablixRow/r:Height', $ns)) { $rowsHigh += [double]($h.InnerText -replace 'in$') }
+        $high = [double]($t.SelectSingleNode('r:Height', $ns).InnerText -replace 'in$')
+        if ([math]::Abs($high - $rowsHigh) -gt 0.001) { $bad += "R16 $($t.GetAttribute('Name')) is $high in high and its rows are $rowsHigh in" }
     }
     $footer = $x.SelectSingleNode("//r:PageFooter//r:Textbox[@Name='Footer']", $ns)
     if (-not $footer -or $footer.InnerText -notmatch 'Layer8 ') { $bad += 'R06 footer with the Layer8 version missing' }
@@ -199,11 +245,12 @@ function Test-RdlFile([string]$Path) {
 }
 
 Write-Host "== Reports" -ForegroundColor Cyan
+$script:targetParams = @{}   # each report's parameter names, read once
 foreach ($f in Get-ChildItem -LiteralPath (Join-Path $reports 'Rdl') -Filter '*.rdl' | Sort-Object Name) {
     $name = $f.Name
     $bad = Test-RdlFile $f.FullName
     if ($bad) { foreach ($b in $bad) { Add-Result FAIL $name $b.Substring(0, 3) $b.Substring(4) } }
-    else { Add-Result PASS $name 'R*' 'RBAC parameters, SrsResources, timeouts, data source, footer, declared fields, drillthroughs, SQL rules' }
+    else { Add-Result PASS $name 'R*' 'RBAC parameters, SrsResources, timeouts, data source, footer, declared fields, drillthroughs, list view, SQL rules' }
 }
 
 Write-Host "== Reports match their queries" -ForegroundColor Cyan
@@ -249,7 +296,10 @@ if ($SelfTest) {
             @{ Rule = 'R14'; What = 'quotes lost from a clicked value'; Sample = 'Software usage'; From = '=&quot;&quot;&quot;&quot; &amp; Fields!Person.Value &amp; &quot;&quot;&quot;&quot;'; To = '= &amp; Fields!Person.Value &amp; ' }
             @{ Rule = 'R14'; What = 'a bracket never closed'; Sample = 'Software usage'; From = '=First(Fields!'; To = '=(First(Fields!' }
             @{ Rule = 'R12'; What = 'a declared field the query does not return'; Sample = 'Shared folders'; From = '<Field Name="ShareName">'; To = '<Field Name="NotThere"><DataField>NotThere</DataField></Field><Field Name="ShareName">' }
-            @{ Rule = 'R11'; What = 'a tile or bar drillthrough to a report that does not exist'; Sample = 'Dashboard'; From = '<ReportName>Pending restarts</ReportName>'; To = '<ReportName>Restarts</ReportName>' }
+            @{ Rule = 'R11'; What = 'a tile or bar drillthrough to a report that does not exist'; Sample = 'Dashboard'; From = '&quot;Pending restarts&quot;, Nothing)'; To = '&quot;Restarts&quot;, Nothing)' }
+            @{ Rule = 'R15'; What = 'a click that leaves the list where it was'; Sample = 'Windows releases'; From = '<Parameter Name="View"><Value>List</Value></Parameter>'; To = '' }
+            @{ Rule = 'R15'; What = 'no way back to the full report'; Sample = 'Windows releases'; From = '<Parameter Name="View"><Value></Value></Parameter>'; To = '<Parameter Name="View"><Value>List</Value></Parameter>' }
+            @{ Rule = 'R16'; What = 'a table higher than its rows'; From = '<Height>0.5in</Height>'; To = '<Height>0.9in</Height>' }
         )
         $tmp = Join-Path $rdlDir ('l8lint-selftest-' + [guid]::NewGuid().ToString('N') + '.rdl')
         try {
