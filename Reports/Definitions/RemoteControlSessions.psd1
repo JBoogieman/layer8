@@ -6,7 +6,7 @@
         'From the site''s own audit messages, for the whole site. The site keeps them 180 days unless someone changed that. The newest 50,000 show.'
         'Only ConfigMgr''s own remote control is recorded. Remote Desktop, Remote Assistance and other tools don''t write these messages.'
         'May still be connected: started in the last 12 hours, with no end message and nothing newer from that person to that device. No end recorded: older than that, or a newer one followed; a viewer that crashed can leave it. Neither has a length.'
-        'Not recorded: whether the person at the device agreed, and what was done in the session.'
+        'Not recorded: whether the person at the device agreed, whether anyone was there, and what was done. A refused request looks like a very short session, so one under 30 seconds says maybe refused. The length starts before the person is asked.'
         'Last user and Online now are the device''s state today, not at the time of the session. They''re blank for a device your role can''t see, or one that was typed as an address.'
     )
     Scope       = 'Site'
@@ -98,7 +98,7 @@
                 @{ Field = 'FromComputer'; Header = 'From';       Width = 1.0 }
                 @{ Field = 'Device';       Header = 'Device';     Width = 1.0
                    Drill = @{ Report = 'Device one-pager'; When = '=Not IsNothing(Fields!SiteName.Value)'; Params = @{ DeviceName = '=Fields!SiteName.Value' } } }
-                @{ Field = 'Result';       Header = 'Result';     Width = 1.3; Tone = @{ Bad = 'Failed*'; Warn = 'No end recorded', 'May still be connected' } }
+                @{ Field = 'Result';       Header = 'Result';     Width = 1.3; Tone = @{ Bad = 'Failed*'; Warn = 'No end recorded', 'May still be connected', 'Under 30 s*' } }
                 @{ Field = 'LastUser';     Header = 'Last user';  Width = 1.15 }
                 @{ Field = 'OnlineNow';    Header = 'Online now'; Width = 0.7 }
             )

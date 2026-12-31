@@ -14,6 +14,9 @@ Notes:      Whole site, no collection picker. ConfigMgr's remote control viewer 
             message from the same person, computer, device and viewer window (process), if that is an end. A viewer that
             is closed hard may never write its end, so a start without one is only ever "may still be connected" (under
             12 hours old and nothing newer from that person and computer to that device) or "no end recorded", with no length.
+            Lab, Dec 31, 2026: the start is written before the person at the device is asked. A refusal leaves the same
+            start and end as a real session, 7 seconds apart, and no failure; so do unattended connections. That's why a
+            session under 30 seconds says "maybe refused". A normal end is written up to 3 seconds after the connection closes.
             ConfigMgr shows status messages to anyone whose role can read them, not by collection; the device's last user,
             model and online state stay blank when the role can't see that device. The site deletes audit messages after
             180 days by default. Newest 50,000 rows.
@@ -75,7 +78,7 @@ SELECT i.RecordID, i.Time AS EventTime, i.Who, i.FromComputer, i.Device,
        CASE WHEN i.Kind = 'S' AND i.NextKind = 'E' THEN i.NextTime WHEN i.Kind = 'E' THEN i.Time END AS EndTime,
        CASE WHEN i.Kind = 'F' THEN CASE WHEN i.MessageID = 30086 THEN N'Failed: not allowed' ELSE N'Failed to connect' END
             WHEN i.Kind = 'E' THEN N'Ended, start not recorded'
-            WHEN i.NextKind = 'E' THEN N'Ended'
+            WHEN i.NextKind = 'E' THEN CASE WHEN DATEDIFF(SECOND, i.Time, i.NextTime) < 30 THEN N'Under 30 s, maybe refused' ELSE N'Ended' END
             WHEN i.NewerTime IS NULL AND i.Time >= DATEADD(HOUR, -12, GETUTCDATE()) THEN N'May still be connected'
             ELSE N'No end recorded' END AS Result
 INTO #Rows
@@ -152,9 +155,9 @@ FROM (
            DATEADD(MINUTE, tz.Offset, f.EventTime) AS EventAt,
            DATEADD(MINUTE, tz.Offset, f.StartTime) AS StartedAt,
            DATEADD(MINUTE, tz.Offset, f.EndTime) AS EndedAt,
-           CASE WHEN f.Result = N'Ended' THEN DATEDIFF(SECOND, f.StartTime, f.EndTime) / 60.0 END AS Minutes,
-           CASE WHEN f.Result <> N'Ended' THEN NULL
-                WHEN DATEDIFF(SECOND, f.StartTime, f.EndTime) < 60 THEN N'under 1 min'
+           DATEDIFF(SECOND, f.StartTime, f.EndTime) / 60.0 AS Minutes,
+           CASE WHEN f.StartTime IS NULL OR f.EndTime IS NULL THEN NULL
+                WHEN DATEDIFF(SECOND, f.StartTime, f.EndTime) < 60 THEN CONCAT(DATEDIFF(SECOND, f.StartTime, f.EndTime), N' s')
                 WHEN DATEDIFF(SECOND, f.StartTime, f.EndTime) < 3600 THEN CONCAT(DATEDIFF(SECOND, f.StartTime, f.EndTime) / 60, N' min')
                 ELSE CONCAT(DATEDIFF(SECOND, f.StartTime, f.EndTime) / 3600, N' h ', DATEDIFF(SECOND, f.StartTime, f.EndTime) % 3600 / 60, N' min') END AS Length,
            f.Who, f.FromComputer, f.Device, f.Result, d.Name AS SiteName, d.LastUser, mn.Model,
