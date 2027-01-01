@@ -87,6 +87,11 @@ function Get-Clicks {
         $table = $dt.SelectSingleNode('ancestor::r:Tablix[1]', $ns)
         $fields = @{}
         if ($table) {
+            # A group row's own name: what a click on one of its numbers passes in Only.
+            foreach ($b in $table.SelectNodes('.//r:Textbox', $ns)) {
+                $v = $b.SelectSingleNode('.//r:TextRun/r:Value', $ns)
+                if ($v -and $v.InnerText -match '^=IIf\(Fields!(\w+)\.Value = "", "\(none\)", Fields!\1\.Value\)$') { $fields['group ' + $Matches[1]] = $b.GetAttribute('Name') }
+            }
             foreach ($b in $table.SelectNodes('.//r:Textbox', $ns)) {
                 $v = $b.SelectSingleNode('.//r:TextRun/r:Value', $ns)
                 if ($v -and $v.InnerText -match '^=Fields!(\w+)\.Value$' -and -not $fields.ContainsKey($Matches[1])) { $fields[$Matches[1]] = $b.GetAttribute('Name') }
@@ -132,6 +137,11 @@ function Resolve-Value {
         $v = $RowNode.GetAttribute($Fields[$f])
         if ($quoted) { return '"' + $v + '"' } else { return $v }
     }
+    # A number on a top group row passes the group's name; on an inner one also the names above it, which this row doesn't show.
+    if ($Expression -match '^=IIf\(Fields!(\w+)\.Value & "" = "", "\(none\)", Fields!\1\.Value & ""\)$' -and $RowNode -and $Fields.ContainsKey('group ' + $Matches[1])) {
+        $a = $Fields['group ' + $Matches[1]]
+        if ($RowNode.HasAttribute($a)) { return $RowNode.GetAttribute($a) }
+    }
     $null
 }
 
@@ -150,7 +160,7 @@ function Get-ClickedTables {
         $name = $t.GetAttribute('Name') -replace '^tbl_', ''
         if (-not $t.SelectSingleNode(".//r:Group[@Name='$($name)_Details']", $ns)) { continue }
         $hidden = @($t.SelectNodes('ancestor-or-self::*/r:Visibility/r:Hidden', $ns) | ForEach-Object { $_.InnerText })
-        if ($Passed.ContainsKey('View') -and $Passed['View'] -eq 'List' -and @($hidden | Where-Object { $_ -match 'Parameters!View\.Value' -and $_ -notmatch ' And Not \(' }).Count) { continue }
+        if ($Passed.ContainsKey('View') -and $Passed['View'] -eq 'List' -and @($hidden | Where-Object { $_ -match 'Parameters!View\.Value' -and $_ -notmatch ' And Not \(|^=Not \(' }).Count) { continue }
         $all += $name
         $uses = @($t.SelectNodes('r:Filters//r:FilterExpression', $ns) | ForEach-Object { $_.InnerText }) + $hidden
         $uses += @($x.SelectNodes("//r:DataSet[@Name='$($t.SelectSingleNode('r:DataSetName', $ns).InnerText)']//r:QueryParameter/r:Value", $ns) | ForEach-Object { $_.InnerText })
@@ -213,6 +223,7 @@ foreach ($file in @(Get-ChildItem -LiteralPath $RdlFolder -Filter '*.rdl' | Wher
     $names = @(([xml][System.IO.File]::ReadAllText($file.FullName)).Report.ReportParameters.ReportParameter | ForEach-Object { $_.Name })
     if ($names -contains 'CollID') { $now['CollID'] = $CollectionId }
     if ($names -contains 'DeviceName') { $now['DeviceName'] = $DeviceName }
+    if ($names -contains 'TargetBuild') { $now['TargetBuild'] = '0' }   # Windows releases: what Windows offers, its first choice
     foreach ($k in 'UserSIDs', 'UserTokenSIDs') { $now.Remove($k) }
     $page = Get-Render "$folder/$rn" $now
     if (-not $page.Ok) { Add-Result FAIL "$rn" "didn't open: $($page.Error)"; continue }

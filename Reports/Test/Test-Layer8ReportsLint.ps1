@@ -241,6 +241,38 @@ function Test-RdlFile([string]$Path) {
         $high = [double]($t.SelectSingleNode('r:Height', $ns).InnerText -replace 'in$')
         if ([math]::Abs($high - $rowsHigh) -gt 0.001) { $bad += "R16 $($t.GetAttribute('Name')) is $high in high and its rows are $rowsHigh in" }
     }
+    # R19: every table sorts by a click on a header. A table in groups sorts its top rows, and a list a click opens isn't
+    # in groups: a sort there would only work inside each group.
+    foreach ($t in $x.SelectNodes('//r:Tablix[r:DataSetName]', $ns)) {
+        $tn = $t.GetAttribute('Name')
+        if (-not $t.SelectSingleNode('.//r:UserSort', $ns)) { $bad += "R19 $tn has no header to sort by" }
+        $groupName = ($tn -replace '^tbl_') + '_G0'
+        if (-not $t.SelectSingleNode(".//r:Group[@Name='$groupName']", $ns)) { continue }
+        foreach ($us in $t.SelectNodes('.//r:UserSort', $ns)) {
+            $in = $us.SelectSingleNode('r:SortExpressionScope', $ns)
+            if (-not $in -or $in.InnerText -ne $groupName) { $bad += "R19 $tn is in groups and a header doesn't sort them"; break }
+        }
+        $h = $t.SelectSingleNode('r:Visibility/r:Hidden', $ns)
+        if ($x.SelectSingleNode("//r:ReportParameters/r:ReportParameter[@Name='View']", $ns) -and (-not $h -or $h.InnerText -match '^=Not ')) { $bad += "R19 $tn is in groups and stays when a click opens the list" }
+    }
+    # R20: the choices at the top fit across a 1440 pixel window, each row of them. Estimated from the letters, measured
+    # against the report server's own page (Jan 1, 2027: within 25 pixels for the widest ones), with a collection name of 30 letters.
+    $shown = @{}
+    foreach ($p in $x.SelectNodes('//r:ReportParameters/r:ReportParameter', $ns)) {
+        $prompt = $p.SelectSingleNode('r:Prompt', $ns)
+        $hid = $p.SelectSingleNode('r:Hidden', $ns)
+        if (-not $prompt -or ($hid -and $hid.InnerText -eq 'true')) { continue }
+        $labels = @($p.SelectNodes('.//r:ParameterValue/r:Label', $ns) | ForEach-Object { $_.InnerText.Length })
+        $box = if ($p.GetAttribute('Name') -eq 'CollID') { 41 * 5.9 } elseif ($labels) { ($labels | Measure-Object -Maximum).Maximum * 5.9 } elseif ($p.SelectSingleNode('r:ValidValues', $ns)) { 30 * 5.9 } else { 204 }
+        $shown[$p.GetAttribute('Name')] = 64 + 6 * $prompt.InnerText.Length + $box
+    }
+    $barRows = @{}
+    foreach ($cell in $x.SelectNodes('//r:ReportParametersLayout//r:CellDefinition', $ns)) {
+        $pn = $cell.SelectSingleNode('r:ParameterName', $ns); $row = $cell.SelectSingleNode('r:RowIndex', $ns).InnerText
+        if ($pn -and $shown.ContainsKey($pn.InnerText)) { $barRows[$row] = $shown[$pn.InnerText] + $(if ($barRows.ContainsKey($row)) { $barRows[$row] } else { 0 }) }
+    }
+    foreach ($row in $barRows.Keys) { if ($barRows[$row] -gt 1290) { $bad += "R20 the choices at the top need about $([math]::Round($barRows[$row] + 170)) pixels, more than a 1440 window: shorten a label or a choice" } }
+    if ($barRows.Count -gt 1 -and $shown.Count -le 6) { $bad += "R20 $($shown.Count) choices on $($barRows.Count) rows; up to six go on one" }
     # R18: nothing sticks out of the paper. A box a hair too wide prints on a page of its own.
     $in = { param($Node, $What) $v = $Node.SelectSingleNode("r:$What", $ns); if ($v) { [double]($v.InnerText -replace 'in$') } else { 0.0 } }
     $page = $x.SelectSingleNode('//r:ReportSection/r:Page', $ns)
@@ -302,7 +334,7 @@ if ($SelfTest) {
             @{ Rule = 'R11'; What = 'drillthrough passes UserSIDs'; Sample = 'Executive summary'; From = '<Parameter Name="CollID">'; To = '<Parameter Name="UserSIDs"><Value>x</Value></Parameter><Parameter Name="CollID">' }
             @{ Rule = 'R11'; What = 'drillthrough passes a parameter the target lacks'; Sample = 'Client health'; From = '<Parameter Name="DeviceName">'; To = '<Parameter Name="Colour"><Value>x</Value></Parameter><Parameter Name="DeviceName">' }
             @{ Rule = 'R10'; What = 'a field only a view''s filter uses, not declared'; Sample = 'Dashboard'; From = '<Field Name="Section"><DataField>Section</DataField></Field>'; To = '' }
-            @{ Rule = 'R13'; What = 'more than 8 parameter columns'; Sample = 'Hardware lifecycle'; From = '<NumberOfColumns>4</NumberOfColumns>'; To = '<NumberOfColumns>9</NumberOfColumns>' }
+            @{ Rule = 'R13'; What = 'more than 8 parameter columns'; Sample = 'Software usage'; From = '<NumberOfColumns>4</NumberOfColumns>'; To = '<NumberOfColumns>9</NumberOfColumns>' }
             @{ Rule = 'R14'; What = 'quotes lost from a clicked value'; Sample = 'Software usage'; From = '=&quot;&quot;&quot;&quot; &amp; Fields!Person.Value &amp; &quot;&quot;&quot;&quot;'; To = '= &amp; Fields!Person.Value &amp; ' }
             @{ Rule = 'R14'; What = 'a bracket never closed'; Sample = 'Software usage'; From = '=First(Fields!'; To = '=(First(Fields!' }
             @{ Rule = 'R12'; What = 'a declared field the query does not return'; Sample = 'Shared folders'; From = '<Field Name="ShareName">'; To = '<Field Name="NotThere"><DataField>NotThere</DataField></Field><Field Name="ShareName">' }
@@ -311,6 +343,10 @@ if ($SelfTest) {
             @{ Rule = 'R15'; What = 'no way back to the full report'; Sample = 'Windows releases'; From = '<Parameter Name="View"><Value></Value></Parameter>'; To = '<Parameter Name="View"><Value>List</Value></Parameter>' }
             @{ Rule = 'R16'; What = 'a table higher than its rows'; From = '<Height>0.5in</Height>'; To = '<Height>0.9in</Height>' }
             @{ Rule = 'R18'; What = 'a box wider than the paper'; From = '<Left>0in</Left><Height>0.4in</Height><Width>10in</Width>'; To = '<Left>0in</Left><Height>0.4in</Height><Width>10.001in</Width>' }
+            @{ Rule = 'R19'; What = 'a table in groups whose headers sort inside the groups'; Sample = 'Windows releases'; From = '<SortExpressionScope>ByModel_G0</SortExpressionScope>'; To = '' }
+            @{ Rule = 'R19'; What = 'a list in groups behind a click'; Sample = 'Where devices are'; From = '<Hidden>=(Parameters!View'; To = '<Hidden>=Not (Parameters!View' }
+            @{ Rule = 'R20'; What = 'a label too long for one row of choices'; Sample = 'Hardware lifecycle'; From = '<Prompt>Price</Prompt>'; To = '<Prompt>Price per device (blank for counts only)</Prompt>' }
+            @{ Rule = 'R20'; What = 'three choices on two rows'; Sample = 'Windows releases'; From = '<RowIndex>0</RowIndex><ParameterName>Show<'; To = '<RowIndex>1</RowIndex><ParameterName>Show<' }
             @{ Rule = 'R17'; What = 'a device report''s click on a collection the user may not see'; Sample = 'Device details'; From = '=First(Fields!CollectionID.Value, &quot;LinkCollection&quot;)</Value>'; To = '=Parameters!FromColl.Value</Value>' }
         )
         $tmp = Join-Path $rdlDir ('l8lint-selftest-' + [guid]::NewGuid().ToString('N') + '.rdl')
