@@ -3,13 +3,13 @@
     Name        = 'Installed software'
     Description = 'Which programs and versions are installed, and the devices that have one, or do not.'
     Help        = @(
-        'Type part of a program name at the top. Left blank, it shows the 200 programs on the most devices.'
+        'Type part of a program name at the top. Left blank, it shows the 200 programs on the most devices. Version is the same: blank for all.'
         'Click a program for every device that has it, or a number for the devices on that version.'
         'From Add/Remove Programs, 32 and 64-bit.'
     )
     Parameters  = @(
-        @{ Name = 'Software'; Prompt = 'Program name contains'; Default = ''; AllowBlank = $true }
-        @{ Name = 'Version'; Prompt = 'Version (blank for all)'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Software'; Prompt = 'Program'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Version'; Prompt = 'Version'; Default = ''; AllowBlank = $true }
         @{ Name = 'Filter'; Prompt = 'Devices'; Default = 'Has'
            Values = @(@('Has', 'that have it'), @('Missing', 'that do not have it')) }
     )

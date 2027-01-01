@@ -38,7 +38,7 @@
             Details   = $false
             Columns   = @(
                 @{ Field = 'ErrorCode'; Header = 'Error / update server'; Width = 3.0 }
-                @{ Key = 'Count'; Header = 'Devices'; Agg = 'Count'; Format = 'N0'; Width = 0.7; Set = @{ Show = 'Failed' } }
+                @{ Key = 'Count'; Header = 'Devices'; Agg = 'Count'; Format = 'N0'; Width = 0.75; Set = @{ Show = 'Failed' } }
                 @{ Field = 'Meaning'; Header = 'What it means'; Agg = 'One'; Width = 2.6 }
                 @{ Field = 'Fix'; Header = 'What to try'; Agg = 'One'; Width = 3.2 }
             )

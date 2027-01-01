@@ -28,13 +28,13 @@
             )
         }
         @{
-            Name      = 'List'
-            List      = $true
+            Name      = 'ByKind'
             Source    = 'Leftovers'
             Show      = 'Grouped'
             Heading   = 'What to look at'
             Filter    = '=IIf(Parameters!Show.Value = "Collections", Fields!IsCollection.Value, IIf(Parameters!Show.Value = "Deployments", Fields!IsDeployment.Value, IIf(Parameters!Show.Value = "Apps", Fields!IsApp.Value, IIf(Parameters!Show.Value = "Packages", Fields!IsPackage.Value, IIf(Parameters!Show.Value = "TaskSequences", Fields!IsTaskSequence.Value, 1)))))'
             EmptyText = 'Nothing fits. Either the console is tidy, or your role can''t see these items.'
+            Count     = $true
             Groups    = @(@{ Field = 'Kind' })
             DetailSort = '=Fields!Changed.Value'
             Columns   = @(
@@ -44,6 +44,22 @@
                 @{ Field = 'Changed'; Header = 'Last changed';  Format = 'd'; Agg = 'Min'; Width = 0.95 }
                 @{ Field = 'DaysOld'; Header = 'Days ago';      Format = 'N0'; Agg = 'Max'; Width = 0.75 }
                 @{ Field = 'Why';     Header = 'Why it''s here'; Width = 3.4 }
+            )
+        }
+        @{
+            Name      = 'List'
+            List      = 'Click'
+            Source    = 'Leftovers'
+            Heading   = 'What to look at'
+            Filter    = '=IIf(Parameters!Show.Value = "Collections", Fields!IsCollection.Value, IIf(Parameters!Show.Value = "Deployments", Fields!IsDeployment.Value, IIf(Parameters!Show.Value = "Apps", Fields!IsApp.Value, IIf(Parameters!Show.Value = "Packages", Fields!IsPackage.Value, IIf(Parameters!Show.Value = "TaskSequences", Fields!IsTaskSequence.Value, 1)))))'
+            EmptyText = 'Nothing fits. Either the console is tidy, or your role can''t see these items.'
+            Columns   = @(
+                @{ Field = 'Kind';    Header = 'Kind';          Width = 1.8 }
+                @{ Field = 'Name';    Header = 'Item';          Width = 2.9 }
+                @{ Field = 'ItemID';  Header = 'ID';            Width = 0.9 }
+                @{ Field = 'Changed'; Header = 'Last changed';  Format = 'd'; Width = 0.9 }
+                @{ Field = 'DaysOld'; Header = 'Days ago';      Format = 'N0'; Width = 0.7 }
+                @{ Field = 'Why';     Header = 'Why it''s here'; Width = 2.8 }
             )
         }
     )

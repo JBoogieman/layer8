@@ -4,13 +4,14 @@
     Description = 'Microsoft products that no longer get security updates, or will stop getting them soon.'
     Help        = @(
         'It covers Windows, Office, SQL Server and the ConfigMgr client. Dates come from the lifecycle list ConfigMgr keeps.'
+        'Ending within: how soon counts as ending soon. Product takes part of a name; leave it blank for all.'
         'Support ends: the end of extended support where Microsoft offers it, without paid extensions (ESU).'
         'A Windows version not in the list is usually newer than the list, not unsupported. Windows releases shows those.'
     )
     Parameters  = @(
-        @{ Name = 'Days'; Prompt = 'Ending soon means within'; Default = '365'
+        @{ Name = 'Days'; Prompt = 'Ending within'; Default = '365'
            Values = @(@('90', '90 days'), @('180', '6 months'), @('365', '12 months'), @('545', '18 months')) }
-        @{ Name = 'Program'; Prompt = 'Product contains'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Program'; Prompt = 'Product'; Default = ''; AllowBlank = $true }
         @{ Name = 'Show'; Prompt = 'Devices'; Default = 'Both'
            Values = @(@('Both', 'Out of support or ending soon'), @('Out', 'Out of support'), @('Soon', 'Ending soon')) }
     )

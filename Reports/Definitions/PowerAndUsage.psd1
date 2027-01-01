@@ -41,9 +41,9 @@
             Details   = $false
             Columns   = @(
                 @{ Field = 'Family';     Header = 'Family / model'; Width = 2.6 }
-                @{ Key = 'Count';        Header = 'Devices'; Agg = 'Count'; Format = 'N0'; Width = 0.7; Set = @{ Show = 'Reporting' } }
-                @{ Field = 'GenHoursOn'; Header = 'Hours on a day'; Agg = 'First'; Format = '0.0'; Width = 1.0 }
-                @{ Field = 'GenHoursActive'; Header = 'Hours in use a day'; Agg = 'First'; Format = '0.0'; Width = 1.2 }
+                @{ Key = 'Count';        Header = 'Devices'; Agg = 'Count'; Format = 'N0'; Width = 0.75; Set = @{ Show = 'Reporting' } }
+                @{ Field = 'GenHoursOn'; Header = 'Hours on a day'; Agg = 'Range'; Format = '0.0'; Width = 1.0 }
+                @{ Field = 'GenHoursActive'; Header = 'Hours in use a day'; Agg = 'Range'; Format = '0.0'; Width = 1.2 }
                 @{ Field = 'IsOnNights'; Header = 'On most nights'; Agg = 'Sum'; Format = 'N0'; Width = 1.0; Set = @{ Show = 'Nights' } }
                 @{ Field = 'IsHardlyUsed'; Header = 'Hardly used'; Agg = 'Sum'; Format = 'N0'; Width = 0.9; Set = @{ Show = 'Unused' } }
             )

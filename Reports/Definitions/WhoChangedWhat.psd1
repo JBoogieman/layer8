@@ -6,14 +6,15 @@
         'From the site''s own audit messages, for the whole site: the newest 5,000.'
         'Changes made by scripts count too, and the site makes a few itself (NT AUTHORITY\SYSTEM). One click in the console can write several messages.'
         'A type this report doesn''t know shows its message number.'
+        'Person at the top takes part of a name; leave it blank for all.'
     )
     Scope       = 'Site'
     Parameters  = @(
-        @{ Name = 'Days'; Prompt = 'Changes in the last'; Default = '7'
+        @{ Name = 'Days'; Prompt = 'In the last'; Default = '7'
            Values = @(@('1', '1 day'), @('7', '7 days'), @('30', '30 days'), @('90', '90 days'), @('180', '180 days')) }
-        @{ Name = 'Who'; Prompt = 'Person (part of a name, blank for all)'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Who'; Prompt = 'Person'; Default = ''; AllowBlank = $true }
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'All'
-           Values = @(@('All', 'Every change'), @('Deletes', 'Deletions'), @('Deployments', 'Deployments'), @('Settings', 'Site, client and security settings')) }
+           Values = @(@('All', 'Every change'), @('Deletes', 'Deletions'), @('Deployments', 'Deployments'), @('Settings', 'Settings')) }
     )
     DataSets    = @(
         @{
@@ -41,7 +42,7 @@
                 @{ Key = 'Person';         Header = 'Person';      Width = 3.0 }
                 @{ Key = 'Count';          Header = 'Changes';     Format = 'N0'; Agg = 'Count'; Width = 0.9; Set = @{ Show = 'All' } }
                 @{ Field = 'IsDelete';     Header = 'Deletions';   Format = 'N0'; Agg = 'Sum'; Width = 0.9; Set = @{ Show = 'Deletes' } }
-                @{ Field = 'IsDeployment'; Header = 'Deployments'; Format = 'N0'; Agg = 'Sum'; Width = 1.0; Set = @{ Show = 'Deployments' } }
+                @{ Field = 'IsDeployment'; Header = 'Deployments'; Format = 'N0'; Agg = 'Sum'; Width = 1.05; Set = @{ Show = 'Deployments' } }
                 @{ Field = 'IsSettings';   Header = 'Settings';    Format = 'N0'; Agg = 'Sum'; Width = 0.9; Set = @{ Show = 'Settings' } }
                 @{ Field = 'ChangedAt';    Header = 'Last change'; Format = 'g'; Agg = 'Max'; Width = 1.4 }
             )

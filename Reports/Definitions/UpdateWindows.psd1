@@ -5,13 +5,14 @@
     Help        = @(
         'All over: its only windows have passed, so updates wait for good. Too short: no window is as long as you picked. No window: a required update installs, and may restart the device, at its deadline.'
         'It looks at every collection the device is in. You only see windows on collections your role can see.'
+        'Useful from: the shortest window updates fit in. Set on collection ID shows the windows of one collection; leave it blank for all.'
     )
     Parameters  = @(
-        @{ Name = 'MinMinutes'; Prompt = 'Shortest useful window'; Default = '120'
+        @{ Name = 'MinMinutes'; Prompt = 'Useful from'; Default = '120'
            Values = @(@('60', '1 hour'), @('90', '1.5 hours'), @('120', '2 hours'), @('180', '3 hours'), @('240', '4 hours')) }
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Problems'
            Values = @(@('Problems', 'All over or too short'), @('Ok', 'With a useful window'), @('Over', 'All over'), @('Short', 'Too short'), @('None', 'No window'), @('All', 'All devices')) }
-        @{ Name = 'WindowColl'; Prompt = 'Window on collection ID (blank for all)'; Default = ''; AllowBlank = $true }
+        @{ Name = 'WindowColl'; Prompt = 'Set on collection ID'; Default = ''; AllowBlank = $true }
     )
     DataSets    = @(
         @{

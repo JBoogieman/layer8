@@ -7,7 +7,7 @@
 <DataSet Name="AdminID"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserTokenSIDs"><Value>=Parameters!UserTokenSIDs.Value</Value></QueryParameter></QueryParameters><CommandText>SELECT dbo.fn_rbac_GetAdminIDsfromUserSIDs(@UserTokenSIDs) AS UserSIDs</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="UserSIDs"><DataField>UserSIDs</DataField></Field></Fields></DataSet>
 <DataSet Name="Collections"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter></QueryParameters><CommandText>SELECT
     col.CollectionID,
-    col.Name + N&apos; (&apos; + col.CollectionID + N&apos;)&apos; AS Label
+    CASE WHEN LEN(col.Name) &gt; 40 THEN RTRIM(LEFT(col.Name, 37)) + N&apos;...&apos; ELSE col.Name END + N&apos; (&apos; + col.CollectionID + N&apos;)&apos; AS Label
 FROM dbo.fn_rbac_Collection(@UserSIDs) AS col
 WHERE col.CollectionType = 2
 ORDER BY col.Name</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="CollectionID"><DataField>CollectionID</DataField></Field><Field Name="Label"><DataField>Label</DataField></Field></Fields></DataSet>

@@ -4,16 +4,17 @@
     Description = 'The Windows updates each device says it has installed, and how long since the last one.'
     Setup       = 'Needs the Quick Fix Engineering class, which is off by default: tick it in Default Client Settings, Hardware Inventory, Set Classes.'
     Help        = @(
-        'Type a KB number to see who lists it. It works when updates come from WSUS or Intune too.'
+        'Type a KB number to see who lists it, or leave it blank for all. It works when updates come from WSUS or Intune too.'
+        'Too long means: no update listed for that many days.'
         'Not listed does not always mean missing: Windows drops an old monthly update from its list when a newer one takes its place. Check the build.'
         'The list of updates holds the 200 newest. Dates are the device''s own. Share: of the devices that report installed updates. Defender, driver, Office and Store updates are not in this list.'
     )
     Parameters  = @(
-        @{ Name = 'KB'; Prompt = 'KB number (blank for all)'; Default = ''; AllowBlank = $true }
-        @{ Name = 'Days'; Prompt = 'Too long without an update'; Default = '45'
+        @{ Name = 'KB'; Prompt = 'KB number'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Days'; Prompt = 'Too long means'; Default = '45'
            Values = @(@('30', '30 days'), @('45', '45 days'), @('60', '60 days'), @('90', '90 days')) }
         @{ Name = 'Show'; Prompt = 'Devices'; Default = 'Problem'
-           Values = @(@('Problem', 'Too long without one, or not listing the KB'), @('Old', 'Too long without an update'), @('Listed', 'List the KB'), @('NotListed', 'Do not list the KB'), @('Reporting', 'Reporting installed updates'), @('All', 'All devices')) }
+           Values = @(@('Problem', 'With a problem'), @('Old', 'Too long without an update'), @('Listed', 'List the KB'), @('NotListed', 'Do not list the KB'), @('Reporting', 'Reporting installed updates'), @('All', 'All devices')) }
     )
     DataSets    = @(
         @{

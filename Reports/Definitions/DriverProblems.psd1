@@ -38,7 +38,7 @@
             Details   = $false
             Columns   = @(
                 @{ Field = 'HardwareId'; Header = 'Part and hardware ID / device model'; Width = 4.2 }
-                @{ Field = 'Device'; Header = 'Devices'; Agg = 'Distinct'; Format = 'N0'; Width = 0.7; Set = @{ Show = 'Problems' } }
+                @{ Field = 'Device'; Header = 'Devices'; Agg = 'Distinct'; Format = 'N0'; Width = 0.75; Set = @{ Show = 'Problems' } }
                 @{ Field = 'Problem'; Header = 'Problem'; Agg = 'One'; Width = 2.2 }
                 @{ Field = 'Fix'; Header = 'What to try'; Agg = 'One'; Width = 2.6 }
             )

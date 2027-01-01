@@ -6,13 +6,14 @@
         'It covers the whole site. Only people whose ConfigMgr role can read the site see anything here.'
         'Component errors are counted since midnight. Component and site system times are the site server''s own.'
         'Look a message ID up in the console: Monitoring, System Status, Status Message Queries. Details are the values in the message; the site keeps its sentence on the site server, not in the database.'
+        'Component and Message ID keep the messages to one; a click fills them in. Leave them blank for all.'
     )
     Scope       = 'Site'
     Parameters  = @(
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'Problems'
            Values = @(@('Problems', 'Problems only'), @('Critical', 'Critical'), @('Warning', 'Warnings'), @('Components', 'Components with a problem'), @('Systems', 'Site system roles with a problem'), @('All', 'Everything')) }
-        @{ Name = 'Component'; Prompt = 'Messages from component (a click fills this in)'; Default = ''; AllowBlank = $true }
-        @{ Name = 'MessageID'; Prompt = 'Message ID (blank for all)'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Component'; Prompt = 'Component'; Default = ''; AllowBlank = $true }
+        @{ Name = 'MessageID'; Prompt = 'Message ID'; Default = ''; AllowBlank = $true }
     )
     DataSets    = @(
         @{

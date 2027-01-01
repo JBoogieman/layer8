@@ -6,17 +6,18 @@
     Help        = @(
         'Type part of a program''s name for its devices and people, or a person''s name for what they run. Add how many licences you own to see too few or to spare.'
         'It lists the programs each device has run. A program installed but never run is not in the list. Without a name it shows the 200 with the most copies not used.'
-        'Not used: run on the device before, but not in the days you pick.'
+        'Not used: run on the device before, but not in the days you pick under Unused for.'
+        'Program finds part of a program, file or publisher name, and Person part of a person''s name. Leave Licences and Price each blank to skip them.'
     )
     Parameters  = @(
-        @{ Name = 'Program'; Prompt = 'Program, file or publisher contains'; Default = ''; AllowBlank = $true }
-        @{ Name = 'Days'; Prompt = 'Not used means not run for'; Default = '90'
+        @{ Name = 'Program'; Prompt = 'Program'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Days'; Prompt = 'Unused for'; Default = '90'
            Values = @(@('30', '30 days'), @('60', '60 days'), @('90', '90 days'), @('180', '180 days')) }
         @{ Name = 'Show'; Prompt = 'Devices'; Default = 'All'
-           Values = @(@('All', 'that have run it'), @('Used', 'that used it in the window'), @('NotUsed', 'that did not use it in the window')) }
-        @{ Name = 'Person'; Prompt = 'Person contains'; Default = ''; AllowBlank = $true }
-        @{ Name = 'Owned'; Prompt = 'Licences you own (blank to skip)'; Default = ''; AllowBlank = $true }
-        @{ Name = 'Price'; Prompt = 'Price per licence (blank to skip)'; Default = ''; AllowBlank = $true }
+           Values = @(@('All', 'that have run it'), @('Used', 'that used it'), @('NotUsed', 'that did not use it')) }
+        @{ Name = 'Person'; Prompt = 'Person'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Owned'; Prompt = 'Licences'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Price'; Prompt = 'Price each'; Default = ''; AllowBlank = $true }
     )
     DataSets    = @(
         @{

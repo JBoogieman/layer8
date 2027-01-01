@@ -26,12 +26,13 @@
         }
         @{
             Name      = 'ByModel'
-            List      = $true
             Source    = 'Screens'
             Show      = 'Grouped'
             Heading   = 'Monitors'
             Filter    = '=IIf(Parameters!Show.Value = "External", Fields!IsExternal.Value, IIf(Parameters!Show.Value = "Two", Fields!IsOneOfTwo.Value, Fields!HasScreen.Value))'
             EmptyText = '=IIf(Sum(Fields!HasScreen.Value, "Screens") > 0, "No monitors, only built-in screens.", "No screens reported. Import Monitors.mof in Default Client Settings > Hardware Inventory > Set Classes, then wait for the next hardware inventory. Virtual machines never report one.")'
+            Pick      = $true
+            Count     = $true
             Groups    = @(
                 @{ Field = 'Maker' }
                 @{ Field = 'Monitor' }
@@ -43,7 +44,7 @@
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Maker / monitor / device'; Width = 2.6
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Key = 'Count';         Header = 'Screens';     Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.8 }
+                @{ Key = 'Count';         Header = 'Screens';     Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.8; Set = @{} }
                 @{ Field = 'Serial';      Header = 'Serial number'; Width = 1.6 }
                 @{ Field = 'MadeIn';      Header = 'Made in';     Agg = '=Min(Fields!MadeIn.Value)'; Format = '0'; Width = 0.8 }
                 @{ Field = 'Age';         Header = 'Years old';   Agg = '=Avg(Fields!Age.Value)'; Format = '0.0'; Width = 0.8 }
@@ -51,6 +52,27 @@
                 @{ Field = 'Inventoried'; Header = 'Inventoried'; Agg = 'Max'; Format = 'd'; Width = 1.1 }
             )
             ExtraFields = @('IsBuiltIn')
+        }
+        @{
+            Name      = 'List'
+            List      = 'Click'
+            Source    = 'Screens'
+            Heading   = 'Monitors'
+            Filter    = '=IIf(Parameters!Show.Value = "External", Fields!IsExternal.Value, IIf(Parameters!Show.Value = "Two", Fields!IsOneOfTwo.Value, Fields!HasScreen.Value))'
+            EmptyText = '=IIf(Sum(Fields!HasScreen.Value, "Screens") > 0, "No monitors, only built-in screens.", "No screens reported. Import Monitors.mof in Default Client Settings > Hardware Inventory > Set Classes, then wait for the next hardware inventory. Virtual machines never report one.")'
+            Per       = @{ Field = 'Device'; Rows = 'screens'; Of = 'devices' }
+            Picked    = 'ByModel'
+            Columns   = @(
+                @{ Field = 'Device'; Header = 'Device'; Width = 1.35
+                   Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
+                @{ Field = 'Maker';       Header = 'Maker';       Width = 1.1 }
+                @{ Field = 'Monitor';     Header = 'Monitor';     Width = 1.7 }
+                @{ Field = 'Serial';      Header = 'Serial number'; Width = 1.4 }
+                @{ Field = 'MadeIn';      Header = 'Made in';     Format = '0'; Width = 0.8 }
+                @{ Field = 'Age';         Header = 'Years old';   Format = '0.0'; Width = 0.8 }
+                @{ Field = 'DeviceModel'; Header = 'Device model'; Width = 1.8 }
+                @{ Field = 'Inventoried'; Header = 'Inventoried'; Format = 'd'; Width = 1.05 }
+            )
         }
     )
 }

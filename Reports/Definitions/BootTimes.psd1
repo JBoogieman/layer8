@@ -34,15 +34,15 @@
             Columns   = @(
                 @{ Field = 'Device';      Header = 'Model / BIOS / device'; Width = 2.2
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Key = 'Count';         Header = 'Devices';   Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.6 }
-                @{ Field = 'Boots';       Header = 'Boots';     Agg = 'Sum'; Format = 'N0'; Width = 0.6 }
-                @{ Field = 'MedianBoot';  Header = 'Median s';  Agg = '=IIf(InScope("Devices_G1"), First(Fields!BiosMedian.Value), First(Fields!ModelMedian.Value))'; Format = '0.0'; Width = 0.8 }
-                @{ Key = 'P90';           Header = 'Slow 10% s'; Agg = '=IIf(InScope("Devices_G1"), First(Fields!BiosP90.Value), First(Fields!ModelP90.Value))'; Detail = '=Fields!SlowestBoot.Value'; Format = '0.0'; Width = 0.8 }
+                @{ Key = 'Count';         Header = 'Devices';   Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.75 }
+                @{ Field = 'Boots';       Header = 'Boots';     Agg = 'Sum'; Format = 'N0'; Width = 0.65 }
+                @{ Field = 'MedianBoot';  Header = 'Median s';  Agg = '=IIf(InScope("Devices_G1"), First(Fields!BiosMedian.Value), First(Fields!ModelMedian.Value))'; Format = '0.0'; Width = 0.8; SortBy = '=Max(Fields!ModelMedian.Value)' }
+                @{ Key = 'P90';           Header = 'Slow 10% s'; Agg = '=IIf(InScope("Devices_G1"), First(Fields!BiosP90.Value), First(Fields!ModelP90.Value))'; Detail = '=Fields!SlowestBoot.Value'; Format = '0.0'; Width = 0.8; SortBy = '=Max(Fields!ModelP90.Value)' }
                 @{ Field = 'BlueScreens'; Header = 'Blue screens'; Agg = 'Sum'; Format = 'N0'; Width = 0.8 }
                 @{ Field = 'PowerLosses'; Header = 'No blue screen'; Agg = 'Sum'; Format = 'N0'; Width = 0.9 }
                 @{ Field = 'TopBugcheck'; Header = 'Top code'; Width = 0.9 }
                 @{ Field = 'LastCrash';   Header = 'Last crash'; Agg = 'Max'; Format = 'd'; Width = 0.8 }
-                @{ Field = 'Windows';     Header = 'Windows';   Agg = 'One'; Width = 1.6 }
+                @{ Field = 'Windows';     Header = 'Windows';   Agg = 'One'; Width = 1.4 }
             )
             ExtraFields = @('Manufacturer', 'DataStatus', 'TimedBoots', 'LastBoot', 'BootDataFrom')
         }

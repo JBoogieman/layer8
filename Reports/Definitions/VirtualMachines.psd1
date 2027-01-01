@@ -27,25 +27,47 @@
             )
         }
         @{
-            Name      = 'List'
-            List      = $true
+            Name      = 'ByHost'
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'Platforms, hosts and machines'
             Filter    = '=IIf(Parameters!Show.Value = "Servers", Fields!IsServer.Value, IIf(Parameters!Show.Value = "Desktops", Fields!IsDesktop.Value, IIf(Parameters!Show.Value = "Quiet", Fields!IsQuiet.Value, 1)))'
             EmptyText = 'No virtual machine in this collection fits.'
+            Pick      = $true
+            Count     = $true
             Groups    = @(@{ Field = 'Platform'; Sort = '=Count(Fields!Device.Value)'; Descending = $true }, @{ Field = 'HostName' })
             DetailSort = '=Fields!Device.Value'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Platform / host / machine'; Width = 2.3
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Key = 'Count';       Header = 'Machines';    Format = 'N0'; Agg = 'Count'; Detail = ''; Width = 0.75 }
-                @{ Field = 'IsQuiet';   Header = 'Quiet';       Format = 'N0'; Agg = 'Sum'; Detail = ''; Width = 0.6 }
-                @{ Field = 'Cpus';      Header = 'Processors';  Format = 'N0'; Agg = 'Sum'; Width = 0.85 }
+                @{ Key = 'Count';       Header = 'Machines';    Format = 'N0'; Agg = 'Count'; Detail = ''; Width = 0.85; Set = @{ Show = 'All' } }
+                @{ Field = 'IsQuiet';   Header = 'Quiet';       Format = 'N0'; Agg = 'Sum'; Detail = ''; Width = 0.6; Set = @{ Show = 'Quiet' } }
+                @{ Field = 'Cpus';      Header = 'Processors';  Format = 'N0'; Agg = 'Sum'; Width = 0.9 }
                 @{ Field = 'RamGB';     Header = 'Memory GB';   Format = 'N0'; Agg = 'Sum'; Width = 0.85 }
                 @{ Field = 'Windows';   Header = 'Windows';     Width = 1.8 }
                 @{ Field = 'Status';    Header = 'Status';      Width = 0.95; Tone = @{ Warn = 'Quiet' } }
                 @{ Field = 'LastActive'; Header = 'Last active'; Format = 'd'; Agg = 'Max'; Width = 0.9; Hover = 'g' }
+            )
+        }
+        @{
+            Name      = 'List'
+            List      = 'Click'
+            Source    = 'Devices'
+            Heading   = 'Virtual machines'
+            Filter    = '=IIf(Parameters!Show.Value = "Servers", Fields!IsServer.Value, IIf(Parameters!Show.Value = "Desktops", Fields!IsDesktop.Value, IIf(Parameters!Show.Value = "Quiet", Fields!IsQuiet.Value, 1)))'
+            EmptyText = 'No virtual machine in this collection fits.'
+            Picked    = 'ByHost'
+            OrderBy   = @('=Fields!Platform.Value', '=Fields!HostName.Value', '=Fields!Device.Value')
+            Columns   = @(
+                @{ Field = 'Device'; Header = 'Machine'; Width = 1.5
+                   Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
+                @{ Field = 'Platform';  Header = 'Platform';    Width = 1.2 }
+                @{ Field = 'HostName';  Header = 'Host';        Width = 1.5 }
+                @{ Field = 'Cpus';      Header = 'Processors';  Format = 'N0'; Width = 0.95 }
+                @{ Field = 'RamGB';     Header = 'Memory GB';   Format = 'N0'; Width = 0.85 }
+                @{ Field = 'Windows';   Header = 'Windows';     Width = 2.0 }
+                @{ Field = 'Status';    Header = 'Status';      Width = 1.1; Tone = @{ Warn = 'Quiet' } }
+                @{ Field = 'LastActive'; Header = 'Last active'; Format = 'd'; Width = 0.9; Hover = 'g' }
             )
         }
     )

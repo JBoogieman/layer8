@@ -9,13 +9,14 @@
         'Not recorded: whether the person at the device agreed, whether anyone was there, and what was done. A refused request looks like a very short session, so one under 30 seconds says maybe refused. The length starts before the person is asked.'
         'A failed attempt is recorded when its window is closed, so its time can be later than the attempt, and one with its window still open doesn''t show yet.'
         'Last user and Online now are the device''s state today, not at the time of the session. They''re blank for a device your role can''t see, or one that was typed as an address.'
+        'Person and Device at the top take part of a name; leave them blank for all.'
     )
     Scope       = 'Site'
     Parameters  = @(
         @{ Name = 'Days'; Prompt = 'In the last'; Default = '30'
            Values = @(@('1', '1 day'), @('7', '7 days'), @('30', '30 days'), @('90', '90 days'), @('180', '180 days')) }
-        @{ Name = 'Who'; Prompt = 'Person (part of a name, blank for all)'; Default = ''; AllowBlank = $true }
-        @{ Name = 'Device'; Prompt = 'Device (part of a name, blank for all)'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Who'; Prompt = 'Person'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Device'; Prompt = 'Device'; Default = ''; AllowBlank = $true }
         @{ Name = 'Show'; Prompt = 'Show'; Default = 'All'
            Values = @(@('All', 'Sessions and failed attempts'), @('Sessions', 'Sessions'), @('Now', 'May still be connected'), @('NoEnd', 'No end recorded'), @('Failed', 'Failed attempts')) }
     )

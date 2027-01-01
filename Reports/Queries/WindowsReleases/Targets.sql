@@ -27,7 +27,7 @@ WITH
 )
 SELECT Value, Label
 FROM (
-    SELECT N'0' AS Value, N'What Windows offers (the default)' AS Label, 0 AS Choice, 0 AS Build
+    SELECT N'0' AS Value, N'What Windows offers' AS Label, 0 AS Choice, 0 AS Build
     UNION ALL
     SELECT CAST(b.Build AS nvarchar(10)),
            ISNULL((SELECT TOP (1) rn.Release FROM ReleaseNames AS rn WHERE rn.Build = b.Build AND rn.Branch = 0),

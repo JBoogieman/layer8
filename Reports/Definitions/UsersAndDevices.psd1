@@ -3,12 +3,12 @@
     Name        = 'Users and devices'
     Description = 'Each device with its primary users, last signed-in user and top console user.'
     Help        = @(
-        'Find a person''s computers, or a device by part of its name, model or serial number. Use All Systems to search everywhere you can see.'
+        'User finds a person''s computers by part of the user name; Device finds a device by part of its name, model or serial number. Use All Systems to search everywhere you can see.'
         'Shared: two or more people sign in at the console and nobody has two thirds of the time. People: how many have signed in there. Last console use is the device''s own time.'
     )
     Parameters  = @(
-        @{ Name = 'UserName'; Prompt = 'User name contains'; Default = ''; AllowBlank = $true }
-        @{ Name = 'Find'; Prompt = 'Device, model or serial contains'; Default = ''; AllowBlank = $true }
+        @{ Name = 'UserName'; Prompt = 'User'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Find'; Prompt = 'Device'; Default = ''; AllowBlank = $true }
         @{ Name = 'Show'; Prompt = 'Devices'; Default = 'All'
            Values = @(@('All', 'All'), @('Shared', 'Shared by several people'), @('NoUser', 'No console user known')) }
     )

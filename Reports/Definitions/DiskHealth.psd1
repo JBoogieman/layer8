@@ -65,7 +65,7 @@
                 @{ Field = 'DiskModel'; Header = 'Disk / firmware'; Width = 2.8 }
                 @{ Key = 'Count'; Header = 'Disks'; Agg = 'Count'; Format = 'N0'; Width = 0.7; Set = @{ Show = 'All' } }
                 @{ Field = 'IsFailing'; Header = 'Failing'; Agg = 'Sum'; Format = 'N0'; Width = 0.7; Set = @{ Show = 'Failing' } }
-                @{ Field = 'IsWarning'; Header = 'Warning'; Agg = 'Sum'; Format = 'N0'; Width = 0.7; Set = @{ Show = 'Warning' } }
+                @{ Field = 'IsWarning'; Header = 'Warning'; Agg = 'Sum'; Format = 'N0'; Width = 0.8; Set = @{ Show = 'Warning' } }
                 @{ Field = 'DiskType'; Header = 'Type'; Agg = 'First'; Width = 0.9 }
                 @{ Field = 'SizeGB'; Header = 'Largest GB'; Agg = 'Max'; Format = 'N0'; Width = 0.9 }
             )

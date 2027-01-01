@@ -5,12 +5,13 @@
     Help        = @(
         'Patched: no deployed update is still required.'
         'Where updates come from WSUS alone or Intune there is no ConfigMgr scan data, and the report says so.'
+        'Missing update is filled in by a click on an update; clear it for all of them.'
     )
     DataAsOf    = @{ DataSet = 'Tiles'; Field = 'OldestScan'; Label = 'Oldest last update scan' }
     Parameters  = @(
         @{ Name = 'Filter'; Prompt = 'Show'; Default = 'All'
            Values = @(@('All', 'All devices'), @('MissingDeployed', 'Missing deployed updates'), @('NoScan', 'No scan data')) }
-        @{ Name = 'UpdateID'; Prompt = 'Missing only this update (a click fills this in)'; Default = ''; AllowBlank = $true }
+        @{ Name = 'UpdateID'; Prompt = 'Missing update'; Default = ''; AllowBlank = $true }
     )
     DataSets    = @(
         @{

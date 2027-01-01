@@ -6,12 +6,13 @@
         'Type part of an add-in''s name for its devices. The list holds up to 300, the troublesome ones first.'
         'Starts with Office: loads every time the app opens. Load time: the average the devices recorded.'
         'Files with macros: from the documents each device has opened. Useful before blocking macros: these are the devices that will notice.'
+        'Add-in finds part of an add-in or company name, for the device list. Leave it and Office app blank for all.'
     )
     Parameters  = @(
-        @{ Name = 'Filter'; Prompt = 'Show add-ins'; Default = 'Other'
-           Values = @(@('Other', 'Not from Microsoft'), @('Problems', 'With crashes, failures or slow starts'), @('Slow', 'Over 1 second to load'), @('All', 'All add-ins')) }
-        @{ Name = 'Program'; Prompt = 'Add-in or company contains (device list)'; Default = ''; AllowBlank = $true }
-        @{ Name = 'App'; Prompt = 'Office app (blank for all)'; Default = ''; AllowBlank = $true }
+        @{ Name = 'Filter'; Prompt = 'Show'; Default = 'Other'
+           Values = @(@('Other', 'Not from Microsoft'), @('Problems', 'With problems'), @('Slow', 'Over 1 second to load'), @('All', 'All add-ins')) }
+        @{ Name = 'Program'; Prompt = 'Add-in'; Default = ''; AllowBlank = $true }
+        @{ Name = 'App'; Prompt = 'Office app'; Default = ''; AllowBlank = $true }
     )
     DataSets    = @(
         @{

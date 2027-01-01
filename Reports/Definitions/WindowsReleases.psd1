@@ -10,9 +10,9 @@
         'Not reported yet: no full build yet, or it doesn''t match inventory''s build (right after a feature update). Patch levels are a rough state only: Software updates shows compliance.'
     )
     Parameters  = @(
-        @{ Name = 'TargetBuild'; Prompt = 'Target release'; ValuesQuery = 'WindowsReleases\Targets.sql' }
-        @{ Name = 'Show'; Prompt = 'Device list'; Default = 'No'
-           Values = @(@('No', 'Nothing, until you click a number'), @('All', 'All devices'), @('OnTarget', 'On the target release'), @('Behind', 'Behind'), @('Blocked', 'Behind, blocked by hardware'), @('Windows10', 'Still on Windows 10')) }
+        @{ Name = 'TargetBuild'; Prompt = 'Target'; ValuesQuery = 'WindowsReleases\Targets.sql' }
+        @{ Name = 'Show'; Prompt = 'Show'; Default = 'No'
+           Values = @(@('No', 'Summary only'), @('All', 'All devices'), @('OnTarget', 'On the target release'), @('Behind', 'Behind'), @('Blocked', 'Blocked by hardware'), @('Windows10', 'Still on Windows 10')) }
     )
     DataSets    = @(
         @{
@@ -38,7 +38,7 @@
                 @{ Field = 'Release';   Header = 'Release'; Width = 2.4 }
                 @{ Field = 'BuildNo';   Header = 'Build';   Agg = 'Max'; Width = 0.8; NoTotal = $true; Format = '0' }
                 @{ Key = 'DeviceCount'; Header = 'Devices'; Agg = 'Count'; Format = 'N0'; Width = 0.9; Set = @{ Show = 'All' } }
-                @{ Key = 'Share';       Header = 'Share';   Agg = '=CountRows() / CountRows("Devices")'; Format = '0%'; Width = 0.8 }
+                @{ Key = 'Share';       Header = 'Share';   Agg = '=CountRows() / CountRows("Devices")'; Format = '0%'; Width = 0.8; SortBy = '=CountRows()' }
                 @{ Field = 'Status';    Header = 'Status';  Agg = 'First'; Width = 1.1; Tone = @{ Bad = 'Behind'; Good = 'On target', 'Newer' } }
                 @{ Field = 'IsBlocked'; Header = 'Blocked'; Agg = 'Sum'; Format = 'N0'; Width = 0.9; Set = @{ Show = 'Blocked' } }
                 @{ Field = 'Model';     Header = 'Models';  Agg = 'Distinct'; Format = 'N0'; Width = 0.9 }
@@ -59,7 +59,7 @@
             Columns   = @(
                 @{ Field = 'FullBuild'; Header = 'Release / patch level'; Width = 2.4 }
                 @{ Key = 'DeviceCount'; Header = 'Devices'; Agg = 'Count'; Format = 'N0'; Width = 0.9; Set = @{ Show = 'All' } }
-                @{ Key = 'ShareOfRelease'; Header = 'Share of release'; Agg = '=CountRows() / CountRows("PatchLevels_G0")'; Format = '0%'; Width = 1.1 }
+                @{ Key = 'ShareOfRelease'; Header = 'Share of release'; Agg = '=CountRows() / CountRows("PatchLevels_G0")'; Format = '0%'; Width = 1.1; SortBy = '' }
                 @{ Field = 'IsBehind';  Header = 'Behind';  Agg = 'Sum'; Format = 'N0'; Width = 0.8; Set = @{ Show = 'Behind' } }
             )
         }
@@ -68,25 +68,26 @@
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'By model'
-            Note      = '=First(Fields!TargetRelease.Value, "Devices") & " (build " & First(Fields!TargetBuildNo.Value, "Devices") & ") is the target." & IIf(Parameters!TargetBuild.Value = "0", " It''s the release Windows offers most of these devices; pick another in Target release.", "")'
+            Note      = '=First(Fields!TargetRelease.Value, "Devices") & " (build " & First(Fields!TargetBuildNo.Value, "Devices") & ") is the target." & IIf(Parameters!TargetBuild.Value = "0", " It''s the release Windows offers most of these devices; pick another in Target at the top.", "")'
             EmptyText = 'No devices with a ConfigMgr client in this collection.'
+            Pick      = $true
             Groups    = @(
                 @{ Field = 'Family' }
                 @{ Field = 'Generation'; Label = '=Fields!Model.Value' }
             )
             DetailSort = '=Fields!Device.Value'
             Columns   = @(
-                @{ Field = 'Device';      Header = 'Family / generation / device'; Width = 1.8
+                @{ Field = 'Device';      Header = 'Family / generation / device'; Width = 1.7
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Key = 'Count';         Header = 'Devices';    Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.6 }
-                @{ Field = 'IsOnTarget';  Header = 'On target';  Agg = 'Sum'; Detail = '=IIf(Fields!IsOnTarget.Value = 1, "Yes", "")'; Width = 0.7; Format = 'N0' }
-                @{ Field = 'IsBehind';    Header = 'Behind';     Agg = 'Sum'; Detail = '=IIf(Fields!IsBehind.Value = 1, "Yes", "")'; Width = 0.6; Format = 'N0' }
-                @{ Field = 'IsBlocked';   Header = 'Blocked';    Agg = 'Sum'; Detail = '=IIf(Fields!IsBlocked.Value = 1, "Yes", "")'; Width = 0.6; Format = 'N0' }
-                @{ Field = 'OnWindows10'; Header = 'Windows 10'; Agg = 'Sum'; Detail = '=IIf(Fields!OnWindows10.Value = 1, "Yes", "")'; Width = 0.7; Format = 'N0' }
-                @{ Field = 'Release';     Header = 'Release';    Agg = 'One'; Width = 1.25 }
+                @{ Key = 'Count';         Header = 'Devices';    Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.75; Set = @{ Show = 'All' } }
+                @{ Field = 'IsOnTarget';  Header = 'On target';  Agg = 'Sum'; Detail = '=IIf(Fields!IsOnTarget.Value = 1, "Yes", "")'; Width = 0.7; Set = @{ Show = 'OnTarget' }; Format = 'N0' }
+                @{ Field = 'IsBehind';    Header = 'Behind';     Agg = 'Sum'; Detail = '=IIf(Fields!IsBehind.Value = 1, "Yes", "")'; Width = 0.7; Set = @{ Show = 'Behind' }; Format = 'N0' }
+                @{ Field = 'IsBlocked';   Header = 'Blocked';    Agg = 'Sum'; Detail = '=IIf(Fields!IsBlocked.Value = 1, "Yes", "")'; Width = 0.75; Set = @{ Show = 'Blocked' }; Format = 'N0' }
+                @{ Field = 'OnWindows10'; Header = 'Windows 10'; Agg = 'Sum'; Detail = '=IIf(Fields!OnWindows10.Value = 1, "Yes", "")'; Width = 0.85; Set = @{ Show = 'Windows10' }; Format = 'N0' }
+                @{ Field = 'Release';     Header = 'Release';    Agg = 'One'; Width = 1.15 }
                 @{ Field = 'FullBuild';   Header = 'Build';      Detail = '=IIf(IsNothing(Fields!FullBuild.Value), "Not reported yet", Fields!FullBuild.Value)'; Width = 0.8 }
-                @{ Field = 'OnItSince';   Header = 'On it since'; Format = 'd'; Width = 0.8 }
-                @{ Field = 'WhyBehind';   Header = 'Why behind'; Width = 1.35 }
+                @{ Field = 'OnItSince';   Header = 'On it since'; Format = 'd'; Width = 0.75 }
+                @{ Field = 'WhyBehind';   Header = 'Why behind'; Width = 1.05 }
                 @{ Field = 'LastActive';  Header = 'Last active'; Agg = 'Max'; Format = 'd'; Width = 0.8 }
             )
             ExtraFields = @('Status', 'CheckedVersion', 'ReasonCodes', 'Manufacturer', 'UBR')
@@ -95,10 +96,10 @@
             Name      = 'List'
             List      = $true
             Source    = 'Devices'
-            Picked    = @('Devices', 'PatchLevels')
+            Picked    = @('Devices', 'PatchLevels', 'ByModel')
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "No", 0, IIf(Parameters!Show.Value = "OnTarget", Fields!IsOnTarget.Value, IIf(Parameters!Show.Value = "Behind", Fields!IsBehind.Value, IIf(Parameters!Show.Value = "Blocked", Fields!IsBlocked.Value, IIf(Parameters!Show.Value = "Windows10", Fields!OnWindows10.Value, 1)))))'
-            EmptyText = '=IIf(Parameters!Show.Value = "No", "Click a number above, or pick a device list at the top.", "No device in this collection fits.")'
+            EmptyText = '=IIf(Parameters!Show.Value = "No", "Click a number above, or pick a list under Show at the top.", "No device in this collection fits.")'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.4
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }

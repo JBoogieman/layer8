@@ -6,8 +6,8 @@
         'Newest: the newest seen in this site on that exact model, by release date. Vendors'' version strings don''t compare, and no vendor catalog is used.'
     )
     Parameters  = @(
-        @{ Name = 'Show'; Prompt = 'Device list'; Default = 'No'
-           Values = @(@('No', 'Nothing, until you click a number'), @('All', 'All devices'), @('Newest', 'On the newest seen'), @('Behind', 'Behind'), @('NoData', 'No BIOS data')) }
+        @{ Name = 'Show'; Prompt = 'Show'; Default = 'No'
+           Values = @(@('No', 'Summary only'), @('All', 'All devices'), @('Newest', 'On the newest seen'), @('Behind', 'Behind'), @('NoData', 'No BIOS data')) }
     )
     DataSets    = @(
         @{
@@ -32,11 +32,11 @@
             Open      = $true
             Columns   = @(
                 @{ Field = 'Model';      Header = 'Model / version'; Width = 3.0 }
-                @{ Field = 'BiosDate';   Header = 'Released';  Agg = '=IIf(CountDistinct(Fields!BiosVersion.Value) = 1, Format(Max(Fields!BiosDate.Value), "d"), CountDistinct(Fields!BiosVersion.Value) & " versions")'; Width = 1.2 }
-                @{ Field = 'AgeYears';   Header = 'Age (years)'; Agg = '=IIf(CountDistinct(Fields!BiosVersion.Value) = 1, Format(Max(Fields!AgeYears.Value), "0.0"), Format(First(Fields!GenMedianAge.Value), "0.0") & " median")'; Width = 1.2 }
+                @{ Field = 'BiosDate';   Header = 'Released';  Agg = '=IIf(CountDistinct(Fields!BiosVersion.Value) = 1, Format(Max(Fields!BiosDate.Value), "d"), CountDistinct(Fields!BiosVersion.Value) & " versions")'; Width = 1.2; SortBy = '=Max(Fields!BiosDate.Value)' }
+                @{ Field = 'AgeYears';   Header = 'Age (years)'; Agg = '=IIf(CountDistinct(Fields!BiosVersion.Value) = 1, Format(Max(Fields!AgeYears.Value), "0.0"), Format(First(Fields!GenMedianAge.Value), "0.0") & " median")'; Width = 1.2; SortBy = '=Max(Fields!GenMedianAge.Value)' }
                 @{ Key = 'Count';        Header = 'Devices';   Agg = 'Count'; Format = 'N0'; Width = 0.8; Set = @{ Show = 'All' } }
                 @{ Field = 'IsBehind';   Header = 'Behind';    Agg = 'Sum'; Format = 'N0'; Width = 0.8; Set = @{ Show = 'Behind' } }
-                @{ Field = 'NewestVersion'; Header = 'Newest on the model'; Agg = '=First(Fields!NewestVersion.Value) & IIf(IsNothing(First(Fields!NewestDate.Value)), "", " (" & Format(First(Fields!NewestDate.Value), "d") & ")")'; Width = 3.0 }
+                @{ Field = 'NewestVersion'; Header = 'Newest on the model'; Agg = '=First(Fields!NewestVersion.Value) & IIf(IsNothing(First(Fields!NewestDate.Value)), "", " (" & Format(First(Fields!NewestDate.Value), "d") & ")")'; Width = 3.0; SortBy = '=Max(Fields!NewestVersion.Value)' }
             )
             ExtraFields = @('GenMedianAge', 'NewestDate')
         }
@@ -47,7 +47,7 @@
             Heading   = 'Devices behind the newest seen on their model'
             Filter    = '=Fields!IsBehind.Value'
             EmptyText = 'No device is behind the newest BIOS seen on its model.'
-            Picked    = 'Devices'
+            Pick      = $true
             Groups    = @(
                 @{ Field = 'Family' }
                 @{ Field = 'Generation'; Label = '=Fields!Model.Value' }
@@ -56,7 +56,7 @@
             Columns   = @(
                 @{ Field = 'Device';      Header = 'Family / model / device'; Width = 2.4
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Key = 'Count';         Header = 'Devices';   Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.7 }
+                @{ Key = 'Count';         Header = 'Devices';   Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.75; Set = @{ Show = 'Behind' } }
                 @{ Field = 'BiosVersion'; Header = 'Version';   Agg = 'One'; Width = 1.6 }
                 @{ Field = 'BiosDate';    Header = 'Released';  Format = 'd'; Width = 0.9 }
                 @{ Field = 'AgeYears';    Header = 'Age';       Format = '0.0'; Width = 0.6 }
@@ -68,10 +68,10 @@
             Name      = 'List'
             List      = $true
             Source    = 'Devices'
-            Picked    = 'Devices'
+            Picked    = @('Devices', 'Behind')
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "No", 0, IIf(Parameters!Show.Value = "Newest", Fields!IsNewest.Value, IIf(Parameters!Show.Value = "Behind", Fields!IsBehind.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1))))'
-            EmptyText = '=IIf(Parameters!Show.Value = "No", "Click a number above, or pick a device list at the top.", "No device in this collection fits.")'
+            EmptyText = '=IIf(Parameters!Show.Value = "No", "Click a number above, or pick a list under Show at the top.", "No device in this collection fits.")'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.4
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }

@@ -27,26 +27,49 @@
             )
         }
         @{
-            Name      = 'List'
-            List      = $true
+            Name      = 'ByPlace'
             Source    = 'Devices'
             Show      = 'Grouped'
             Heading   = 'Places and their devices'
             EmptyText = 'No devices in this collection.'
             Filter    = '=IIf(Parameters!Show.Value = "Online", Fields!IsOnline.Value, IIf(Parameters!Show.Value = "Internet", Fields!IsInternet.Value, IIf(Parameters!Show.Value = "NoGroup", Fields!IsNoGroup.Value, 1)))'
+            Pick      = $true
+            Count     = $true
             Groups    = @(@{ Field = 'Place'; Sort = '=Count(Fields!Device.Value)'; Descending = $true })
             DetailSort = '=Fields!Device.Value'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Place / device'; Width = 3.0
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Key = 'Count';           Header = 'Devices';        Format = 'N0'; Agg = 'Count'; Detail = ''; Width = 0.7 }
-                @{ Field = 'IsOnline';      Header = 'Online';         Format = 'N0'; Agg = 'Sum'; Detail = ''; Width = 0.6 }
+                @{ Key = 'Count';           Header = 'Devices';        Format = 'N0'; Agg = 'Count'; Detail = ''; Width = 0.75; Set = @{ Show = 'All' } }
+                @{ Field = 'IsOnline';      Header = 'Online';         Format = 'N0'; Agg = 'Sum'; Detail = ''; Width = 0.7; Set = @{ Show = 'Online' } }
                 @{ Field = 'OnlineNow';     Header = 'Now';            Width = 0.7; Tone = @{ Good = 'Online' } }
                 @{ Field = 'Internet';      Header = 'Internet';       Width = 0.65 }
                 @{ Field = 'BoundaryGroups'; Header = 'Boundary groups'; Width = 1.5 }
                 @{ Field = 'ADSite';        Header = 'AD site';        Width = 1.0 }
                 @{ Field = 'LastActive';    Header = 'Last active';    Format = 'd'; Agg = 'Max'; Width = 0.9; Hover = 'g' }
                 @{ Field = 'LastUser';      Header = 'Last user';      Width = 0.75; Drill = @{ Report = 'Users and devices'; Params = @{ UserName = '=Fields!LastUser.Value' } } }
+            )
+        }
+        @{
+            Name      = 'List'
+            List      = 'Click'
+            Source    = 'Devices'
+            Heading   = 'Devices'
+            Filter    = '=IIf(Parameters!Show.Value = "Online", Fields!IsOnline.Value, IIf(Parameters!Show.Value = "Internet", Fields!IsInternet.Value, IIf(Parameters!Show.Value = "NoGroup", Fields!IsNoGroup.Value, 1)))'
+            EmptyText = 'No devices in this collection.'
+            Picked    = 'ByPlace'
+            Per       = @{ Field = 'Device'; Rows = 'places'; Of = 'devices'; Link = 'for' }
+            OrderBy   = @('=Fields!Place.Value', '=Fields!Device.Value')
+            Columns   = @(
+                @{ Field = 'Device'; Header = 'Device'; Width = 1.25
+                   Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
+                @{ Field = 'Place';         Header = 'Place';          Width = 1.7 }
+                @{ Field = 'OnlineNow';     Header = 'Now';            Width = 0.8; Tone = @{ Good = 'Online' } }
+                @{ Field = 'Internet';      Header = 'Internet';       Width = 0.85 }
+                @{ Field = 'BoundaryGroups'; Header = 'Boundary groups'; Width = 1.8 }
+                @{ Field = 'ADSite';        Header = 'AD site';        Width = 1.2 }
+                @{ Field = 'LastActive';    Header = 'Last active';    Format = 'd'; Width = 0.9; Hover = 'g' }
+                @{ Field = 'LastUser';      Header = 'Last user';      Width = 1.5; Drill = @{ Report = 'Users and devices'; Params = @{ UserName = '=Fields!LastUser.Value' } } }
             )
         }
     )

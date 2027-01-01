@@ -19,8 +19,7 @@
             Name      = 'Devices'
             List      = $true
             Query     = 'DiskSpace\Devices.sql'
-            Show      = 'Grouped'
-            Heading   = '=IIf(Parameters!Show.Value = "Risk", "Devices low or running out", IIf(Parameters!Show.Value = "All", "Devices", "Devices: " & Parameters!Show.Label))'
+            Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "Risk", Fields!IsAtRisk.Value, IIf(Parameters!Show.Value = "Low", Fields!IsLow.Value, IIf(Parameters!Show.Value = "RunningOut", Fields!IsRunningOut.Value, IIf(Parameters!Show.Value = "NoData", Fields!IsNoData.Value, 1))))'
             EmptyText = '=IIf(Parameters!Show.Value = "Risk", "No device is low on C: or running out at its recent rate.", "None.")'
             Tiles     = @(
@@ -30,16 +29,13 @@
                 @{ Name = 'MedianFree'; Expr = 'First(Fields!AllMedianFreeGB.Value, "Devices")'; Caption = 'GB free on C:, the median'; Format = '0.0' }
                 @{ Name = 'NoData';     Expr = 'Sum(Fields!IsNoData.Value, "Devices")'; Caption = 'No disk data'; Drill = @{ Self = @{ Show = 'NoData' } } }
             )
-            Groups    = @(
-                @{ Field = 'Status' }
-            )
-            DetailSort = '=Fields!FreeGB.Value'
-            Open      = $true
+            Picked    = 'ByModel'
+            OrderBy   = @('=IIf(Fields!IsLow.Value = 1, 0, IIf(Fields!IsRunningOut.Value = 1, 1, IIf(Fields!IsNoData.Value = 1, 3, 2)))', '=Fields!FreeGB.Value')
             Columns   = @(
-                @{ Field = 'Device';    Header = 'Status / device'; Width = 1.8
+                @{ Field = 'Device'; Header = 'Device'; Width = 1.4
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
+                @{ Field = 'Status';    Header = 'Status';   Width = 1.0; Tone = @{ Bad = 'Low'; Warn = 'Running out' } }
                 @{ Field = 'Model';     Header = 'Model';    Width = 2.0 }
-                @{ Key = 'Count';       Header = 'Devices';  Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.6 }
                 @{ Field = 'FreeGB';    Header = 'Free GB';  Format = '0.0'; Width = 0.7 }
                 @{ Field = 'SizeGB';    Header = 'Size GB';  Format = '0.0'; Width = 0.7 }
                 @{ Field = 'GBPerWeek'; Header = 'GB a week'; Format = '0.0'; Width = 0.8 }
@@ -53,6 +49,7 @@
             Show      = 'Grouped'
             Heading   = 'By model'
             EmptyText = 'No devices with a ConfigMgr client in this collection.'
+            Pick      = $true
             Groups    = @(
                 @{ Field = 'Family' }
                 @{ Field = 'Generation'; Label = '=Fields!Model.Value' }
@@ -61,16 +58,16 @@
             Columns   = @(
                 @{ Field = 'Device';    Header = 'Family / model / device'; Width = 2.2
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
-                @{ Key = 'Count';       Header = 'Devices'; Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.6 }
-                @{ Field = 'IsLow';     Header = 'Low';     Agg = 'Sum'; Detail = '=IIf(Fields!IsLow.Value = 1, "Yes", "")'; Width = 0.5; Format = 'N0' }
-                @{ Field = 'IsRunningOut'; Header = 'Running out'; Agg = 'Sum'; Detail = '=IIf(Fields!IsRunningOut.Value = 1, "Yes", "")'; Width = 0.7; Format = 'N0' }
-                @{ Field = 'GenMedianFreeGB'; Header = 'Median free'; Agg = 'First'; Detail = '=""'; Format = '0.0'; Width = 0.8 }
+                @{ Key = 'Count';       Header = 'Devices'; Agg = 'Count'; Detail = '=""'; Format = 'N0'; Width = 0.75; Set = @{ Show = 'All' } }
+                @{ Field = 'IsLow';     Header = 'Low';     Agg = 'Sum'; Detail = '=IIf(Fields!IsLow.Value = 1, "Yes", "")'; Width = 0.55; Set = @{ Show = 'Low' }; Format = 'N0' }
+                @{ Field = 'IsRunningOut'; Header = 'Running out'; Agg = 'Sum'; Detail = '=IIf(Fields!IsRunningOut.Value = 1, "Yes", "")'; Width = 0.8; Set = @{ Show = 'RunningOut' }; Format = 'N0' }
+                @{ Field = 'GenMedianFreeGB'; Header = 'Median free'; Agg = 'Range'; Detail = '=""'; Format = '0.0'; Width = 0.8 }
                 @{ Field = 'SizeGB';    Header = 'Size GB'; Format = '0.0'; Width = 0.7 }
                 @{ Field = 'FreeGB';    Header = 'Free GB'; Format = '0.0'; Width = 0.7 }
                 @{ Field = 'FreeShare'; Header = 'Free';    Format = '0%'; Width = 0.5 }
                 @{ Field = 'GBPerWeek'; Header = 'GB a week'; Format = '0.0'; Width = 0.8 }
                 @{ Field = 'DaysToLow'; Header = 'Low in (days)'; Format = 'N0'; Width = 0.9 }
-                @{ Field = 'InventoryAt'; Header = 'Inventory'; Agg = 'Max'; Format = 'd'; Width = 1.6 }
+                @{ Field = 'InventoryAt'; Header = 'Inventory'; Agg = 'Max'; Format = 'd'; Width = 1.3 }
             )
             ExtraFields = @('Manufacturer', 'IsAtRisk', 'IsNoData', 'LowGBUsed', 'DaysUsed')
         }

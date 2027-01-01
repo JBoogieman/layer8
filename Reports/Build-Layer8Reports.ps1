@@ -84,6 +84,7 @@ function Assert-Fits {
     }
     $need += 0.09 + $(if ($Sort) { 0.18 } else { 0 })   # padding, arrow
     $date = @{ d = 0.75; g = 1.27 }[$Format]
+    if ($Format -eq 'd' -and $Column.ContainsKey('Agg')) { $date = 0.8 }   # bold on the group rows
     if ($date) { $need = [math]::Max($need, $date) }
     if ($Width + 0.005 -lt $need) { throw "$($script:Current.Name): $Part, column '$($Column.Header)' is $Width in wide and needs $([math]::Ceiling($need * 20) / 20)." }
 }
@@ -140,10 +141,11 @@ function Get-Tone([hashtable]$Item, [string]$Value) {
 }
 
 function New-SelfDrill {
-    param([hashtable]$Set, [string]$Only = '', [string]$When = '', [string]$Some = '')
+    param([hashtable]$Set, [string]$Only = '', [string]$OnlyIn = '', [string]$When = '', [string]$Some = '')
     $params = @{}
     foreach ($n in $script:Current.Choices) { $params[$n] = "=Parameters!$n.Value" }
     if ($script:Current.HasOnly) { $params['Only'] = $Only }
+    if ($script:Current.HasOnlyIn) { $params['OnlyIn'] = $OnlyIn }
     foreach ($n in $Set.Keys) {
         if ($script:Current.Choices -notcontains $n) { throw "$($script:Current.Name): a click sets '$n', which isn't one of its choices." }
         $list = $script:Current.Values[$n]
@@ -206,9 +208,10 @@ function Get-FilterTest {
         $keys = foreach ($n in $from) {
             if (-not $script:Current.PickGroups.ContainsKey($n)) { throw "$($DataSet.Name): Picked names '$n', which isn't a table with Pick = `$true." }
             $groups = @($script:Current.PickGroups[$n])
-            for ($i = 0; $i -lt $groups.Count; $i++) { "UCase($(Get-PickKey $groups $i))" }
+            $in = if ($script:Current.HasOnlyIn) { "Parameters!OnlyIn.Value = `"$n`" AndAlso " } else { '' }
+            for ($i = 0; $i -lt $groups.Count; $i++) { "$($in)UCase($(Get-PickKey $groups $i))" }
         }
-        $match = 'Parameters!Only.Value = ""' + (@($keys | Select-Object -Unique | ForEach-Object { " Or $_ = UCase(Parameters!Only.Value)" }) -join '')
+        $match = 'Parameters!Only.Value = ""' + (@($keys | Select-Object -Unique | ForEach-Object { " OrElse $(if ($script:Current.HasOnlyIn) { "($_ = UCase(Parameters!Only.Value))" } else { "$_ = UCase(Parameters!Only.Value)" })" }) -join '')
         $f = if ($f) { "=IIf(($($f.Substring(1))) = 1 And ($match), 1, 0)" } else { "=IIf($match, 1, 0)" }
     }
     $f
@@ -217,6 +220,9 @@ function Get-FilterTest {
 function New-Filter {
     param([hashtable]$DataSet)
     $f = Get-FilterTest $DataSet
+    # A part that's hidden asks for no rows, so All Systems doesn't pay for a list nobody opened (AndAlso stops early).
+    $hide = (Get-Hidden $DataSet) -replace '^='
+    if ($hide) { $f = if ($f) { "=IIf(Not ($hide) AndAlso ($($f.Substring(1))) = 1, 1, 0)" } else { "=IIf($hide, 0, 1)" } }
     if (-not $f) { return '' }
     "<Filters><Filter><FilterExpression>$(X $f)</FilterExpression><Operator>Equal</Operator><FilterValues><FilterValue>=1</FilterValue></FilterValues></Filter></Filters>"
 }
@@ -226,7 +232,8 @@ function Get-Hidden {
     # ShowWhen = @{ Part = 'Programs' }: the part shows only while that choice has that value.
     # List: a click opens the list and the rest of the report steps aside. List = $true is the part that stays,
     # List = 'Typed' one that also stays when someone types a name or picks from the box by hand, List = '=condition'
-    # one that stays while the condition is true, and a part without List goes.
+    # one that stays while the condition is true, List = 'Click' one that only a click opens (the full report shows the
+    # same rows in groups), and a part without List goes.
     param([hashtable]$DataSet)
     if ($DataSet.ContainsKey('ShowWhen')) {
         $k = @($DataSet.ShowWhen.Keys)[0]
@@ -234,6 +241,7 @@ function Get-Hidden {
     }
     if (-not $script:Current.HasView) { return '' }
     if (-not $DataSet.ContainsKey('List')) { return "=$($script:Current.InList)" }
+    if ('Click' -eq "$($DataSet.List)") { return "=Not $($script:Current.InList)" }
     if ('Typed' -eq "$($DataSet.List)") { return '=Parameters!View.Value = "List"' }
     if ($DataSet.List -is [string]) { return "=$($script:Current.InList) And Not ($($DataSet.List.Substring(1)))" }
     ''
@@ -279,7 +287,7 @@ function New-Textbox {
           [string]$Size = '9pt', [string]$Weight = 'Normal', [string]$Color = $Theme.Text, [string]$Format = '',
           [string]$Back = '', [switch]$Border, [switch]$NoPosition, [string]$Align = '', [string]$Action = '',
           [string]$Hidden = '', [string]$VAlign = '', [switch]$NoGrow, [int]$Indent = 0, [string]$Line = 'Underline',
-          [string]$Sort = '', [string]$Tip = '', [int]$Above = 2, [string]$Toggle = '', [switch]$Opens)
+          [string]$Sort = '', [string]$SortIn = '', [string]$Tip = '', [int]$Above = 2, [string]$Toggle = '', [switch]$Opens)
     $style = "<FontFamily>Segoe UI</FontFamily><FontSize>$Size</FontSize><FontWeight>$Weight</FontWeight><Color>$(X $Color)</Color>"
     if ($Format) { $style += "<Format>$(X $Format)</Format>" }
     if ($Action) { $style += "<TextDecoration>$(X $Line)</TextDecoration>" }
@@ -295,7 +303,8 @@ function New-Textbox {
     $vis = if ($Toggle) { "<Visibility><Hidden>true</Hidden><ToggleItem>$Toggle</ToggleItem></Visibility>" } elseif ($Hidden) { "<Visibility><Hidden>$(X $Hidden)</Hidden></Visibility>" } else { '' }
     $extra = ''
     if ($Opens) { $extra += '<ToggleImage><InitialState>false</InitialState></ToggleImage>' }
-    if ($Sort) { $extra += "<UserSort><SortExpression>$(X $Sort)</SortExpression></UserSort>" }
+    # SortIn names the group whose rows a click on this header sorts; without it, the rows themselves.
+    if ($Sort) { $extra += "<UserSort><SortExpression>$(X $Sort)</SortExpression>$(if ($SortIn) { "<SortExpressionScope>$SortIn</SortExpressionScope>" })</UserSort>" }
     $tipXml = if ($Tip) { "<ToolTip>$(X $Tip)</ToolTip>" } else { '' }
     @"
 <Textbox Name="$Name"><CanGrow>$grow</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>$(X $Value)</Value><Style>$style</Style></TextRun></TextRuns>$paraStyle</Paragraph></Paragraphs>$extra$Action$vis$tipXml$position<Style>$boxStyle</Style></Textbox>
@@ -309,6 +318,7 @@ function Get-Align([string]$Format) {
 
 function New-Tablix {
     # Rows as they are, headers that sort on a click and stay in view while the page scrolls.
+    # OrderBy = @('=expr', ...) is the order it starts in, when that isn't the query's.
     param([hashtable]$DataSet, [double]$Top)
     $name = $DataSet.Name
     $cols = @($DataSet.Columns)
@@ -332,8 +342,9 @@ function New-Tablix {
     $empty = if ($DataSet.ContainsKey('EmptyText')) { $DataSet.EmptyText } else { 'No rows for this collection.' }
     $hide = Get-Hidden $DataSet
     $vis = if ($hide) { "<Visibility><Hidden>$(X $hide)</Hidden></Visibility>" } else { '' }
+    $order = if ($DataSet.ContainsKey('OrderBy')) { '<SortExpressions>' + (@($DataSet.OrderBy | ForEach-Object { "<SortExpression><Value>$(X $_)</Value></SortExpression>" }) -join '') + '</SortExpressions>' } else { '' }
     $xml = @"
-<Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells>$detailXml</TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><FixedData>true</FixedData><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="$($name)_Details" /></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$(Get-SetName $DataSet)</DataSetName>$(New-Filter $DataSet)<Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width>$vis<Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>$($Theme.Subtle)</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
+<Tablix Name="tbl_$name"><TablixBody><TablixColumns>$colXml</TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells>$detailXml</TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers>$memberXml</TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><FixedData>true</FixedData><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="$($name)_Details" />$order</TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>$(X $empty)</NoRowsMessage><DataSetName>$(Get-SetName $DataSet)</DataSetName>$(New-Filter $DataSet)<Top>$($Top)in</Top><Left>0in</Left><Height>0.5in</Height><Width>$($width)in</Width>$vis<Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>$($Theme.Subtle)</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
 "@
     $fields = @($cols | ForEach-Object { $_.Field }) + @(Get-OwnFields $xml $name)
     [pscustomobject]@{ Xml = $xml; Width = $width; Height = 0.5; Fields = @($fields | Select-Object -Unique) }
@@ -349,13 +360,37 @@ function Get-OwnFields([string]$Xml, [string]$Name) {
     }
 }
 
+function Get-GroupSort {
+    # What a click on a grouped table's header sorts its top rows by: the number or text that column shows on them.
+    # SortBy = '=expr' says it for a column whose Agg builds a text ("avg 74", "3 versions"). No Agg, no arrow: the
+    # column is empty on those rows, and a click that changes nothing looks broken. The report server allows no First
+    # or Last in a sort; a First column has one value per group, so Max gives the same.
+    param([string]$Part, [hashtable]$Column, [hashtable]$Group, [bool]$IsFirst)
+    if ($IsFirst) { return "=Fields!$($Group.Field).Value" }
+    if ($Column.ContainsKey('SortBy')) { return $Column.SortBy }
+    if (-not $Column.ContainsKey('Agg')) { return '' }
+    $f = if ($Column.ContainsKey('Field')) { "Fields!$($Column.Field).Value" } else { '' }
+    switch -Regex ($Column.Agg) {
+        '^=' {
+            if ($Column.Agg -match '\bFirst\(|\bLast\(|&|"') { throw "$($script:Current.Name): $Part, column '$($Column.Header)' shows a worked-out text, so it needs SortBy = '=...' to sort on." }
+            return $Column.Agg
+        }
+        '^Count$' { return '=CountRows()' }
+        '^(Sum|Max|Min)$' { return "=$($Column.Agg)($f)" }
+        '^Distinct$' { return "=CountDistinct($f)" }
+        '^(First|One|Range)$' { return "=Max($f)" }
+    }
+    ''
+}
+
 function New-GroupedTablix {
     # Rows grouped by one or more fields (Groups, outer first), each group a row with its totals, and the devices
     # under the innermost group (unless Details = $false). Inner rows start collapsed: click a group's name to open
     # it. A column's Agg is what its group rows show: Count, Sum, Max, Min, Distinct (how many different values),
     # One (the value when the group has one, else "n different"), First, or an expression starting with =.
     # The first column holds the group's name in group rows. Total = $true adds a row for the whole dataset; a First
-    # column stays empty there, and so does one with NoTotal = $true (a build number, a status).
+    # column stays empty there, and so does one with NoTotal = $true (a build number, a status). A click on a header
+    # sorts the top rows (Get-GroupSort); the report server closes the groups someone opened when it does.
     param([hashtable]$DataSet, [double]$Top)
     $name = $DataSet.Name
     $src = if ($DataSet.ContainsKey('Source')) { $DataSet.Source } else { $name }
@@ -378,6 +413,8 @@ function New-GroupedTablix {
             '^Min$' { "=Min($f$sc)"; break }
             '^First$' { "=First($f$sc)"; break }
             '^Distinct$' { "=CountDistinct($f$sc)"; break }
+            # A figure worked out per inner group (a model's median): an outer row with several shows from lowest to highest.
+            '^Range$' { "=IIf(CountDistinct($f$sc) < 2, Max($f$sc), Format(Min($f$sc), `"$($c.Format)`") & `"-`" & Format(Max($f$sc), `"$($c.Format)`"))"; break }
             '^One$' { "=IIf(CountDistinct($f$sc) = 1, CStr(First($f$sc)), CountDistinct($f$sc) & `" different`")"; break }
             default { throw "$name, column $($c.Field): unknown Agg '$($c.Agg)'" }
         }
@@ -386,11 +423,12 @@ function New-GroupedTablix {
     foreach ($c in $cols) {
         $w = if ($c.ContainsKey('Width')) { [double]$c.Width } else { 1.2 }
         $width += $w
-        Assert-Fits $name $c $w $(if ($c.ContainsKey('Format')) { $c.Format } else { '' })
+        $sort = Get-GroupSort $name $c $groups[0] ($width -eq $w)
+        Assert-Fits $name $c $w $(if ($c.ContainsKey('Format')) { $c.Format } else { '' }) -Sort:([bool]$sort)
         $colXml += "<TablixColumn><Width>$($w)in</Width></TablixColumn>"
         $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
         $align = Get-Align $fmt
-        $headXml += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_h_$(& $id $c)" -Value $c.Header -Weight 'Bold' -Color $Theme.HeaderText -Back $Theme.HeaderBack -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
+        $headXml += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_h_$(& $id $c)" -Value $c.Header -Weight 'Bold' -Color $Theme.HeaderText -Back $Theme.HeaderBack -Border -NoPosition -Align $align -Sort $sort -SortIn "$($name)_G0") + '</CellContents></TablixCell>'
         $memberXml += '<TablixMember />'
     }
     $rowsXml = "<TablixRow><Height>0.25in</Height><TablixCells>$headXml</TablixCells></TablixRow>"
@@ -413,7 +451,7 @@ function New-GroupedTablix {
                 # Set = @{ Show = 'All' } (or @{}): the number opens this report on just this row's devices.
                 $click = if ($c.ContainsKey('Set')) {
                     if (-not ($DataSet.ContainsKey('Pick') -and $DataSet.Pick)) { throw "$name, column $(& $id $c): Set needs Pick = `$true on its table." }
-                    New-SelfDrill $c.Set "=$(Get-PickKey $groups $g)" -Some (Get-Some "($($v.Substring(1)))")
+                    New-SelfDrill $c.Set "=$(Get-PickKey $groups $g)" -OnlyIn $name -Some (Get-Some "($($v.Substring(1)))")
                 } else { '' }
                 $color = if ($c.ContainsKey('Tone') -and $v) { Get-Tone $c "($($v.Substring(1)))" } elseif ($click) { "=IIf($(Get-Some "($($v.Substring(1)))"), `"$($Theme.Link)`", `"$($Theme.Text)`")" } else { $Theme.Text }
                 $line = if ($click) { "=IIf($(Get-Some "($($v.Substring(1)))"), `"Underline`", `"None`")" } else { 'None' }
@@ -445,7 +483,7 @@ function New-GroupedTablix {
             $c = $cols[$i]
             $fmt = if ($c.ContainsKey('Format')) { $c.Format } else { '' }
             $align = Get-Align $fmt
-            $v = if ($i -eq 0) { $(if ($DataSet.ContainsKey('TotalLabel')) { $DataSet.TotalLabel } else { 'All devices' }) } elseif ($c.ContainsKey('NoTotal') -or ($c.ContainsKey('Agg') -and $c.Agg -eq 'First')) { '' } else { & $agg $c '' }
+            $v = if ($i -eq 0) { $(if ($DataSet.ContainsKey('TotalLabel')) { $DataSet.TotalLabel } else { 'All devices' }) } elseif ($c.ContainsKey('NoTotal') -or ($c.ContainsKey('Agg') -and $c.Agg -in 'First', 'Range')) { '' } else { & $agg $c '' }
             $cells += '<TablixCell><CellContents>' + (New-Textbox -Name "$($name)_t_$(& $id $c)" -Value $v -Format $fmt -Weight 'Bold' -Back $Theme.Total -Border -NoPosition -Align $align) + '</CellContents></TablixCell>'
         }
         $rowsXml += "<TablixRow><Height>0.25in</Height><TablixCells>$cells</TablixCells></TablixRow>"
@@ -669,9 +707,11 @@ function New-ReportParameter {
 function Get-Heading {
     # A part's heading. A list also says which choice it shows and how many rows it has, "Devices: Behind (611)", so the
     # number that was clicked is right above its list. Per = @{ Field = 'Device'; Rows = 'disks'; Of = 'devices' } is for a
-    # list whose rows aren't one device each: "(649 disks on 636 devices)". Count = $false leaves the number out.
+    # list whose rows aren't one device each: "(649 disks on 636 devices)". Count = $false leaves the number out; Count = $true gives a
+    # grouped table the same kind of heading, when the list a click opens is another part.
     param([hashtable]$DataSet, [bool]$IsList, [object[]]$Parameters, [string]$Sql)
     $h = $DataSet.Heading
+    if ($DataSet.ContainsKey('Count') -and $DataSet.Count) { $IsList = $true }
     $base = if ($h -match '^=') { "($($h.Substring(1)))" } else { '"' + $h.Replace('"', '""') + '"' }
     $test = Get-FilterTest $DataSet
     $plain = 'True'   # no choice to name
@@ -689,7 +729,9 @@ function Get-Heading {
             $base = "IIf($plain, $whole, IIf($same, $l, $short & `": `" & $l))"
         }
     }
-    if ($picks) { $base += " & IIf(Parameters!Only.Value = `"`", `"`", IIf($plain, `": `", `", `") & Parameters!Only.Value)" }
+    # "Latitude 5400 | (none)" is a model without generations: its name says it.
+    $only = if (@($(if ($picks) { $DataSet.Picked }) | Where-Object { @($script:Current.PickGroups[$_] | Where-Object { $_.Field -eq 'Generation' }).Count }).Count) { 'Replace(Parameters!Only.Value, " | (none)", "")' } else { 'Parameters!Only.Value' }
+    if ($picks) { $base += " & IIf(Parameters!Only.Value = `"`", `"`", IIf($plain, `": `", `", `") & $only)" }
     $flat = -not $DataSet.ContainsKey('Show') -or $DataSet.Show -eq 'Table'
     $rowsShown = $flat -or ($IsList -and $DataSet.Show -eq 'Grouped' -and -not ($DataSet.ContainsKey('Details') -and -not $DataSet.Details))
     if ($rowsShown -and -not ($DataSet.ContainsKey('Count') -and -not $DataSet.Count)) {
@@ -715,6 +757,7 @@ function New-BackBar {
     $params = @{ View = '' }
     foreach ($n in $script:Current.Choices) { $params[$n] = if ($script:Current.ListDefaults.ContainsKey($n)) { $script:Current.ListDefaults[$n] } else { "=Parameters!$n.Value" } }
     if ($script:Current.HasOnly) { $params['Only'] = '' }
+    if ($script:Current.HasOnlyIn) { $params['OnlyIn'] = '' }
     New-Textbox -Name 'BackBar' -Value "$([char]0x25C4) Back to the full report" -Top $Top -Left 0 -Width 2.6 -Height 0.25 -Weight 'Bold' -Color $Theme.Link -Action (New-Drill @{ Report = $script:Current.Name; Params = $params }) -Hidden "=Not $($script:Current.InList)" -NoGrow
 }
 
@@ -745,7 +788,10 @@ function Build-Report {
     if ($def.ContainsKey('Parameters')) { $picked += @($def.Parameters) }
     $pickGroups = @{}
     foreach ($d in $def.DataSets) { if ($d.ContainsKey('Pick') -and $d.Pick) { $pickGroups[$d.Name] = @($d.Groups) } }
-    if ($pickGroups.Count) { $picked += @{ Name = 'Only'; Prompt = 'Only (a click fills this in, clear it for all)'; Default = ''; AllowBlank = $true } }
+    # Only is what was clicked in a grouped table. It's hidden: the list's heading names it, and "Back to the full report"
+    # clears it. With more than one such table, OnlyIn says which, so a model can't be taken for a family of the same name.
+    if ($pickGroups.Count) { $picked += @{ Name = 'Only'; Prompt = 'Only'; Default = ''; AllowBlank = $true; Hidden = $true } }
+    if ($pickGroups.Count -gt 1) { $picked += @{ Name = 'OnlyIn'; Prompt = 'Only in'; Default = ''; AllowBlank = $true; Hidden = $true } }
     # A click opens its list and the rest of the report steps aside: View (hidden, set by the click) says so, and so does any
     # choice a click sets that isn't at its default. The parts still get their rows, so this costs the site nothing.
     $hasView = Test-HasView $def
@@ -760,8 +806,8 @@ function Build-Report {
     }
     $values = @{}
     foreach ($p in $picked) { if ($p.ContainsKey('Values')) { $values[$p.Name] = @($p.Values | ForEach-Object { $_[0] }) } }
-    $script:Current = [pscustomobject]@{ Name = $def.Name; ByDevice = $byDevice; BySite = $bySite; HasOnly = [bool]$pickGroups.Count; HasView = $hasView; InList = $inList; ListDefaults = $listDefaults; PickGroups = $pickGroups; Values = $values
-        Choices = @(@($(if (-not $byDevice -and -not $bySite) { 'CollID' })) + @($picked | Where-Object { $_.Name -notin 'Only', 'View' } | ForEach-Object { $_.Name }) | Where-Object { $_ }) }
+    $script:Current = [pscustomobject]@{ Name = $def.Name; ByDevice = $byDevice; BySite = $bySite; HasOnly = [bool]$pickGroups.Count; HasOnlyIn = $pickGroups.Count -gt 1; HasView = $hasView; InList = $inList; ListDefaults = $listDefaults; PickGroups = $pickGroups; Values = $values
+        Choices = @(@($(if (-not $byDevice -and -not $bySite) { 'CollID' })) + @($picked | Where-Object { $_.Name -notin 'Only', 'OnlyIn', 'View' } | ForEach-Object { $_.Name }) | Where-Object { $_ }) }
     # Choices that come from the site: one dataset per such parameter, given the parameters picked before it.
     $before = @('CollID')
     foreach ($p in $picked) {
@@ -818,7 +864,7 @@ function Build-Report {
         if ($afterTable -and -not $hasHeading -and -not $hasView) { $top += 0.15 }   # a table touches what follows; a heading brings its own room
         $afterTable = $show -in 'Table', 'Grouped'
         $tileFields = @()
-        if ($show -eq 'Grouped' -and $d.ContainsKey('Tiles')) {
+        if ($show -in 'Grouped', 'Table' -and $d.ContainsKey('Tiles')) {
             $tilePart = New-Tiles -DataSet $d -Top $top
             $body += $tilePart.Xml
             $top += $tilePart.Height
@@ -851,7 +897,10 @@ function Build-Report {
                 $part = New-GroupedTablix -DataSet $d -Top $top
                 $part.Fields = @($part.Fields) + @($tileFields)
             }
-            'Table'      { $part = New-Tablix -DataSet $d -Top $top }
+            'Table'      {
+                $part = New-Tablix -DataSet $d -Top $top
+                $part.Fields = @($part.Fields) + @($tileFields)
+            }
             'Tiles'      { $part = New-Tiles -DataSet $d -Top $top }
             'Properties' { $part = New-Properties -DataSet $d -Top $top }
             'Strip'      { $part = New-Strip -DataSet $d -Top $top }
@@ -928,10 +977,10 @@ function Build-Report {
         $names += 'CollID'
     }
     $names += @($picked | Where-Object { -not ($_.ContainsKey('Hidden') -and $_.Hidden) } | ForEach-Object { $_.Name })
-    # Up to four choices go on one row, the hidden ones after them (the report server takes 8 columns at most). With more,
+    # Up to six choices go on one row, the hidden ones after them (the report server takes 8 columns at most). With more,
     # it's four to a row, so the bar isn't wider than the screen, and the hidden ones get rows of their own.
-    $perRow = if ($names.Count -gt 4) { 4 } else { 8 }
-    while ($names.Count -gt 4 -and $names.Count % $perRow) { $names += '' }
+    $perRow = if ($names.Count -gt 6) { 4 } else { 8 }
+    while ($names.Count -gt 6 -and $names.Count % $perRow) { $names += '' }
     $names += @('UserTokenSIDs', 'UserSIDs') + @($picked | Where-Object { $_.ContainsKey('Hidden') -and $_.Hidden } | ForEach-Object { $_.Name })
     $cells = ''
     $columns = [math]::Min($perRow, $names.Count)
