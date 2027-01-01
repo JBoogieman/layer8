@@ -54,3 +54,13 @@ D. Open the test window again (step 6) right away and say it's waiting. Until th
 E. Save-Pages.ps1 again. Look at: `bar-1440-Hardware lifecycle` and the same at 1366 if it's easy (one row, no scrolling from about 1420 up); Users and devices' labels; the gap above "Back to the full report" in Where devices are and Monitors; the Windows releases PDF on All Systems and on LAB00014 (no footer-only page), and the other PDFs.
    Then Test-Sort.ps1 for both folders. Console cleanup is empty in the lab, so its two FAILs are expected.
 F. When the tests say DONE: step 8, then the full report.
+
+## Third run: 7426787, the empty last page again
+
+What changed since fdcbef3: Windows releases, BIOS versions and Hardware lifecycle show one line ("Devices: click a number above, or pick a list under Show at the top.") where the empty table was. Only those three reports differ.
+
+A. Only if none of the six tests has started: close the waiting window you opened, and no other. If a test is running or done, stop and say so.
+B. Fetch; put `W\repo` on 7426787. Build check, lint (216 PASS, 0 FAIL), pack self-test, unzip to `W\pack`, deploy both folders.
+C. Windows releases PDF on All Systems and on LAB00014: no footer-only page. BIOS versions and Hardware lifecycle PDFs on All Systems: same. In the browser the line shows, and a click on a tile opens the list as before.
+D. Open the password window again and say it waits. Nothing else is left before the tests; the sort tests and pictures of the second run stand.
+E. When the tests say DONE: step 8, then the full report.
