@@ -99,7 +99,8 @@
             Picked    = @('Devices', 'PatchLevels', 'ByModel')
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "No", 0, IIf(Parameters!Show.Value = "OnTarget", Fields!IsOnTarget.Value, IIf(Parameters!Show.Value = "Behind", Fields!IsBehind.Value, IIf(Parameters!Show.Value = "Blocked", Fields!IsBlocked.Value, IIf(Parameters!Show.Value = "Windows10", Fields!OnWindows10.Value, 1)))))'
-            EmptyText = '=IIf(Parameters!Show.Value = "No", "Click a number above, or pick a list under Show at the top.", "No device in this collection fits.")'
+            Hint      = @{ When = '=Parameters!Show.Value = "No"'; Text = 'Devices: click a number above, or pick a list under Show at the top.' }
+            EmptyText = 'No device in this collection fits.'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.4
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }

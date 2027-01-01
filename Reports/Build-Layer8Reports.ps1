@@ -234,7 +234,13 @@ function Get-Hidden {
     # List = 'Typed' one that also stays when someone types a name or picks from the box by hand, List = '=condition'
     # one that stays while the condition is true, List = 'Click' one that only a click opens (the full report shows the
     # same rows in groups), and a part without List goes.
+    # Hint = @{ When = '=condition'; Text = '...' }: while the condition is true one line says how to get rows, and the
+    # heading and the table are hidden. An empty table keeps the height it's drawn with, and that printed an empty last page.
     param([hashtable]$DataSet)
+    if ($DataSet.ContainsKey('Hint')) {
+        if (-not $DataSet.ContainsKey('List') -or $true -ne $DataSet.List -or $DataSet.List -is [string]) { throw "$($DataSet.Name): a part with a Hint needs List = `$true." }
+        return $DataSet.Hint.When
+    }
     if ($DataSet.ContainsKey('ShowWhen')) {
         $k = @($DataSet.ShowWhen.Keys)[0]
         return "=Parameters!$k.Value <> `"$($DataSet.ShowWhen[$k])`""
@@ -877,6 +883,10 @@ function Build-Report {
         # Together = $true: a short table that prints on one page with its heading. They share a rectangle, placed from its own top.
         $together = $d.ContainsKey('Together') -and $d.Together
         if ($together) { $outside = $body; $outsideTop = $top; $body = ''; $top = 0.0 }
+        if ($d.ContainsKey('Hint')) {
+            $body += New-Textbox -Name "hint_$($d.Name)" -Value $d.Hint.Text -Top $top -Left 0 -Width $bodyWidth -Height 0.42 -Above 11 -Color $Theme.Subtle -Hidden "=Not ($($hide.Substring(1)))"
+            $top += 0.42
+        }
         if ($hasHeading) {
             $body += New-Textbox -Name "head_$($d.Name)" -Value (Get-Heading $d $isList @($picked) "$sql") -Top $top -Left 0 -Width $bodyWidth -Height 0.42 -Above 11 -Size '11pt' -Weight 'Bold' -Hidden $hide
             $top += 0.42

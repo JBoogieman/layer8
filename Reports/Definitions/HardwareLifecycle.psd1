@@ -111,7 +111,8 @@
             Picked    = @('Devices', 'Replacements', 'Forecast')
             Heading   = 'Devices'
             Filter    = '=IIf(Parameters!Show.Value = "No", 0, IIf(Parameters!Show.Value = "Departed", Fields!Departed.Value, IIf(Parameters!Show.Value = "Replaced", Fields!Replaced.Value, IIf(Parameters!Show.Value = "Arrived", Fields!Arrived.Value, IIf(Parameters!Show.Value = "Forecast", Fields!InForecast.Value, IIf(Parameters!Show.Value = "DueNow", Fields!IsDueNow.Value, IIf(Parameters!Show.Value = "DueYear", Fields!IsDueYear.Value, 1)))))))'
-            EmptyText = '=IIf(Parameters!Show.Value = "No", "Click a number above, or pick a list under Show at the top.", "No device in this collection fits.")'
+            Hint      = @{ When = '=Parameters!Show.Value = "No"'; Text = 'Devices: click a number above, or pick a list under Show at the top.' }
+            EmptyText = 'No device in this collection fits.'
             Columns   = @(
                 @{ Field = 'Device'; Header = 'Device'; Width = 1.4
                    Drill = @{ Report = 'Device one-pager'; Params = @{ DeviceName = '=Fields!Device.Value' } } }
