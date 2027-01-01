@@ -67,6 +67,7 @@ inventory. Nothing runs on the devices.
 | Startup programs | AutoStart Software |
 | Software usage | Recently Used Applications |
 | Installed updates | Quick Fix Engineering |
+| Days to patch | Quick Fix Engineering. History starts the day it's ticked |
 | Stopped services | State, under Services |
 | Shared folders | Shares |
 | USB devices and printers | USB Device and Printer Device |

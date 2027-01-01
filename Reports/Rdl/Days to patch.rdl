@@ -1,0 +1,1041 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Report xmlns="http://schemas.microsoft.com/sqlserver/reporting/2016/01/reportdefinition" xmlns:rd="http://schemas.microsoft.com/SQLServer/reporting/reportdesigner">
+<Description>Layer8 1.8.0. How many days devices take to get each month&apos;s Windows update, and which ones hold it back. Needs the Quick Fix Engineering class, which is off by default: tick it in client settings, Hardware Inventory, Set Classes.</Description>
+<AutoRefresh>0</AutoRefresh>
+<DataSources><DataSource Name="AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_"><DataSourceReference>{5C6358F2-4BB6-4a1b-A16E-8D96795D8602}</DataSourceReference><rd:SecurityType>None</rd:SecurityType><rd:DataSourceID>5c6358f2-4bb6-4a1b-a16e-8d96795d8602</rd:DataSourceID></DataSource></DataSources>
+<DataSets>
+<DataSet Name="AdminID"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserTokenSIDs"><Value>=Parameters!UserTokenSIDs.Value</Value></QueryParameter></QueryParameters><CommandText>SELECT dbo.fn_rbac_GetAdminIDsfromUserSIDs(@UserTokenSIDs) AS UserSIDs</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="UserSIDs"><DataField>UserSIDs</DataField></Field></Fields></DataSet>
+<DataSet Name="Collections"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter></QueryParameters><CommandText>SELECT
+    col.CollectionID,
+    CASE WHEN LEN(col.Name) &gt; 40 THEN RTRIM(LEFT(col.Name, 37)) + N&apos;...&apos; ELSE col.Name END + N&apos; (&apos; + col.CollectionID + N&apos;)&apos; AS Label
+FROM dbo.fn_rbac_Collection(@UserSIDs) AS col
+WHERE col.CollectionType = 2
+ORDER BY col.Name</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="CollectionID"><DataField>CollectionID</DataField></Field><Field Name="Label"><DataField>Label</DataField></Field></Fields></DataSet>
+<DataSet Name="CollectionInfo"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@CollID"><Value>=Parameters!CollID.Value</Value></QueryParameter></QueryParameters><CommandText>SELECT
+    col.Name AS CollectionName,
+    col.MemberCount
+FROM dbo.fn_rbac_Collection(@UserSIDs) AS col
+WHERE col.CollectionID = @CollID</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="CollectionName"><DataField>CollectionName</DataField></Field><Field Name="MemberCount"><DataField>MemberCount</DataField></Field></Fields></DataSet>
+<DataSet Name="Values_Month"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter></QueryParameters><CommandText>WITH
+PatchMonths AS (
+    SELECT x.MonthStart, x.Released, ROW_NUMBER() OVER (ORDER BY x.Released DESC) - 1 AS Nr,
+           DATENAME(MONTH, x.MonthStart) + N&apos; &apos; + DATENAME(YEAR, x.MonthStart) AS MonthName
+    FROM (
+        SELECT CAST(f.FirstDay AS date) AS MonthStart,
+               CAST(DATEADD(DAY, (8 - DATEDIFF(DAY, 0, f.FirstDay) % 7) % 7 + 7, f.FirstDay) AS date) AS Released
+        FROM (SELECT DATEADD(MONTH, DATEDIFF(MONTH, 0, GETDATE()) - n.n, 0) AS FirstDay
+              FROM (VALUES (0), (1), (2), (3), (4)) AS n (n)) AS f
+    ) AS x
+    WHERE x.Released &lt;= CAST(GETDATE() AS date)
+      AND DATEDIFF(DAY, x.Released, GETDATE()) &lt; 90
+)
+SELECT CAST(pm.Nr AS nvarchar(5)) AS Value, pm.MonthName AS Label
+FROM PatchMonths AS pm
+WHERE @UserSIDs IS NOT NULL
+ORDER BY pm.Nr</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="Value"><DataField>Value</DataField></Field><Field Name="Label"><DataField>Label</DataField></Field></Fields></DataSet>
+<DataSet Name="Devices"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@CollID"><Value>=Parameters!CollID.Value</Value></QueryParameter><QueryParameter Name="@Month"><Value>=Parameters!Month.Value</Value></QueryParameter><QueryParameter Name="@Goal"><Value>=Parameters!Goal.Value</Value></QueryParameter></QueryParameters><CommandText>SET NOCOUNT ON;
+DROP TABLE IF EXISTS #List, #Families, #Calendar, #Members, #OS, #Scan, #Rows, #Fixes, #First, #Early, #Common, #CommonFixes, #Pairs, #Learned, #Updates, #Targets, #Hits, #Older, #Newer, #DeviceMonths;
+
+WITH
+WindowsUpdates AS (
+    SELECT wu.Build, wu.UBR, wu.KB, CONVERT(date, wu.Released, 120) AS Released, wu.Kind FROM (VALUES
+        (28000, 3784, 5143901, &apos;2026-12-11&apos;, N&apos;OOB&apos;),
+        (26300, 10253, 5143899, &apos;2026-12-11&apos;, N&apos;OOB&apos;),
+        (26200, 10253, 5143899, &apos;2026-12-11&apos;, N&apos;OOB&apos;),
+        (26100, 10253, 5143899, &apos;2026-12-11&apos;, N&apos;OOB&apos;),
+        (28000, 3782, 5143578, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (26300, 10251, 5143579, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (26200, 10251, 5143579, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (26100, 10251, 5143579, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (19045, 7943, 5143583, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (19044, 7943, 5143583, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (17763, 9625, 5143582, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (14393, 9784, 5143581, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (28000, 3779, 5135564, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (26300, 10248, 5135566, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (26300, 10185, 5135659, &apos;2026-12-08&apos;, N&apos;Hotpatch&apos;),
+        (26200, 10248, 5135566, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (26200, 10185, 5135659, &apos;2026-12-08&apos;, N&apos;Hotpatch&apos;),
+        (26100, 10248, 5135566, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (26100, 10185, 5135659, &apos;2026-12-08&apos;, N&apos;Hotpatch&apos;),
+        (19045, 7940, 5134642, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (19044, 7940, 5134642, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (17763, 9623, 5134640, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (14393, 9782, 5134786, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (28000, 3620, 5132265, &apos;2026-11-19&apos;, N&apos;D&apos;),
+        (26300, 10075, 5132057, &apos;2026-11-19&apos;, N&apos;D&apos;),
+        (26200, 10075, 5132057, &apos;2026-11-19&apos;, N&apos;D&apos;),
+        (22631, 7714, 5136483, &apos;2026-11-13&apos;, N&apos;OOB&apos;),
+        (19045, 7850, 5136493, &apos;2026-11-13&apos;, N&apos;OOB&apos;),
+        (19044, 7850, 5136493, &apos;2026-11-13&apos;, N&apos;OOB&apos;),
+        (17763, 9488, 5136490, &apos;2026-11-13&apos;, N&apos;OOB&apos;),
+        (28000, 3501, 5132059, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (26300, 9974, 5132061, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (26300, 9911, 5132043, &apos;2026-11-10&apos;, N&apos;Hotpatch&apos;),
+        (26200, 9974, 5132061, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (26200, 9911, 5132043, &apos;2026-11-10&apos;, N&apos;Hotpatch&apos;),
+        (26100, 9974, 5132061, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (26100, 9911, 5132043, &apos;2026-11-10&apos;, N&apos;Hotpatch&apos;),
+        (22631, 7711, 5131087, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (19045, 7846, 5131096, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (19044, 7846, 5131096, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (17763, 9487, 5131085, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (14393, 9688, 5131291, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (28000, 3365, 5127653, &apos;2026-10-28&apos;, N&apos;D&apos;),
+        (26300, 9818, 5127936, &apos;2026-10-28&apos;, N&apos;D&apos;),
+        (26200, 9818, 5127936, &apos;2026-10-28&apos;, N&apos;D&apos;),
+        (28000, 3237, 5134134, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (26300, 9725, 5134133, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (26200, 9725, 5134133, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (26100, 9725, 5134133, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (22631, 7654, 5134130, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (19045, 7811, 5134125, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (19044, 7811, 5134125, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (17763, 9378, 5134124, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (14393, 9615, 5134123, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (28000, 3231, 5127646, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (26300, 9711, 5127648, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (26200, 9711, 5127648, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (26100, 9711, 5127648, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (22631, 7652, 5126653, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (19045, 7807, 5126657, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (19044, 7807, 5126657, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (17763, 9376, 5126651, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (14393, 9612, 5126868, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (26300, 9550, 5124010, &apos;2026-09-29&apos;, N&apos;D&apos;),
+        (28000, 3086, 5124006, &apos;2026-09-22&apos;, N&apos;D&apos;),
+        (26200, 9550, 5124010, &apos;2026-09-22&apos;, N&apos;D&apos;),
+        (26100, 9550, 5124010, &apos;2026-09-22&apos;, N&apos;D&apos;),
+        (28000, 2956, 5129194, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (26200, 9457, 5129195, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (26100, 9457, 5129195, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (22631, 7584, 5129242, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (19045, 7727, 5129236, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (19044, 7727, 5129236, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (17763, 9247, 5129238, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (14393, 9514, 5129239, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (28000, 2954, 5124012, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (26200, 9445, 5124008, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (26100, 9445, 5124008, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (22631, 7582, 5122880, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (19045, 7725, 5122878, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (19044, 7725, 5122878, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (17763, 9245, 5122876, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (14393, 9512, 5123099, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (28000, 2804, 5120996, &apos;2026-08-27&apos;, N&apos;D&apos;),
+        (26200, 9278, 5120998, &apos;2026-08-27&apos;, N&apos;D&apos;),
+        (26100, 9278, 5120998, &apos;2026-08-27&apos;, N&apos;D&apos;),
+        (28000, 2704, 5121000, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (26200, 9168, 5121003, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (26200, 9106, 5120994, &apos;2026-08-11&apos;, N&apos;Hotpatch&apos;),
+        (26100, 9168, 5121003, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (26100, 9106, 5120994, &apos;2026-08-11&apos;, N&apos;Hotpatch&apos;),
+        (22631, 7517, 5120240, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (19045, 7663, 5120249, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (19044, 7663, 5120249, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (17763, 9121, 5120238, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (14393, 9418, 5120418, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (28000, 2608, 5101681, &apos;2026-07-28&apos;, N&apos;D&apos;),
+        (26200, 8973, 5101684, &apos;2026-07-28&apos;, N&apos;D&apos;),
+        (26100, 8973, 5101684, &apos;2026-07-28&apos;, N&apos;D&apos;),
+        (26200, 8894, 5121767, &apos;2026-07-18&apos;, N&apos;OOB&apos;),
+        (26100, 8894, 5121767, &apos;2026-07-18&apos;, N&apos;OOB&apos;),
+        (28000, 2525, 5101649, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (26200, 8875, 5101650, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (26100, 8875, 5101650, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (22631, 7376, 5099414, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (19045, 7548, 5099539, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (19044, 7548, 5099539, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (17763, 9020, 5099538, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (14393, 9339, 5099535, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (28000, 2340, 5095091, &apos;2026-06-23&apos;, N&apos;D&apos;),
+        (26200, 8737, 5095093, &apos;2026-06-23&apos;, N&apos;D&apos;),
+        (26100, 8737, 5095093, &apos;2026-06-23&apos;, N&apos;D&apos;),
+        (28000, 2269, 5095051, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (26200, 8655, 5094126, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (26100, 8655, 5094126, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (22631, 7219, 5093998, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (19045, 7417, 5094127, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (19044, 7417, 5094127, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (17763, 8880, 5094123, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (14393, 9234, 5094122, &apos;2026-06-09&apos;, N&apos;B&apos;)
+    ) AS wu (Build, UBR, KB, Released, Kind)
+)
+SELECT wu.Build, wu.UBR, wu.KB, wu.Released
+INTO #List
+FROM WindowsUpdates AS wu;
+
+-- Releases that share their updates (24H2, 25H2 and 26H2 do) are one family, named after the lowest build.
+SELECT a.Build, MIN(b.Build) AS Family
+INTO #Families
+FROM #List AS a
+INNER JOIN #List AS b ON b.KB = a.KB
+GROUP BY a.Build;
+
+-- The second Tuesday of this month and the twelve before it. Day 0 (Jan 1, 1900) was a Monday.
+SELECT x.MonthStart, x.Released, LEAD(x.Released, 1, &apos;9999-12-31&apos;) OVER (ORDER BY x.Released) AS NextReleased,
+       CASE WHEN x.Released &lt;= CAST(GETDATE() AS date) AND DATEDIFF(DAY, x.Released, GETDATE()) &lt; 90 THEN 1 ELSE 0 END AS IsShown
+INTO #Calendar
+FROM (
+    SELECT CAST(f.FirstDay AS date) AS MonthStart,
+           CAST(DATEADD(DAY, (8 - DATEDIFF(DAY, 0, f.FirstDay) % 7) % 7 + 7, f.FirstDay) AS date) AS Released
+    FROM (SELECT DATEADD(MONTH, DATEDIFF(MONTH, 0, GETDATE()) - n.n, 0) AS FirstDay
+          FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9), (10), (11), (12)) AS n (n)) AS f
+) AS x
+WHERE x.Released &lt;= CAST(GETDATE() AS date);
+
+SELECT sys.ResourceID, sys.Name0 AS Device, TRY_CAST(PARSENAME(sys.BuildExt, 2) AS int) AS HeartbeatBuild, TRY_CAST(PARSENAME(sys.BuildExt, 1) AS int) AS UBR
+INTO #Members
+FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
+INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
+    ON sys.ResourceID = fcm.ResourceID
+WHERE fcm.CollectionID = @CollID
+  AND sys.Client0 = 1
+  AND ISNULL(sys.Obsolete0, 0) = 0
+  AND ISNULL(sys.Decommissioned0, 0) = 0
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Members ON #Members (ResourceID);
+
+SELECT x.ResourceID, MAX(TRY_CAST(x.BuildNumber0 AS int)) AS Build, MAX(CASE WHEN x.Caption0 LIKE N&apos;%Server%&apos; THEN 1 ELSE 0 END) AS IsServer,
+       CAST(MAX(x.InstallDate0) AS date) AS WindowsInstalled
+INTO #OS
+FROM dbo.fn_rbac_GS_OPERATING_SYSTEM(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+GROUP BY x.ResourceID
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_OS ON #OS (ResourceID);
+
+SELECT x.ResourceID, MAX(x.LastHWScan) AS LastInventory
+INTO #Scan
+FROM dbo.fn_rbac_GS_WORKSTATION_STATUS(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+GROUP BY x.ResourceID
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Scan ON #Scan (ResourceID);
+
+SELECT x.ResourceID, x.HotFixID0, x.Description0, x.InstalledOn0, x.TimeStamp, 1 AS IsCurrent
+INTO #Rows
+FROM dbo.fn_rbac_GS_QUICK_FIX_ENGINEERING(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+UNION ALL
+SELECT h.ResourceID, h.HotFixID0, h.Description0, h.InstalledOn0, h.TimeStamp, 0
+FROM dbo.v_HS_QUICK_FIX_ENGINEERING AS h
+WHERE h.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Rows ON #Rows (ResourceID);
+
+-- When the device first reported installed updates, as far as the site remembers.
+SELECT r.ResourceID, MIN(r.TimeStamp) AS FirstReport
+INTO #First
+FROM #Rows AS r
+GROUP BY r.ResourceID;
+CREATE CLUSTERED INDEX IX_First ON #First (ResourceID);
+
+-- One row per device and update: the earliest date it gave. A date before the update could exist or after today is a wrong clock.
+SELECT r.ResourceID, k.KB, fam.Family, MIN(CASE WHEN k.InstalledOn &lt;= DATEADD(DAY, 1, GETDATE()) THEN k.InstalledOn END) AS InstalledOn,
+       MAX(CASE WHEN r.Description0 = N&apos;Security Update&apos; THEN 1 ELSE 0 END) AS IsSecurity, MAX(r.IsCurrent) AS IsCurrent
+INTO #Fixes
+FROM #Rows AS r
+INNER JOIN #OS AS os ON os.ResourceID = r.ResourceID
+INNER JOIN #Families AS fam ON fam.Build = os.Build
+CROSS APPLY (
+    SELECT TRY_CAST(SUBSTRING(LTRIM(RTRIM(r.HotFixID0)), 3, 10) AS int) AS KB,
+           CASE WHEN r.InstalledOn0 LIKE N&apos;%/%/%&apos; THEN TRY_CONVERT(date, r.InstalledOn0, 101) ELSE TRY_CONVERT(date, r.InstalledOn0, 121) END AS InstalledOn
+) AS k
+WHERE r.HotFixID0 LIKE N&apos;KB[0-9]%&apos;
+  AND os.IsServer = 0
+GROUP BY r.ResourceID, k.KB, fam.Family;
+CREATE CLUSTERED INDEX IX_Fixes ON #Fixes (KB, ResourceID);
+
+-- Months after the list: the &quot;Security Update&quot; packages that showed up in each, by the day the first devices got them
+-- (the third device, or the first half percent of them, so a few wrong clocks don&apos;t count).
+SELECT e.Family, e.KB, e.Devices, c.Released
+INTO #Early
+FROM (
+    SELECT d.Family, d.KB, d.Devices, MIN(d.InstalledOn) AS FirstInstalled
+    FROM (
+        SELECT f.Family, f.KB, f.InstalledOn, COUNT(*) OVER (PARTITION BY f.Family, f.KB) AS Devices,
+               ROW_NUMBER() OVER (PARTITION BY f.Family, f.KB ORDER BY f.InstalledOn) AS Nr
+        FROM #Fixes AS f
+        WHERE f.IsSecurity = 1
+          AND f.InstalledOn IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM #List AS l WHERE l.KB = f.KB)
+    ) AS d
+    WHERE d.Nr &gt;= 3
+      AND d.Nr &gt;= d.Devices * 0.005
+    GROUP BY d.Family, d.KB, d.Devices
+) AS e
+INNER JOIN #Calendar AS c ON e.FirstInstalled &gt;= c.Released AND e.FirstInstalled &lt; c.NextReleased
+WHERE c.Released &gt; (SELECT MAX(l.Released) FROM #List AS l);
+
+SELECT x.Family, x.Released, x.KB, x.Devices, COUNT(*) OVER (PARTITION BY x.Family, x.Released) AS Packages
+INTO #Common
+FROM (SELECT e.Family, e.Released, e.KB, e.Devices, MAX(e.Devices) OVER (PARTITION BY e.Family, e.Released) AS Most FROM #Early AS e) AS x
+WHERE x.Devices &gt;= x.Most * 0.1;
+
+-- Of a month&apos;s two packages, the update is the one that&apos;s never installed before the other. Packages far fewer devices
+-- have (a preview&apos;s) don&apos;t count; a third common one means the picture isn&apos;t clear.
+SELECT c.Family, c.Released, c.KB, c.Devices, c.Packages, f.ResourceID, f.InstalledOn
+INTO #CommonFixes
+FROM #Common AS c
+INNER JOIN #Fixes AS f ON f.KB = c.KB AND f.Family = c.Family
+WHERE c.Packages = 2
+  AND f.InstalledOn IS NOT NULL;
+CREATE CLUSTERED INDEX IX_CommonFixes ON #CommonFixes (ResourceID, Released);
+
+SELECT d.Family, d.Released, d.KB, d.Devices,
+       SUM(CASE WHEN d.InstalledOn = d.LastDate AND d.FirstDate &lt; d.LastDate THEN 1 ELSE 0 END) AS Later,
+       SUM(CASE WHEN d.InstalledOn = d.FirstDate AND d.FirstDate &lt; d.LastDate THEN 1 ELSE 0 END) AS Earlier,
+       COUNT(*) AS Both
+INTO #Pairs
+FROM (
+    SELECT cf.Family, cf.Released, cf.KB, cf.Devices, cf.InstalledOn,
+           MIN(cf.InstalledOn) OVER (PARTITION BY cf.ResourceID, cf.Released) AS FirstDate,
+           MAX(cf.InstalledOn) OVER (PARTITION BY cf.ResourceID, cf.Released) AS LastDate,
+           COUNT(*) OVER (PARTITION BY cf.ResourceID, cf.Released) AS Listed
+    FROM #CommonFixes AS cf
+) AS d
+WHERE d.Listed = 2
+GROUP BY d.Family, d.Released, d.KB, d.Devices;
+
+WITH Picked AS (
+    SELECT pr.Family, pr.Released, pr.KB
+    FROM #Pairs AS pr
+    WHERE pr.Devices &gt;= 20
+      AND pr.Both &gt;= 20
+      AND pr.Later &gt;= 3
+      AND pr.Later &gt;= 10 * pr.Earlier
+),
+Levels AS (
+    -- The patch level that goes with it: the one most of its devices report, above everything on the list.
+    SELECT p.Family, p.Released, p.KB, m.UBR,
+           ROW_NUMBER() OVER (PARTITION BY p.Family, p.Released ORDER BY COUNT(*) DESC, m.UBR) AS Nr
+    FROM Picked AS p
+    INNER JOIN #Fixes AS f ON f.KB = p.KB AND f.Family = p.Family AND f.IsCurrent = 1
+    INNER JOIN #Members AS m ON m.ResourceID = f.ResourceID
+    INNER JOIN #Families AS fam ON fam.Build = m.HeartbeatBuild AND fam.Family = p.Family
+    WHERE m.UBR &gt; (SELECT MAX(l.UBR) FROM #List AS l WHERE l.Build = p.Family)
+    GROUP BY p.Family, p.Released, p.KB, m.UBR
+),
+Chain AS (
+    -- Every month since the list&apos;s last one has to be there, and the patch levels have to go up.
+    SELECT v.Family, v.Released, v.KB, v.UBR,
+           ROW_NUMBER() OVER (PARTITION BY v.Family ORDER BY v.Released) AS Nr,
+           LAG(v.UBR, 1, 0) OVER (PARTITION BY v.Family ORDER BY v.Released) AS UBRBefore,
+           (SELECT COUNT(*) FROM #Calendar AS c WHERE c.Released &lt;= v.Released AND c.Released &gt; (SELECT MAX(l.Released) FROM #List AS l WHERE l.Build = v.Family)) AS MonthsSinceList
+    FROM Levels AS v
+    WHERE v.Nr = 1
+)
+SELECT ch.Family, ch.Released, ch.KB, ch.UBR
+INTO #Learned
+FROM Chain AS ch
+WHERE ch.Nr = ch.MonthsSinceList
+  AND ch.UBR &gt; ch.UBRBefore;
+
+-- Every update we can name, by family: the list, then the ones worked out.
+SELECT fam.Family, l.KB, l.UBR, MIN(l.Released) AS Released, 0 AS Estimated
+INTO #Updates
+FROM #List AS l
+INNER JOIN #Families AS fam ON fam.Build = l.Build
+GROUP BY fam.Family, l.KB, l.UBR
+UNION ALL
+SELECT le.Family, le.KB, le.UBR, le.Released, 1
+FROM #Learned AS le;
+
+-- What a device needs for each month: the first patch level released that month (the monthly
+-- update itself, or its hotpatch).
+SELECT u.Family, c.MonthStart, c.Released, c.NextReleased, MIN(u.UBR) AS UBR, MAX(u.Estimated) AS Estimated
+INTO #Targets
+FROM #Updates AS u
+INNER JOIN #Calendar AS c ON u.Released &gt;= c.Released AND u.Released &lt; c.NextReleased
+WHERE c.IsShown = 1
+GROUP BY u.Family, c.MonthStart, c.Released, c.NextReleased;
+
+-- The first day a device listed that patch level or a newer one, and which update that was.
+SELECT h.ResourceID, h.MonthStart, h.InstalledOn, h.KB, h.IsTheUpdate, h.NoDate
+INTO #Hits
+FROM (
+    SELECT f.ResourceID, t.MonthStart, f.InstalledOn, f.KB, CASE WHEN u.Released = t.Released THEN 1 ELSE 0 END AS IsTheUpdate,
+           CASE WHEN f.InstalledOn IS NULL OR f.InstalledOn &lt; u.Released THEN 1 ELSE 0 END AS NoDate,
+           ROW_NUMBER() OVER (PARTITION BY f.ResourceID, t.MonthStart
+                              ORDER BY CASE WHEN f.InstalledOn IS NULL OR f.InstalledOn &lt; u.Released THEN 1 ELSE 0 END, f.InstalledOn, u.UBR) AS Nr
+    FROM #Fixes AS f
+    INNER JOIN #Updates AS u ON u.KB = f.KB AND u.Family = f.Family
+    INNER JOIN #Targets AS t ON t.Family = f.Family AND u.UBR &gt;= t.UBR
+) AS h
+WHERE h.Nr = 1;
+CREATE CLUSTERED INDEX IX_Hits ON #Hits (ResourceID, MonthStart);
+
+-- Security packages the list doesn&apos;t name but that were already around when it ends: servicing stacks of the months it has.
+SELECT f.Family, f.KB
+INTO #Older
+FROM #Fixes AS f
+CROSS JOIN (SELECT MAX(l.Released) AS Ends FROM #List AS l) AS e
+GROUP BY f.Family, f.KB
+HAVING SUM(CASE WHEN f.InstalledOn &lt;= e.Ends THEN 1.0 ELSE 0 END) &gt;= 0.05 * COUNT(*);
+
+-- Devices whose list has a security package newer than every update we can name, so their state can&apos;t be told from the list.
+SELECT DISTINCT f.ResourceID
+INTO #Newer
+FROM #Fixes AS f
+WHERE f.IsCurrent = 1
+  AND f.IsSecurity = 1
+  AND f.InstalledOn &gt; (SELECT MAX(l.Released) FROM #List AS l)
+  AND NOT EXISTS (SELECT 1 FROM #Updates AS u WHERE u.KB = f.KB)
+  AND NOT EXISTS (SELECT 1 FROM #Older AS o WHERE o.KB = f.KB AND o.Family = f.Family)
+  AND NOT EXISTS (SELECT 1 FROM #Common AS c INNER JOIN #Learned AS le ON le.Family = c.Family AND le.Released = c.Released WHERE c.KB = f.KB AND c.Family = f.Family);
+CREATE CLUSTERED INDEX IX_Newer ON #Newer (ResourceID);
+
+SELECT g.ResourceID, g.Device, g.Build, g.UBR, g.LastInventory, g.MonthStart, g.Released, g.Estimated,
+       CASE WHEN g.Reason IS NOT NULL THEN N&apos;Not measured&apos; ELSE g.Outcome END AS Status, g.Reason,
+       CASE WHEN g.Reason IS NULL AND g.Outcome = N&apos;Patched&apos; THEN g.InstalledOn END AS InstalledOn,
+       CASE WHEN g.Reason IS NULL AND g.Outcome = N&apos;Patched&apos; THEN DATEDIFF(DAY, g.Released, g.InstalledOn) END AS Days,
+       CASE WHEN g.Reason IS NULL AND g.Outcome = N&apos;Patched&apos; THEN g.KB END AS KB
+INTO #DeviceMonths
+FROM (
+    SELECT m.ResourceID, m.Device, os.Build, CASE WHEN m.HeartbeatBuild = os.Build THEN m.UBR END AS UBR, s.LastInventory,
+           c.MonthStart, c.Released, ISNULL(t.Estimated, 0) AS Estimated, h.InstalledOn, h.KB,
+           CASE
+               WHEN h.NoDate = 0 THEN N&apos;Patched&apos;
+               WHEN h.NoDate = 1 OR (m.HeartbeatBuild = os.Build AND m.UBR &gt;= t.UBR) THEN N&apos;Date unknown&apos;
+               WHEN s.LastInventory &gt;= c.Released THEN N&apos;Not patched yet&apos;
+               ELSE N&apos;Not heard from&apos;
+           END AS Outcome,
+           CASE
+               WHEN os.IsServer = 1 THEN N&apos;Windows Server&apos;
+               WHEN os.Build IS NULL OR fr.ResourceID IS NULL THEN N&apos;No installed updates reported&apos;
+               WHEN os.WindowsInstalled &gt;= c.Released THEN N&apos;Windows installed after the release&apos;
+               WHEN fam.Family IS NULL THEN N&apos;No updates for this Windows version&apos;
+               -- Microsoft had stopped updating this version before the list ends, so a newer list wouldn&apos;t help.
+               WHEN t.UBR IS NULL AND c.Released &gt; (SELECT MAX(l.Released) FROM #List AS l)
+                    AND EXISTS (SELECT 1 FROM #List AS l WHERE l.Build = os.Build AND l.Released &gt;= (SELECT MAX(c2.Released) FROM #Calendar AS c2 WHERE c2.Released &lt;= (SELECT MAX(l2.Released) FROM #List AS l2))) THEN N&apos;Needs a newer list&apos;
+               WHEN t.UBR IS NULL THEN N&apos;No updates for this Windows version&apos;
+               -- A month&apos;s update the device already had replaced before it reported for the first time: the date would be too late.
+               WHEN h.IsTheUpdate = 0 AND h.NoDate = 0 AND fr.FirstReport &gt;= h.InstalledOn THEN N&apos;Started reporting too late&apos;
+               WHEN h.ResourceID IS NULL AND nw.ResourceID IS NOT NULL AND NOT (m.HeartbeatBuild = os.Build AND ISNULL(m.UBR, 0) &gt;= t.UBR) THEN N&apos;Needs a newer list&apos;
+               -- A patch level between the list&apos;s oldest and newest that isn&apos;t on it.
+               WHEN h.ResourceID IS NULL AND m.HeartbeatBuild = os.Build
+                    AND m.UBR &gt; (SELECT MIN(l.UBR) FROM #List AS l WHERE l.Build = os.Build) AND m.UBR &lt; (SELECT MAX(l.UBR) FROM #List AS l WHERE l.Build = os.Build)
+                    AND NOT EXISTS (SELECT 1 FROM #Updates AS u WHERE u.Family = fam.Family AND u.UBR = m.UBR) THEN N&apos;Windows build not on Microsoft&apos;&apos;s list&apos;
+           END AS Reason
+    FROM #Members AS m
+    CROSS JOIN #Calendar AS c
+    LEFT JOIN #OS AS os ON os.ResourceID = m.ResourceID
+    LEFT JOIN #Scan AS s ON s.ResourceID = m.ResourceID
+    LEFT JOIN #First AS fr ON fr.ResourceID = m.ResourceID
+    LEFT JOIN #Families AS fam ON fam.Build = os.Build
+    LEFT JOIN #Targets AS t ON t.Family = fam.Family AND t.MonthStart = c.MonthStart
+    LEFT JOIN #Hits AS h ON h.ResourceID = m.ResourceID AND h.MonthStart = c.MonthStart
+    LEFT JOIN #Newer AS nw ON nw.ResourceID = m.ResourceID
+    WHERE c.IsShown = 1
+) AS g;
+CREATE CLUSTERED INDEX IX_DeviceMonths ON #DeviceMonths (MonthStart, ResourceID);
+
+DROP TABLE IF EXISTS #Models, #Usage, #Month;
+
+WITH
+ModelNames AS (
+    SELECT
+        mn.ResourceID, mn.Manufacturer, mn.Model, mn.MachineType, mn.IsVirtual,
+        CASE
+            WHEN mn.Manufacturer = N&apos;Lenovo&apos; AND PATINDEX(N&apos;% Gen [0-9]%&apos;, mn.Model) &gt; 0 THEN LEFT(mn.Model, PATINDEX(N&apos;% Gen [0-9]%&apos;, mn.Model) - 1)
+            WHEN mn.Manufacturer = N&apos;HP&apos; AND PATINDEX(N&apos;% G[0-9]%&apos;, mn.Model) &gt; 0       THEN LEFT(mn.Model, PATINDEX(N&apos;% G[0-9]%&apos;, mn.Model) - 1)
+            ELSE mn.Model
+        END AS Family,
+        CASE
+            WHEN mn.Manufacturer = N&apos;Lenovo&apos; AND PATINDEX(N&apos;% Gen [0-9]%&apos;, mn.Model) &gt; 0
+                THEN LTRIM(SUBSTRING(mn.Model, PATINDEX(N&apos;% Gen [0-9]%&apos;, mn.Model) + 1, 6))
+            WHEN mn.Manufacturer = N&apos;HP&apos; AND PATINDEX(N&apos;% G[0-9]%&apos;, mn.Model) &gt; 0
+                THEN LEFT(LTRIM(SUBSTRING(mn.Model, PATINDEX(N&apos;% G[0-9]%&apos;, mn.Model) + 1, 4)) + N&apos; &apos;,
+                          CHARINDEX(N&apos; &apos;, LTRIM(SUBSTRING(mn.Model, PATINDEX(N&apos;% G[0-9]%&apos;, mn.Model) + 1, 4)) + N&apos; &apos;) - 1)
+            ELSE N&apos;&apos;
+        END AS Generation
+    FROM (
+        SELECT
+            cs.ResourceID,
+            CASE
+                WHEN cs.Manufacturer0 LIKE N&apos;LENOVO%&apos;                                  THEN N&apos;Lenovo&apos;
+                WHEN cs.Manufacturer0 LIKE N&apos;Dell%&apos;                                    THEN N&apos;Dell&apos;
+                WHEN cs.Manufacturer0 LIKE N&apos;HP%&apos; OR cs.Manufacturer0 LIKE N&apos;Hewlett%&apos; THEN N&apos;HP&apos;
+                WHEN cs.Manufacturer0 LIKE N&apos;Microsoft%&apos;                               THEN N&apos;Microsoft&apos;
+                WHEN cs.Manufacturer0 LIKE N&apos;VMware%&apos;                                  THEN N&apos;VMware&apos;
+                ELSE ISNULL(NULLIF(LTRIM(RTRIM(cs.Manufacturer0)), N&apos;&apos;), N&apos;Unknown&apos;)
+            END AS Manufacturer,
+            CASE
+                WHEN cs.Manufacturer0 LIKE N&apos;LENOVO%&apos; AND NULLIF(LTRIM(RTRIM(csp.Version0)), N&apos;&apos;) IS NOT NULL
+                     AND csp.Version0 NOT LIKE N&apos;Lenovo&apos; THEN LTRIM(RTRIM(csp.Version0))
+                ELSE ISNULL(NULLIF(LTRIM(RTRIM(cs.Model0)), N&apos;&apos;), N&apos;Unknown&apos;)
+            END AS Model,
+            CASE WHEN cs.Manufacturer0 LIKE N&apos;LENOVO%&apos; THEN LEFT(cs.Model0, 4) END AS MachineType,
+            -- The site&apos;s own flag misses some hypervisors (Proxmox/KVM, for one), so the hardware&apos;s name counts too.
+            CASE WHEN cs.Manufacturer0 LIKE N&apos;QEMU%&apos; OR cs.Manufacturer0 LIKE N&apos;VMware%&apos; OR cs.Manufacturer0 LIKE N&apos;Xen%&apos;
+                      OR cs.Manufacturer0 LIKE N&apos;innotek%&apos; OR cs.Manufacturer0 LIKE N&apos;Parallels%&apos;
+                      OR cs.Model0 LIKE N&apos;Virtual Machine%&apos; OR cs.Model0 LIKE N&apos;VirtualBox%&apos; OR cs.Model0 LIKE N&apos;KVM%&apos;
+                 THEN 1 ELSE 0 END AS IsVirtual
+        FROM dbo.fn_rbac_GS_COMPUTER_SYSTEM(@UserSIDs) AS cs
+        LEFT JOIN dbo.fn_rbac_GS_COMPUTER_SYSTEM_PRODUCT(@UserSIDs) AS csp
+            ON csp.ResourceID = cs.ResourceID
+    ) AS mn
+)
+SELECT mn.ResourceID, mn.Model, mn.Family, mn.Generation
+INTO #Models
+FROM ModelNames AS mn
+WHERE mn.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Models ON #Models (ResourceID);
+
+SELECT x.ResourceID, x.TopConsoleUser0
+INTO #Usage
+FROM dbo.fn_rbac_GS_SYSTEM_CONSOLE_USAGE(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Usage ON #Usage (ResourceID);
+
+WITH
+PatchMonths AS (
+    SELECT x.MonthStart, x.Released, ROW_NUMBER() OVER (ORDER BY x.Released DESC) - 1 AS Nr,
+           DATENAME(MONTH, x.MonthStart) + N&apos; &apos; + DATENAME(YEAR, x.MonthStart) AS MonthName
+    FROM (
+        SELECT CAST(f.FirstDay AS date) AS MonthStart,
+               CAST(DATEADD(DAY, (8 - DATEDIFF(DAY, 0, f.FirstDay) % 7) % 7 + 7, f.FirstDay) AS date) AS Released
+        FROM (SELECT DATEADD(MONTH, DATEDIFF(MONTH, 0, GETDATE()) - n.n, 0) AS FirstDay
+              FROM (VALUES (0), (1), (2), (3), (4)) AS n (n)) AS f
+    ) AS x
+    WHERE x.Released &lt;= CAST(GETDATE() AS date)
+      AND DATEDIFF(DAY, x.Released, GETDATE()) &lt; 90
+)
+SELECT pm.MonthStart, pm.Released, pm.MonthName, ISNULL(NULLIF(TRY_CAST(@Goal AS int), 0), 14) AS Goal,
+       DATEDIFF(DAY, pm.Released, GETDATE()) AS Age
+INTO #Month
+FROM PatchMonths AS pm
+WHERE pm.Nr = (SELECT MAX(p2.Nr) FROM PatchMonths AS p2 WHERE p2.Nr &lt;= ISNULL(TRY_CAST(@Month AS int), 0));
+
+WITH Ranked AS (
+    SELECT d.ResourceID, d.Device, d.Build, d.UBR, d.LastInventory, d.Estimated, d.Status, d.Reason, d.InstalledOn, d.Days, d.KB,
+           mo.Goal, mo.Age, mo.Released, mo.MonthName,
+           ISNULL(mn.Model, N&apos;Unknown&apos;) AS Model, ISNULL(mn.Family, N&apos;Unknown&apos;) AS Family, ISNULL(mn.Generation, N&apos;&apos;) AS Generation,
+           CASE WHEN d.Status IN (N&apos;Patched&apos;, N&apos;Not patched yet&apos;) THEN 1 ELSE 0 END AS IsCounted
+    FROM #DeviceMonths AS d
+    INNER JOIN #Month AS mo ON mo.MonthStart = d.MonthStart
+    LEFT JOIN #Models AS mn ON mn.ResourceID = d.ResourceID
+),
+Numbered AS (
+    SELECT r.ResourceID, r.Device, r.Build, r.UBR, r.LastInventory, r.Estimated, r.Status, r.Reason, r.InstalledOn, r.Days, r.KB,
+           r.Goal, r.Age, r.Released, r.MonthName, r.Model, r.Family, r.Generation, r.IsCounted,
+           SUM(r.IsCounted) OVER () AS Counted,
+           SUM(r.IsCounted) OVER (PARTITION BY r.Family, r.Generation) AS ModelCounted,
+           ROW_NUMBER() OVER (ORDER BY CASE WHEN r.Days IS NULL THEN 1 ELSE 0 END, r.Days) AS Place,
+           ROW_NUMBER() OVER (PARTITION BY r.Family, r.Generation ORDER BY CASE WHEN r.Days IS NULL THEN 1 ELSE 0 END, r.Days) AS ModelPlace
+    FROM Ranked AS r
+),
+Figures AS (
+    SELECT n.ResourceID, n.Device, n.Build, n.UBR, n.LastInventory, n.Estimated, n.Status, n.Reason, n.InstalledOn, n.Days, n.KB,
+           n.Goal, n.Age, n.Released, n.MonthName, n.Model, n.Family, n.Generation, n.IsCounted, n.Counted,
+           MAX(CASE WHEN n.Place = CEILING(n.Counted * 0.5) THEN n.Days END) OVER () AS HalfDays,
+           MAX(CASE WHEN n.Place = CEILING(n.Counted * 0.9) THEN n.Days END) OVER () AS NinetyDays,
+           MAX(CASE WHEN n.ModelPlace = CEILING(n.ModelCounted * 0.5) THEN n.Days END) OVER (PARTITION BY n.Family, n.Generation) AS ModelHalfDays,
+           SUM(CASE WHEN n.Days &lt;= n.Goal THEN 1 ELSE 0 END) OVER () AS InGoal
+    FROM Numbered AS n
+)
+SELECT
+    f.Device, f.Model, f.Family, f.Generation,
+    f.Status, f.Reason,
+    CASE WHEN f.Status = N&apos;Patched&apos; THEN f.Days
+         WHEN f.Status = N&apos;Not patched yet&apos; THEN DATEDIFF(DAY, f.Released, f.LastInventory) END AS Days,
+    f.InstalledOn,
+    N&apos;KB&apos; + CAST(f.KB AS nvarchar(10)) AS KB,
+    ISNULL(CAST(f.Build AS nvarchar(10)) + ISNULL(N&apos;.&apos; + CAST(f.UBR AS nvarchar(10)), N&apos;&apos;), N&apos;&apos;) AS Build,
+    NULLIF(LTRIM(RTRIM(u.TopConsoleUser0)), N&apos;&apos;) AS TopUser,
+    f.LastInventory,
+    f.MonthName, f.Released, f.Goal, f.Age,
+    f.HalfDays, f.NinetyDays, f.ModelHalfDays,
+    CASE WHEN f.Age &gt;= f.Goal THEN CAST(f.InGoal * 1.0 / NULLIF(f.Counted, 0) AS decimal(9, 4)) END AS InGoalShare,
+    f.IsCounted,
+    CASE WHEN f.Status = N&apos;Patched&apos; THEN 1 ELSE 0 END AS IsPatched,
+    CASE WHEN f.Days &lt;= f.Goal THEN 1 ELSE 0 END AS IsInGoal,
+    CASE WHEN f.Days &gt; f.Goal THEN 1 ELSE 0 END AS IsOverGoal,
+    CASE WHEN f.Status = N&apos;Not patched yet&apos; THEN 1 ELSE 0 END AS IsWaiting,
+    1 - f.IsCounted AS IsNotCounted,
+    MAX(f.Estimated) OVER () AS IsEstimated,
+    MAX(CASE WHEN f.Reason = N&apos;Needs a newer list&apos; THEN 1 ELSE 0 END) OVER () AS NeedsList,
+    CASE WHEN ISNULL(f.Reason, N&apos;&apos;) = N&apos;No installed updates reported&apos; THEN 0 ELSE 1 END AS HasData
+FROM Figures AS f
+LEFT JOIN #Usage AS u ON u.ResourceID = f.ResourceID
+ORDER BY CASE f.Status WHEN N&apos;Not patched yet&apos; THEN 0 WHEN N&apos;Patched&apos; THEN 1 WHEN N&apos;Not heard from&apos; THEN 2 WHEN N&apos;Date unknown&apos; THEN 3 ELSE 4 END,
+         CASE WHEN f.Status = N&apos;Patched&apos; THEN f.Days ELSE 0 END DESC, f.LastInventory DESC, f.Device;
+
+DROP TABLE IF EXISTS #Models, #Usage, #Month, #List, #Families, #Calendar, #Members, #OS, #Scan, #Rows, #Fixes, #First, #Early, #Common, #CommonFixes, #Pairs, #Learned, #Updates, #Targets, #Hits, #Newer, #DeviceMonths;</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="HalfDays"><DataField>HalfDays</DataField></Field><Field Name="NinetyDays"><DataField>NinetyDays</DataField></Field><Field Name="InGoalShare"><DataField>InGoalShare</DataField></Field><Field Name="IsWaiting"><DataField>IsWaiting</DataField></Field><Field Name="IsNotCounted"><DataField>IsNotCounted</DataField></Field><Field Name="Family"><DataField>Family</DataField></Field><Field Name="Generation"><DataField>Generation</DataField></Field><Field Name="Model"><DataField>Model</DataField></Field><Field Name="IsCounted"><DataField>IsCounted</DataField></Field><Field Name="ModelHalfDays"><DataField>ModelHalfDays</DataField></Field><Field Name="IsInGoal"><DataField>IsInGoal</DataField></Field><Field Name="IsOverGoal"><DataField>IsOverGoal</DataField></Field><Field Name="Device"><DataField>Device</DataField></Field><Field Name="Status"><DataField>Status</DataField></Field><Field Name="Days"><DataField>Days</DataField></Field><Field Name="InstalledOn"><DataField>InstalledOn</DataField></Field><Field Name="KB"><DataField>KB</DataField></Field><Field Name="Reason"><DataField>Reason</DataField></Field><Field Name="Build"><DataField>Build</DataField></Field><Field Name="TopUser"><DataField>TopUser</DataField></Field><Field Name="LastInventory"><DataField>LastInventory</DataField></Field><Field Name="IsPatched"><DataField>IsPatched</DataField></Field><Field Name="MonthName"><DataField>MonthName</DataField></Field></Fields></DataSet>
+<DataSet Name="Lines"><Query><DataSourceName>AutoGen__5C6358F2_4BB6_4a1b_A16E_8D96795D8602_</DataSourceName><QueryParameters><QueryParameter Name="@UserSIDs"><Value>=Parameters!UserSIDs.Value</Value></QueryParameter><QueryParameter Name="@CollID"><Value>=Parameters!CollID.Value</Value></QueryParameter><QueryParameter Name="@Goal"><Value>=Parameters!Goal.Value</Value></QueryParameter></QueryParameters><CommandText>SET NOCOUNT ON;
+DROP TABLE IF EXISTS #List, #Families, #Calendar, #Members, #OS, #Scan, #Rows, #Fixes, #First, #Early, #Common, #CommonFixes, #Pairs, #Learned, #Updates, #Targets, #Hits, #Older, #Newer, #DeviceMonths;
+
+WITH
+WindowsUpdates AS (
+    SELECT wu.Build, wu.UBR, wu.KB, CONVERT(date, wu.Released, 120) AS Released, wu.Kind FROM (VALUES
+        (28000, 3784, 5143901, &apos;2026-12-11&apos;, N&apos;OOB&apos;),
+        (26300, 10253, 5143899, &apos;2026-12-11&apos;, N&apos;OOB&apos;),
+        (26200, 10253, 5143899, &apos;2026-12-11&apos;, N&apos;OOB&apos;),
+        (26100, 10253, 5143899, &apos;2026-12-11&apos;, N&apos;OOB&apos;),
+        (28000, 3782, 5143578, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (26300, 10251, 5143579, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (26200, 10251, 5143579, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (26100, 10251, 5143579, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (19045, 7943, 5143583, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (19044, 7943, 5143583, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (17763, 9625, 5143582, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (14393, 9784, 5143581, &apos;2026-12-10&apos;, N&apos;OOB&apos;),
+        (28000, 3779, 5135564, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (26300, 10248, 5135566, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (26300, 10185, 5135659, &apos;2026-12-08&apos;, N&apos;Hotpatch&apos;),
+        (26200, 10248, 5135566, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (26200, 10185, 5135659, &apos;2026-12-08&apos;, N&apos;Hotpatch&apos;),
+        (26100, 10248, 5135566, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (26100, 10185, 5135659, &apos;2026-12-08&apos;, N&apos;Hotpatch&apos;),
+        (19045, 7940, 5134642, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (19044, 7940, 5134642, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (17763, 9623, 5134640, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (14393, 9782, 5134786, &apos;2026-12-08&apos;, N&apos;B&apos;),
+        (28000, 3620, 5132265, &apos;2026-11-19&apos;, N&apos;D&apos;),
+        (26300, 10075, 5132057, &apos;2026-11-19&apos;, N&apos;D&apos;),
+        (26200, 10075, 5132057, &apos;2026-11-19&apos;, N&apos;D&apos;),
+        (22631, 7714, 5136483, &apos;2026-11-13&apos;, N&apos;OOB&apos;),
+        (19045, 7850, 5136493, &apos;2026-11-13&apos;, N&apos;OOB&apos;),
+        (19044, 7850, 5136493, &apos;2026-11-13&apos;, N&apos;OOB&apos;),
+        (17763, 9488, 5136490, &apos;2026-11-13&apos;, N&apos;OOB&apos;),
+        (28000, 3501, 5132059, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (26300, 9974, 5132061, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (26300, 9911, 5132043, &apos;2026-11-10&apos;, N&apos;Hotpatch&apos;),
+        (26200, 9974, 5132061, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (26200, 9911, 5132043, &apos;2026-11-10&apos;, N&apos;Hotpatch&apos;),
+        (26100, 9974, 5132061, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (26100, 9911, 5132043, &apos;2026-11-10&apos;, N&apos;Hotpatch&apos;),
+        (22631, 7711, 5131087, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (19045, 7846, 5131096, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (19044, 7846, 5131096, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (17763, 9487, 5131085, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (14393, 9688, 5131291, &apos;2026-11-10&apos;, N&apos;B&apos;),
+        (28000, 3365, 5127653, &apos;2026-10-28&apos;, N&apos;D&apos;),
+        (26300, 9818, 5127936, &apos;2026-10-28&apos;, N&apos;D&apos;),
+        (26200, 9818, 5127936, &apos;2026-10-28&apos;, N&apos;D&apos;),
+        (28000, 3237, 5134134, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (26300, 9725, 5134133, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (26200, 9725, 5134133, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (26100, 9725, 5134133, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (22631, 7654, 5134130, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (19045, 7811, 5134125, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (19044, 7811, 5134125, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (17763, 9378, 5134124, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (14393, 9615, 5134123, &apos;2026-10-26&apos;, N&apos;OOB&apos;),
+        (28000, 3231, 5127646, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (26300, 9711, 5127648, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (26200, 9711, 5127648, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (26100, 9711, 5127648, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (22631, 7652, 5126653, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (19045, 7807, 5126657, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (19044, 7807, 5126657, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (17763, 9376, 5126651, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (14393, 9612, 5126868, &apos;2026-10-13&apos;, N&apos;B&apos;),
+        (26300, 9550, 5124010, &apos;2026-09-29&apos;, N&apos;D&apos;),
+        (28000, 3086, 5124006, &apos;2026-09-22&apos;, N&apos;D&apos;),
+        (26200, 9550, 5124010, &apos;2026-09-22&apos;, N&apos;D&apos;),
+        (26100, 9550, 5124010, &apos;2026-09-22&apos;, N&apos;D&apos;),
+        (28000, 2956, 5129194, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (26200, 9457, 5129195, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (26100, 9457, 5129195, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (22631, 7584, 5129242, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (19045, 7727, 5129236, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (19044, 7727, 5129236, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (17763, 9247, 5129238, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (14393, 9514, 5129239, &apos;2026-09-14&apos;, N&apos;OOB&apos;),
+        (28000, 2954, 5124012, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (26200, 9445, 5124008, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (26100, 9445, 5124008, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (22631, 7582, 5122880, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (19045, 7725, 5122878, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (19044, 7725, 5122878, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (17763, 9245, 5122876, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (14393, 9512, 5123099, &apos;2026-09-08&apos;, N&apos;B&apos;),
+        (28000, 2804, 5120996, &apos;2026-08-27&apos;, N&apos;D&apos;),
+        (26200, 9278, 5120998, &apos;2026-08-27&apos;, N&apos;D&apos;),
+        (26100, 9278, 5120998, &apos;2026-08-27&apos;, N&apos;D&apos;),
+        (28000, 2704, 5121000, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (26200, 9168, 5121003, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (26200, 9106, 5120994, &apos;2026-08-11&apos;, N&apos;Hotpatch&apos;),
+        (26100, 9168, 5121003, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (26100, 9106, 5120994, &apos;2026-08-11&apos;, N&apos;Hotpatch&apos;),
+        (22631, 7517, 5120240, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (19045, 7663, 5120249, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (19044, 7663, 5120249, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (17763, 9121, 5120238, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (14393, 9418, 5120418, &apos;2026-08-11&apos;, N&apos;B&apos;),
+        (28000, 2608, 5101681, &apos;2026-07-28&apos;, N&apos;D&apos;),
+        (26200, 8973, 5101684, &apos;2026-07-28&apos;, N&apos;D&apos;),
+        (26100, 8973, 5101684, &apos;2026-07-28&apos;, N&apos;D&apos;),
+        (26200, 8894, 5121767, &apos;2026-07-18&apos;, N&apos;OOB&apos;),
+        (26100, 8894, 5121767, &apos;2026-07-18&apos;, N&apos;OOB&apos;),
+        (28000, 2525, 5101649, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (26200, 8875, 5101650, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (26100, 8875, 5101650, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (22631, 7376, 5099414, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (19045, 7548, 5099539, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (19044, 7548, 5099539, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (17763, 9020, 5099538, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (14393, 9339, 5099535, &apos;2026-07-14&apos;, N&apos;B&apos;),
+        (28000, 2340, 5095091, &apos;2026-06-23&apos;, N&apos;D&apos;),
+        (26200, 8737, 5095093, &apos;2026-06-23&apos;, N&apos;D&apos;),
+        (26100, 8737, 5095093, &apos;2026-06-23&apos;, N&apos;D&apos;),
+        (28000, 2269, 5095051, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (26200, 8655, 5094126, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (26100, 8655, 5094126, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (22631, 7219, 5093998, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (19045, 7417, 5094127, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (19044, 7417, 5094127, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (17763, 8880, 5094123, &apos;2026-06-09&apos;, N&apos;B&apos;),
+        (14393, 9234, 5094122, &apos;2026-06-09&apos;, N&apos;B&apos;)
+    ) AS wu (Build, UBR, KB, Released, Kind)
+)
+SELECT wu.Build, wu.UBR, wu.KB, wu.Released
+INTO #List
+FROM WindowsUpdates AS wu;
+
+-- Releases that share their updates (24H2, 25H2 and 26H2 do) are one family, named after the lowest build.
+SELECT a.Build, MIN(b.Build) AS Family
+INTO #Families
+FROM #List AS a
+INNER JOIN #List AS b ON b.KB = a.KB
+GROUP BY a.Build;
+
+-- The second Tuesday of this month and the twelve before it. Day 0 (Jan 1, 1900) was a Monday.
+SELECT x.MonthStart, x.Released, LEAD(x.Released, 1, &apos;9999-12-31&apos;) OVER (ORDER BY x.Released) AS NextReleased,
+       CASE WHEN x.Released &lt;= CAST(GETDATE() AS date) AND DATEDIFF(DAY, x.Released, GETDATE()) &lt; 90 THEN 1 ELSE 0 END AS IsShown
+INTO #Calendar
+FROM (
+    SELECT CAST(f.FirstDay AS date) AS MonthStart,
+           CAST(DATEADD(DAY, (8 - DATEDIFF(DAY, 0, f.FirstDay) % 7) % 7 + 7, f.FirstDay) AS date) AS Released
+    FROM (SELECT DATEADD(MONTH, DATEDIFF(MONTH, 0, GETDATE()) - n.n, 0) AS FirstDay
+          FROM (VALUES (0), (1), (2), (3), (4), (5), (6), (7), (8), (9), (10), (11), (12)) AS n (n)) AS f
+) AS x
+WHERE x.Released &lt;= CAST(GETDATE() AS date);
+
+SELECT sys.ResourceID, sys.Name0 AS Device, TRY_CAST(PARSENAME(sys.BuildExt, 2) AS int) AS HeartbeatBuild, TRY_CAST(PARSENAME(sys.BuildExt, 1) AS int) AS UBR
+INTO #Members
+FROM dbo.fn_rbac_FullCollectionMembership(@UserSIDs) AS fcm
+INNER JOIN dbo.fn_rbac_R_System(@UserSIDs) AS sys
+    ON sys.ResourceID = fcm.ResourceID
+WHERE fcm.CollectionID = @CollID
+  AND sys.Client0 = 1
+  AND ISNULL(sys.Obsolete0, 0) = 0
+  AND ISNULL(sys.Decommissioned0, 0) = 0
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Members ON #Members (ResourceID);
+
+SELECT x.ResourceID, MAX(TRY_CAST(x.BuildNumber0 AS int)) AS Build, MAX(CASE WHEN x.Caption0 LIKE N&apos;%Server%&apos; THEN 1 ELSE 0 END) AS IsServer,
+       CAST(MAX(x.InstallDate0) AS date) AS WindowsInstalled
+INTO #OS
+FROM dbo.fn_rbac_GS_OPERATING_SYSTEM(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+GROUP BY x.ResourceID
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_OS ON #OS (ResourceID);
+
+SELECT x.ResourceID, MAX(x.LastHWScan) AS LastInventory
+INTO #Scan
+FROM dbo.fn_rbac_GS_WORKSTATION_STATUS(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+GROUP BY x.ResourceID
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Scan ON #Scan (ResourceID);
+
+SELECT x.ResourceID, x.HotFixID0, x.Description0, x.InstalledOn0, x.TimeStamp, 1 AS IsCurrent
+INTO #Rows
+FROM dbo.fn_rbac_GS_QUICK_FIX_ENGINEERING(@UserSIDs) AS x
+WHERE x.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+UNION ALL
+SELECT h.ResourceID, h.HotFixID0, h.Description0, h.InstalledOn0, h.TimeStamp, 0
+FROM dbo.v_HS_QUICK_FIX_ENGINEERING AS h
+WHERE h.ResourceID IN (SELECT m.ResourceID FROM #Members AS m)
+OPTION (USE HINT(&apos;FORCE_DEFAULT_CARDINALITY_ESTIMATION&apos;));
+CREATE CLUSTERED INDEX IX_Rows ON #Rows (ResourceID);
+
+-- When the device first reported installed updates, as far as the site remembers.
+SELECT r.ResourceID, MIN(r.TimeStamp) AS FirstReport
+INTO #First
+FROM #Rows AS r
+GROUP BY r.ResourceID;
+CREATE CLUSTERED INDEX IX_First ON #First (ResourceID);
+
+-- One row per device and update: the earliest date it gave. A date before the update could exist or after today is a wrong clock.
+SELECT r.ResourceID, k.KB, fam.Family, MIN(CASE WHEN k.InstalledOn &lt;= DATEADD(DAY, 1, GETDATE()) THEN k.InstalledOn END) AS InstalledOn,
+       MAX(CASE WHEN r.Description0 = N&apos;Security Update&apos; THEN 1 ELSE 0 END) AS IsSecurity, MAX(r.IsCurrent) AS IsCurrent
+INTO #Fixes
+FROM #Rows AS r
+INNER JOIN #OS AS os ON os.ResourceID = r.ResourceID
+INNER JOIN #Families AS fam ON fam.Build = os.Build
+CROSS APPLY (
+    SELECT TRY_CAST(SUBSTRING(LTRIM(RTRIM(r.HotFixID0)), 3, 10) AS int) AS KB,
+           CASE WHEN r.InstalledOn0 LIKE N&apos;%/%/%&apos; THEN TRY_CONVERT(date, r.InstalledOn0, 101) ELSE TRY_CONVERT(date, r.InstalledOn0, 121) END AS InstalledOn
+) AS k
+WHERE r.HotFixID0 LIKE N&apos;KB[0-9]%&apos;
+  AND os.IsServer = 0
+GROUP BY r.ResourceID, k.KB, fam.Family;
+CREATE CLUSTERED INDEX IX_Fixes ON #Fixes (KB, ResourceID);
+
+-- Months after the list: the &quot;Security Update&quot; packages that showed up in each, by the day the first devices got them
+-- (the third device, or the first half percent of them, so a few wrong clocks don&apos;t count).
+SELECT e.Family, e.KB, e.Devices, c.Released
+INTO #Early
+FROM (
+    SELECT d.Family, d.KB, d.Devices, MIN(d.InstalledOn) AS FirstInstalled
+    FROM (
+        SELECT f.Family, f.KB, f.InstalledOn, COUNT(*) OVER (PARTITION BY f.Family, f.KB) AS Devices,
+               ROW_NUMBER() OVER (PARTITION BY f.Family, f.KB ORDER BY f.InstalledOn) AS Nr
+        FROM #Fixes AS f
+        WHERE f.IsSecurity = 1
+          AND f.InstalledOn IS NOT NULL
+          AND NOT EXISTS (SELECT 1 FROM #List AS l WHERE l.KB = f.KB)
+    ) AS d
+    WHERE d.Nr &gt;= 3
+      AND d.Nr &gt;= d.Devices * 0.005
+    GROUP BY d.Family, d.KB, d.Devices
+) AS e
+INNER JOIN #Calendar AS c ON e.FirstInstalled &gt;= c.Released AND e.FirstInstalled &lt; c.NextReleased
+WHERE c.Released &gt; (SELECT MAX(l.Released) FROM #List AS l);
+
+SELECT x.Family, x.Released, x.KB, x.Devices, COUNT(*) OVER (PARTITION BY x.Family, x.Released) AS Packages
+INTO #Common
+FROM (SELECT e.Family, e.Released, e.KB, e.Devices, MAX(e.Devices) OVER (PARTITION BY e.Family, e.Released) AS Most FROM #Early AS e) AS x
+WHERE x.Devices &gt;= x.Most * 0.1;
+
+-- Of a month&apos;s two packages, the update is the one that&apos;s never installed before the other. Packages far fewer devices
+-- have (a preview&apos;s) don&apos;t count; a third common one means the picture isn&apos;t clear.
+SELECT c.Family, c.Released, c.KB, c.Devices, c.Packages, f.ResourceID, f.InstalledOn
+INTO #CommonFixes
+FROM #Common AS c
+INNER JOIN #Fixes AS f ON f.KB = c.KB AND f.Family = c.Family
+WHERE c.Packages = 2
+  AND f.InstalledOn IS NOT NULL;
+CREATE CLUSTERED INDEX IX_CommonFixes ON #CommonFixes (ResourceID, Released);
+
+SELECT d.Family, d.Released, d.KB, d.Devices,
+       SUM(CASE WHEN d.InstalledOn = d.LastDate AND d.FirstDate &lt; d.LastDate THEN 1 ELSE 0 END) AS Later,
+       SUM(CASE WHEN d.InstalledOn = d.FirstDate AND d.FirstDate &lt; d.LastDate THEN 1 ELSE 0 END) AS Earlier,
+       COUNT(*) AS Both
+INTO #Pairs
+FROM (
+    SELECT cf.Family, cf.Released, cf.KB, cf.Devices, cf.InstalledOn,
+           MIN(cf.InstalledOn) OVER (PARTITION BY cf.ResourceID, cf.Released) AS FirstDate,
+           MAX(cf.InstalledOn) OVER (PARTITION BY cf.ResourceID, cf.Released) AS LastDate,
+           COUNT(*) OVER (PARTITION BY cf.ResourceID, cf.Released) AS Listed
+    FROM #CommonFixes AS cf
+) AS d
+WHERE d.Listed = 2
+GROUP BY d.Family, d.Released, d.KB, d.Devices;
+
+WITH Picked AS (
+    SELECT pr.Family, pr.Released, pr.KB
+    FROM #Pairs AS pr
+    WHERE pr.Devices &gt;= 20
+      AND pr.Both &gt;= 20
+      AND pr.Later &gt;= 3
+      AND pr.Later &gt;= 10 * pr.Earlier
+),
+Levels AS (
+    -- The patch level that goes with it: the one most of its devices report, above everything on the list.
+    SELECT p.Family, p.Released, p.KB, m.UBR,
+           ROW_NUMBER() OVER (PARTITION BY p.Family, p.Released ORDER BY COUNT(*) DESC, m.UBR) AS Nr
+    FROM Picked AS p
+    INNER JOIN #Fixes AS f ON f.KB = p.KB AND f.Family = p.Family AND f.IsCurrent = 1
+    INNER JOIN #Members AS m ON m.ResourceID = f.ResourceID
+    INNER JOIN #Families AS fam ON fam.Build = m.HeartbeatBuild AND fam.Family = p.Family
+    WHERE m.UBR &gt; (SELECT MAX(l.UBR) FROM #List AS l WHERE l.Build = p.Family)
+    GROUP BY p.Family, p.Released, p.KB, m.UBR
+),
+Chain AS (
+    -- Every month since the list&apos;s last one has to be there, and the patch levels have to go up.
+    SELECT v.Family, v.Released, v.KB, v.UBR,
+           ROW_NUMBER() OVER (PARTITION BY v.Family ORDER BY v.Released) AS Nr,
+           LAG(v.UBR, 1, 0) OVER (PARTITION BY v.Family ORDER BY v.Released) AS UBRBefore,
+           (SELECT COUNT(*) FROM #Calendar AS c WHERE c.Released &lt;= v.Released AND c.Released &gt; (SELECT MAX(l.Released) FROM #List AS l WHERE l.Build = v.Family)) AS MonthsSinceList
+    FROM Levels AS v
+    WHERE v.Nr = 1
+)
+SELECT ch.Family, ch.Released, ch.KB, ch.UBR
+INTO #Learned
+FROM Chain AS ch
+WHERE ch.Nr = ch.MonthsSinceList
+  AND ch.UBR &gt; ch.UBRBefore;
+
+-- Every update we can name, by family: the list, then the ones worked out.
+SELECT fam.Family, l.KB, l.UBR, MIN(l.Released) AS Released, 0 AS Estimated
+INTO #Updates
+FROM #List AS l
+INNER JOIN #Families AS fam ON fam.Build = l.Build
+GROUP BY fam.Family, l.KB, l.UBR
+UNION ALL
+SELECT le.Family, le.KB, le.UBR, le.Released, 1
+FROM #Learned AS le;
+
+-- What a device needs for each month: the first patch level released that month (the monthly
+-- update itself, or its hotpatch).
+SELECT u.Family, c.MonthStart, c.Released, c.NextReleased, MIN(u.UBR) AS UBR, MAX(u.Estimated) AS Estimated
+INTO #Targets
+FROM #Updates AS u
+INNER JOIN #Calendar AS c ON u.Released &gt;= c.Released AND u.Released &lt; c.NextReleased
+WHERE c.IsShown = 1
+GROUP BY u.Family, c.MonthStart, c.Released, c.NextReleased;
+
+-- The first day a device listed that patch level or a newer one, and which update that was.
+SELECT h.ResourceID, h.MonthStart, h.InstalledOn, h.KB, h.IsTheUpdate, h.NoDate
+INTO #Hits
+FROM (
+    SELECT f.ResourceID, t.MonthStart, f.InstalledOn, f.KB, CASE WHEN u.Released = t.Released THEN 1 ELSE 0 END AS IsTheUpdate,
+           CASE WHEN f.InstalledOn IS NULL OR f.InstalledOn &lt; u.Released THEN 1 ELSE 0 END AS NoDate,
+           ROW_NUMBER() OVER (PARTITION BY f.ResourceID, t.MonthStart
+                              ORDER BY CASE WHEN f.InstalledOn IS NULL OR f.InstalledOn &lt; u.Released THEN 1 ELSE 0 END, f.InstalledOn, u.UBR) AS Nr
+    FROM #Fixes AS f
+    INNER JOIN #Updates AS u ON u.KB = f.KB AND u.Family = f.Family
+    INNER JOIN #Targets AS t ON t.Family = f.Family AND u.UBR &gt;= t.UBR
+) AS h
+WHERE h.Nr = 1;
+CREATE CLUSTERED INDEX IX_Hits ON #Hits (ResourceID, MonthStart);
+
+-- Security packages the list doesn&apos;t name but that were already around when it ends: servicing stacks of the months it has.
+SELECT f.Family, f.KB
+INTO #Older
+FROM #Fixes AS f
+CROSS JOIN (SELECT MAX(l.Released) AS Ends FROM #List AS l) AS e
+GROUP BY f.Family, f.KB
+HAVING SUM(CASE WHEN f.InstalledOn &lt;= e.Ends THEN 1.0 ELSE 0 END) &gt;= 0.05 * COUNT(*);
+
+-- Devices whose list has a security package newer than every update we can name, so their state can&apos;t be told from the list.
+SELECT DISTINCT f.ResourceID
+INTO #Newer
+FROM #Fixes AS f
+WHERE f.IsCurrent = 1
+  AND f.IsSecurity = 1
+  AND f.InstalledOn &gt; (SELECT MAX(l.Released) FROM #List AS l)
+  AND NOT EXISTS (SELECT 1 FROM #Updates AS u WHERE u.KB = f.KB)
+  AND NOT EXISTS (SELECT 1 FROM #Older AS o WHERE o.KB = f.KB AND o.Family = f.Family)
+  AND NOT EXISTS (SELECT 1 FROM #Common AS c INNER JOIN #Learned AS le ON le.Family = c.Family AND le.Released = c.Released WHERE c.KB = f.KB AND c.Family = f.Family);
+CREATE CLUSTERED INDEX IX_Newer ON #Newer (ResourceID);
+
+SELECT g.ResourceID, g.Device, g.Build, g.UBR, g.LastInventory, g.MonthStart, g.Released, g.Estimated,
+       CASE WHEN g.Reason IS NOT NULL THEN N&apos;Not measured&apos; ELSE g.Outcome END AS Status, g.Reason,
+       CASE WHEN g.Reason IS NULL AND g.Outcome = N&apos;Patched&apos; THEN g.InstalledOn END AS InstalledOn,
+       CASE WHEN g.Reason IS NULL AND g.Outcome = N&apos;Patched&apos; THEN DATEDIFF(DAY, g.Released, g.InstalledOn) END AS Days,
+       CASE WHEN g.Reason IS NULL AND g.Outcome = N&apos;Patched&apos; THEN g.KB END AS KB
+INTO #DeviceMonths
+FROM (
+    SELECT m.ResourceID, m.Device, os.Build, CASE WHEN m.HeartbeatBuild = os.Build THEN m.UBR END AS UBR, s.LastInventory,
+           c.MonthStart, c.Released, ISNULL(t.Estimated, 0) AS Estimated, h.InstalledOn, h.KB,
+           CASE
+               WHEN h.NoDate = 0 THEN N&apos;Patched&apos;
+               WHEN h.NoDate = 1 OR (m.HeartbeatBuild = os.Build AND m.UBR &gt;= t.UBR) THEN N&apos;Date unknown&apos;
+               WHEN s.LastInventory &gt;= c.Released THEN N&apos;Not patched yet&apos;
+               ELSE N&apos;Not heard from&apos;
+           END AS Outcome,
+           CASE
+               WHEN os.IsServer = 1 THEN N&apos;Windows Server&apos;
+               WHEN os.Build IS NULL OR fr.ResourceID IS NULL THEN N&apos;No installed updates reported&apos;
+               WHEN os.WindowsInstalled &gt;= c.Released THEN N&apos;Windows installed after the release&apos;
+               WHEN fam.Family IS NULL THEN N&apos;No updates for this Windows version&apos;
+               -- Microsoft had stopped updating this version before the list ends, so a newer list wouldn&apos;t help.
+               WHEN t.UBR IS NULL AND c.Released &gt; (SELECT MAX(l.Released) FROM #List AS l)
+                    AND EXISTS (SELECT 1 FROM #List AS l WHERE l.Build = os.Build AND l.Released &gt;= (SELECT MAX(c2.Released) FROM #Calendar AS c2 WHERE c2.Released &lt;= (SELECT MAX(l2.Released) FROM #List AS l2))) THEN N&apos;Needs a newer list&apos;
+               WHEN t.UBR IS NULL THEN N&apos;No updates for this Windows version&apos;
+               -- A month&apos;s update the device already had replaced before it reported for the first time: the date would be too late.
+               WHEN h.IsTheUpdate = 0 AND h.NoDate = 0 AND fr.FirstReport &gt;= h.InstalledOn THEN N&apos;Started reporting too late&apos;
+               WHEN h.ResourceID IS NULL AND nw.ResourceID IS NOT NULL AND NOT (m.HeartbeatBuild = os.Build AND ISNULL(m.UBR, 0) &gt;= t.UBR) THEN N&apos;Needs a newer list&apos;
+               -- A patch level between the list&apos;s oldest and newest that isn&apos;t on it.
+               WHEN h.ResourceID IS NULL AND m.HeartbeatBuild = os.Build
+                    AND m.UBR &gt; (SELECT MIN(l.UBR) FROM #List AS l WHERE l.Build = os.Build) AND m.UBR &lt; (SELECT MAX(l.UBR) FROM #List AS l WHERE l.Build = os.Build)
+                    AND NOT EXISTS (SELECT 1 FROM #Updates AS u WHERE u.Family = fam.Family AND u.UBR = m.UBR) THEN N&apos;Windows build not on Microsoft&apos;&apos;s list&apos;
+           END AS Reason
+    FROM #Members AS m
+    CROSS JOIN #Calendar AS c
+    LEFT JOIN #OS AS os ON os.ResourceID = m.ResourceID
+    LEFT JOIN #Scan AS s ON s.ResourceID = m.ResourceID
+    LEFT JOIN #First AS fr ON fr.ResourceID = m.ResourceID
+    LEFT JOIN #Families AS fam ON fam.Build = os.Build
+    LEFT JOIN #Targets AS t ON t.Family = fam.Family AND t.MonthStart = c.MonthStart
+    LEFT JOIN #Hits AS h ON h.ResourceID = m.ResourceID AND h.MonthStart = c.MonthStart
+    LEFT JOIN #Newer AS nw ON nw.ResourceID = m.ResourceID
+    WHERE c.IsShown = 1
+) AS g;
+CREATE CLUSTERED INDEX IX_DeviceMonths ON #DeviceMonths (MonthStart, ResourceID);
+
+DROP TABLE IF EXISTS #Months, #Sums;
+
+WITH
+PatchMonths AS (
+    SELECT x.MonthStart, x.Released, ROW_NUMBER() OVER (ORDER BY x.Released DESC) - 1 AS Nr,
+           DATENAME(MONTH, x.MonthStart) + N&apos; &apos; + DATENAME(YEAR, x.MonthStart) AS MonthName
+    FROM (
+        SELECT CAST(f.FirstDay AS date) AS MonthStart,
+               CAST(DATEADD(DAY, (8 - DATEDIFF(DAY, 0, f.FirstDay) % 7) % 7 + 7, f.FirstDay) AS date) AS Released
+        FROM (SELECT DATEADD(MONTH, DATEDIFF(MONTH, 0, GETDATE()) - n.n, 0) AS FirstDay
+              FROM (VALUES (0), (1), (2), (3), (4)) AS n (n)) AS f
+    ) AS x
+    WHERE x.Released &lt;= CAST(GETDATE() AS date)
+      AND DATEDIFF(DAY, x.Released, GETDATE()) &lt; 90
+)
+SELECT pm.MonthStart, pm.Released, pm.MonthName, pm.Nr, ISNULL(NULLIF(TRY_CAST(@Goal AS int), 0), 14) AS Goal,
+       DATEDIFF(DAY, pm.Released, GETDATE()) AS Age
+INTO #Months
+FROM PatchMonths AS pm;
+
+WITH Numbered AS (
+    SELECT d.MonthStart, d.Days, d.Status, d.Estimated, mo.Goal,
+           SUM(CASE WHEN d.Status IN (N&apos;Patched&apos;, N&apos;Not patched yet&apos;) THEN 1 ELSE 0 END) OVER (PARTITION BY d.MonthStart) AS Counted,
+           ROW_NUMBER() OVER (PARTITION BY d.MonthStart ORDER BY CASE WHEN d.Days IS NULL THEN 1 ELSE 0 END, d.Days) AS Place
+    FROM #DeviceMonths AS d
+    INNER JOIN #Months AS mo ON mo.MonthStart = d.MonthStart
+)
+SELECT n.MonthStart, MAX(n.Counted) AS Counted, MAX(n.Estimated) AS Estimated, COUNT(*) AS Devices,
+       SUM(CASE WHEN n.Status = N&apos;Patched&apos; THEN 1 ELSE 0 END) AS Patched,
+       SUM(CASE WHEN n.Status = N&apos;Not patched yet&apos; THEN 1 ELSE 0 END) AS Waiting,
+       SUM(CASE WHEN n.Days &lt;= n.Goal THEN 1 ELSE 0 END) AS InGoal,
+       MAX(CASE WHEN n.Place = CEILING(n.Counted * 0.5) THEN n.Days END) AS HalfDays,
+       MAX(CASE WHEN n.Place = CEILING(n.Counted * 0.9) THEN n.Days END) AS NinetyDays
+INTO #Sums
+FROM Numbered AS n
+GROUP BY n.MonthStart;
+
+SELECT N&apos;Month&apos; AS Part, CAST(mo.Nr AS nvarchar(5)) AS MonthNr, mo.MonthName + CASE WHEN s.Estimated = 1 THEN N&apos; (estimated)&apos; ELSE N&apos;&apos; END AS MonthName,
+       mo.Released, mo.Nr, CAST(NULL AS int) AS Day, CAST(NULL AS decimal(9, 1)) AS SharePercent,
+       s.HalfDays, s.NinetyDays,
+       CASE WHEN mo.Age &gt;= mo.Goal THEN CAST(s.InGoal * 1.0 / NULLIF(s.Counted, 0) AS decimal(9, 4)) END AS InGoalShare,
+       CAST(s.Patched * 1.0 / NULLIF(s.Counted, 0) AS decimal(9, 4)) AS PatchedShare,
+       s.Patched, s.Waiting, s.Devices - s.Counted AS NotCounted
+FROM #Months AS mo
+INNER JOIN #Sums AS s ON s.MonthStart = mo.MonthStart
+UNION ALL
+SELECT N&apos;Line&apos;, CAST(mo.Nr AS nvarchar(5)), mo.MonthName, mo.Released, mo.Nr, dy.Day,
+       CAST(100.0 * (SELECT COUNT(*) FROM #DeviceMonths AS d WHERE d.MonthStart = mo.MonthStart AND d.Days &lt;= dy.Day) / s.Counted AS decimal(9, 1)),
+       NULL, NULL, NULL, NULL, NULL, NULL, NULL
+FROM #Months AS mo
+INNER JOIN #Sums AS s ON s.MonthStart = mo.MonthStart AND s.Counted &gt; 0
+INNER JOIN (VALUES (0), (3), (6), (9), (12), (15), (18), (21), (24), (27), (30), (33), (36), (39), (42), (45)) AS dy (Day)
+    ON dy.Day &lt;= mo.Age
+ORDER BY Part DESC, Nr, Day;
+
+DROP TABLE IF EXISTS #Months, #Sums, #List, #Families, #Calendar, #Members, #OS, #Scan, #Rows, #Fixes, #First, #Early, #Common, #CommonFixes, #Pairs, #Learned, #Updates, #Targets, #Hits, #Newer, #DeviceMonths;</CommandText><Timeout>300</Timeout></Query><Fields><Field Name="Day"><DataField>Day</DataField></Field><Field Name="MonthName"><DataField>MonthName</DataField></Field><Field Name="Nr"><DataField>Nr</DataField></Field><Field Name="SharePercent"><DataField>SharePercent</DataField></Field><Field Name="Part"><DataField>Part</DataField></Field><Field Name="Released"><DataField>Released</DataField></Field><Field Name="HalfDays"><DataField>HalfDays</DataField></Field><Field Name="NinetyDays"><DataField>NinetyDays</DataField></Field><Field Name="InGoalShare"><DataField>InGoalShare</DataField></Field><Field Name="PatchedShare"><DataField>PatchedShare</DataField></Field><Field Name="Patched"><DataField>Patched</DataField></Field><Field Name="Waiting"><DataField>Waiting</DataField></Field><Field Name="NotCounted"><DataField>NotCounted</DataField></Field><Field Name="MonthNr"><DataField>MonthNr</DataField></Field></Fields></DataSet>
+</DataSets>
+<ReportSections><ReportSection><Body><ReportItems>
+<Textbox Name="Title"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Days to patch</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>16pt</FontSize><FontWeight>Bold</FontWeight><Color>#2E7D32</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Top>0in</Top><Left>0in</Left><Height>0.4in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="Scope"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=&quot;Collection: &quot; &amp; First(Fields!CollectionName.Value, &quot;CollectionInfo&quot;) &amp; &quot; (&quot; &amp; Parameters!CollID.Value &amp; &quot;), &quot; &amp; Format(First(Fields!MemberCount.Value, &quot;CollectionInfo&quot;), &quot;N0&quot;) &amp; &quot; members&quot;</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Top>0.45in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="About"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>How many days devices take to get each month&apos;s Windows update, and which ones hold it back.</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Top>0.7in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="HelpHead"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>How to read this report</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><ToggleImage><InitialState>false</InitialState></ToggleImage><Top>0.95in</Top><Left>0in</Left><Height>0.25in</Height><Width>2.6in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="Help0"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Needs the Quick Fix Engineering class, which is off by default: tick it in client settings, Hardware Inventory, Set Classes.</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Visibility><Hidden>true</Hidden><ToggleItem>HelpHead</ToggleItem></Visibility><Top>1.2in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="Help1"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Days count from the second Tuesday, when Microsoft releases the month&apos;s update, to the day Windows says it was installed. It works when updates come from WSUS or Intune too.</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Visibility><Hidden>true</Hidden><ToggleItem>HelpHead</ToggleItem></Visibility><Top>1.45in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="Help2"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>A newer update counts for the months before it, because it contains them. The date can be late, never early: an update replaced between two inventories isn&apos;t seen, and an evening install can count a day late because Windows notes the day in UTC.</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Visibility><Hidden>true</Hidden><ToggleItem>HelpHead</ToggleItem></Visibility><Top>1.7in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="Help3"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Half patched by day: half the counted devices had it by then. Waiting devices count too, so slow ones can&apos;t make the number look good. A dash: not that many have it yet, or the goal&apos;s days haven&apos;t passed.</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Visibility><Hidden>true</Hidden><ToggleItem>HelpHead</ToggleItem></Visibility><Top>1.95in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="Help4"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Counted: patched with a date, or still waiting at the last inventory. Not counted: everything else, with the reason in the list. The newest month runs up to a week behind, because inventory does.</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Visibility><Hidden>true</Hidden><ToggleItem>HelpHead</ToggleItem></Visibility><Top>2.2in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="Help5"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Only months from the last 90 days: inventory history goes back that far, and older months would show only the slow devices. Windows 10 and 11, not servers.</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Visibility><Hidden>true</Hidden><ToggleItem>HelpHead</ToggleItem></Visibility><Top>2.45in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="Help6"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Estimated: that month came out after this report&apos;s list of Microsoft&apos;s updates, so the update was worked out from the devices. Needs a newer list: it couldn&apos;t be worked out. A newer version of this report has it.</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Visibility><Hidden>true</Hidden><ToggleItem>HelpHead</ToggleItem></Visibility><Top>2.7in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="tile_Half"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(IsNothing((First(Fields!HalfDays.Value, &quot;Devices&quot;))), &quot;-&quot;, Format((First(Fields!HalfDays.Value, &quot;Devices&quot;)), &quot;N0&quot;) &amp; &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>22pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>3.05in</Top><Left>0in</Left><Height>0.6in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign><VerticalAlign>Middle</VerticalAlign></Style></Textbox><Textbox Name="tile_Half_caption"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Half patched by day</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>3.65in</Top><Left>0in</Left><Height>0.4in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign></Style></Textbox><Textbox Name="tile_Ninety"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(IsNothing((First(Fields!NinetyDays.Value, &quot;Devices&quot;))), &quot;-&quot;, Format((First(Fields!NinetyDays.Value, &quot;Devices&quot;)), &quot;N0&quot;) &amp; &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>22pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>3.05in</Top><Left>2.02in</Left><Height>0.6in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign><VerticalAlign>Middle</VerticalAlign></Style></Textbox><Textbox Name="tile_Ninety_caption"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>90% patched by day</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><Top>3.65in</Top><Left>2.02in</Left><Height>0.4in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign></Style></Textbox><Textbox Name="tile_InGoal"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(IsNothing((First(Fields!InGoalShare.Value, &quot;Devices&quot;))), &quot;-&quot;, Format((First(Fields!InGoalShare.Value, &quot;Devices&quot;)), &quot;0%&quot;) &amp; &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>22pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color><TextDecoration>=IIf(((First(Fields!InGoalShare.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((First(Fields!InGoalShare.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((First(Fields!InGoalShare.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((First(Fields!InGoalShare.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>InGoal</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Top>3.05in</Top><Left>4.04in</Left><Height>0.6in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>=IIf(IsNothing((First(Fields!InGoalShare.Value, &quot;Devices&quot;))), &quot;#9E9E9E&quot;, IIf((First(Fields!InGoalShare.Value, &quot;Devices&quot;)) &gt;= 0.9, &quot;#2E7D32&quot;, IIf((First(Fields!InGoalShare.Value, &quot;Devices&quot;)) &gt;= 0.75, &quot;#F9A825&quot;, &quot;#C62828&quot;)))</BackgroundColor><TextAlign>Center</TextAlign><VerticalAlign>Middle</VerticalAlign></Style></Textbox><Textbox Name="tile_InGoal_caption"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(((Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)) And Parameters!Show.Value = &quot;InGoal&quot; And Parameters!Only.Value = &quot;&quot;, &quot;▼ &quot;, &quot;&quot;) &amp; &quot;Patched within the goal&quot;</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#FFFFFF</Color><TextDecoration>None</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((First(Fields!InGoalShare.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((First(Fields!InGoalShare.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>InGoal</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Top>3.65in</Top><Left>4.04in</Left><Height>0.4in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>=IIf(IsNothing((First(Fields!InGoalShare.Value, &quot;Devices&quot;))), &quot;#9E9E9E&quot;, IIf((First(Fields!InGoalShare.Value, &quot;Devices&quot;)) &gt;= 0.9, &quot;#2E7D32&quot;, IIf((First(Fields!InGoalShare.Value, &quot;Devices&quot;)) &gt;= 0.75, &quot;#F9A825&quot;, &quot;#C62828&quot;)))</BackgroundColor><TextAlign>Center</TextAlign></Style></Textbox><Textbox Name="tile_Waiting"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(IsNothing((Sum(Fields!IsWaiting.Value, &quot;Devices&quot;))), &quot;no data&quot;, Format((Sum(Fields!IsWaiting.Value, &quot;Devices&quot;)), &quot;N0&quot;) &amp; &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>22pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color><TextDecoration>=IIf(((Sum(Fields!IsWaiting.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsWaiting.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsWaiting.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsWaiting.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>Waiting</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Top>3.05in</Top><Left>6.06in</Left><Height>0.6in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign><VerticalAlign>Middle</VerticalAlign></Style></Textbox><Textbox Name="tile_Waiting_caption"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(((Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)) And Parameters!Show.Value = &quot;Waiting&quot; And Parameters!Only.Value = &quot;&quot;, &quot;▼ &quot;, &quot;&quot;) &amp; &quot;Not patched yet&quot;</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#FFFFFF</Color><TextDecoration>None</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsWaiting.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsWaiting.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>Waiting</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Top>3.65in</Top><Left>6.06in</Left><Height>0.4in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign></Style></Textbox><Textbox Name="tile_NotCounted"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(IsNothing((Sum(Fields!IsNotCounted.Value, &quot;Devices&quot;))), &quot;no data&quot;, Format((Sum(Fields!IsNotCounted.Value, &quot;Devices&quot;)), &quot;N0&quot;) &amp; &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>22pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color><TextDecoration>=IIf(((Sum(Fields!IsNotCounted.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsNotCounted.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsNotCounted.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsNotCounted.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>NotCounted</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Top>3.05in</Top><Left>8.08in</Left><Height>0.6in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign><VerticalAlign>Middle</VerticalAlign></Style></Textbox><Textbox Name="tile_NotCounted_caption"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(((Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)) And Parameters!Show.Value = &quot;NotCounted&quot; And Parameters!Only.Value = &quot;&quot;, &quot;▼ &quot;, &quot;&quot;) &amp; &quot;Not counted&quot;</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#FFFFFF</Color><TextDecoration>None</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Center</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsNotCounted.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsNotCounted.Value, &quot;Devices&quot;)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>NotCounted</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Top>3.65in</Top><Left>8.08in</Left><Height>0.4in</Height><Width>1.92in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#455A64</BackgroundColor><TextAlign>Center</TextAlign></Style></Textbox><Chart Name="chart_Lines"><ChartCategoryHierarchy><ChartMembers><ChartMember><Group Name="Lines_Category"><GroupExpressions><GroupExpression>=Fields!Day.Value</GroupExpression></GroupExpressions></Group><Label>=Fields!Day.Value</Label></ChartMember></ChartMembers></ChartCategoryHierarchy><ChartSeriesHierarchy><ChartMembers><ChartMember><Group Name="Lines_SeriesGroup"><GroupExpressions><GroupExpression>=Fields!MonthName.Value</GroupExpression></GroupExpressions></Group><SortExpressions><SortExpression><Value>=Fields!Nr.Value</Value></SortExpression></SortExpressions><Label>=Fields!MonthName.Value</Label></ChartMember></ChartMembers></ChartSeriesHierarchy><ChartData><ChartSeriesCollection><ChartSeries Name="Lines_Series"><ChartDataPoints><ChartDataPoint><ChartDataPointValues><Y>=Sum(Fields!SharePercent.Value)</Y></ChartDataPointValues><ChartDataLabel><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><Format>0</Format></Style><UseValueAsLabel>true</UseValueAsLabel><Visible>false</Visible></ChartDataLabel><Style><Border><Color>=Choose(Fields!Nr.Value + 1, &quot;#1B5E20&quot;, &quot;#EF6C00&quot;, &quot;#90A4AE&quot;)</Color><Width>2pt</Width></Border><Color>=Choose(Fields!Nr.Value + 1, &quot;#1B5E20&quot;, &quot;#EF6C00&quot;, &quot;#90A4AE&quot;)</Color></Style><ChartMarker><Type>Circle</Type><Size>5pt</Size><Style><Color>=Choose(Fields!Nr.Value + 1, &quot;#1B5E20&quot;, &quot;#EF6C00&quot;, &quot;#90A4AE&quot;)</Color></Style></ChartMarker><DataElementOutput>Output</DataElementOutput></ChartDataPoint></ChartDataPoints><Type>Line</Type><Style /><ChartEmptyPoints><Style /><ChartMarker><Style /></ChartMarker><ChartDataLabel><Style /></ChartDataLabel></ChartEmptyPoints><ValueAxisName>Primary</ValueAxisName><CategoryAxisName>Primary</CategoryAxisName><ChartSmartLabel><CalloutLineColor>Black</CalloutLineColor><MinMovingDistance>0pt</MinMovingDistance></ChartSmartLabel></ChartSeries></ChartSeriesCollection></ChartData><ChartAreas><ChartArea Name="Default"><ChartCategoryAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><ChartAxisTitle><Caption>Days since the release</Caption><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle><Interval>1</Interval><ChartMajorGridLines><Enabled>False</Enabled><Style><Border><Color>Gainsboro</Color></Border></Style></ChartMajorGridLines><ChartMinorGridLines><Style><Border><Color>Gainsboro</Color><Style>Dotted</Style></Border></Style></ChartMinorGridLines><ChartMinorTickMarks><Length>0.5</Length></ChartMinorTickMarks><CrossAt>NaN</CrossAt><Minimum>NaN</Minimum><Maximum>NaN</Maximum><ChartAxisScaleBreak><Style /></ChartAxisScaleBreak><Reverse>false</Reverse></ChartAxis></ChartCategoryAxes><ChartValueAxes><ChartAxis Name="Primary"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><Format>0</Format></Style><ChartAxisTitle><Caption /><Style><FontSize>8pt</FontSize></Style></ChartAxisTitle><ChartMajorGridLines><Enabled>False</Enabled><Style><Border><Color>Gainsboro</Color></Border></Style></ChartMajorGridLines><ChartMinorGridLines><Style><Border><Color>Gainsboro</Color><Style>Dotted</Style></Border></Style></ChartMinorGridLines><ChartMinorTickMarks><Length>0.5</Length></ChartMinorTickMarks><CrossAt>NaN</CrossAt><Minimum>0</Minimum><Maximum>100</Maximum><ChartAxisScaleBreak><Style /></ChartAxisScaleBreak><Visible>True</Visible></ChartAxis></ChartValueAxes><Style><BackgroundColor>#FFFFFF</BackgroundColor></Style></ChartArea></ChartAreas><ChartLegends><ChartLegend Name="Default"><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize></Style><Position>TopRight</Position><ChartLegendTitle><Caption /><Style /></ChartLegendTitle></ChartLegend></ChartLegends><ChartTitles><ChartTitle Name="Default"><Caption>Devices patched, by days since the release (%)</Caption><Style><FontFamily>Segoe UI</FontFamily><FontSize>10pt</FontSize><FontWeight>Bold</FontWeight></Style></ChartTitle></ChartTitles><Palette>BrightPastel</Palette><ChartBorderSkin><Style><BackgroundColor>Gray</BackgroundColor><BackgroundGradientType>None</BackgroundGradientType><Color>White</Color></Style></ChartBorderSkin><ChartNoDataMessage Name="NoDataMessage"><Caption>No installed updates reported</Caption><Style /></ChartNoDataMessage><DataSetName>Lines</DataSetName><Filters><Filter><FilterExpression>=IIf(Not ((Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)) AndAlso (IIf(Fields!Part.Value = &quot;Line&quot;, 1, 0)) = 1, 1, 0)</FilterExpression><Operator>Equal</Operator><FilterValues><FilterValue>=1</FilterValue></FilterValues></Filter></Filters><Top>4.3in</Top><Left>0in</Left><Height>2.8in</Height><Width>10in</Width><Style><Border><Style>None</Style></Border></Style><Visibility><Hidden>=(Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)</Hidden></Visibility></Chart><Textbox Name="head_Months"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=&quot;Month by month&quot; &amp; IIf(Sum(IIf((IIf(Fields!Part.Value = &quot;Month&quot;, 1, 0)) = 1, 1, 0), &quot;Lines&quot;) &gt; 0, &quot; (&quot; &amp; Format(Sum(IIf((IIf(Fields!Part.Value = &quot;Month&quot;, 1, 0)) = 1, 1, 0), &quot;Lines&quot;), &quot;N0&quot;) &amp; &quot;)&quot;, &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>11pt</FontSize><FontWeight>Bold</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Visibility><Hidden>=(Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)</Hidden></Visibility><Top>7.25in</Top><Left>0in</Left><Height>0.42in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>11pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Tablix Name="tbl_Months"><TablixBody><TablixColumns><TablixColumn><Width>2in</Width></TablixColumn><TablixColumn><Width>1in</Width></TablixColumn><TablixColumn><Width>0.9in</Width></TablixColumn><TablixColumn><Width>0.9in</Width></TablixColumn><TablixColumn><Width>1in</Width></TablixColumn><TablixColumn><Width>1in</Width></TablixColumn><TablixColumn><Width>0.9in</Width></TablixColumn><TablixColumn><Width>1in</Width></TablixColumn><TablixColumn><Width>0.9in</Width></TablixColumn></TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells><TablixCell><CellContents><Textbox Name="Months_h_MonthName"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Month</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!MonthName.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_h_Released"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Released</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Left</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!Released.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Left</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_h_HalfDays"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Half by day</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!HalfDays.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_h_NinetyDays"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>90% by day</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!NinetyDays.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_h_InGoalShare"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Within the goal</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!InGoalShare.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_h_PatchedShare"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Patched so far</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!PatchedShare.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_h_Patched"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Patched</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!Patched.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_h_Waiting"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Not patched yet</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!Waiting.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_h_NotCounted"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Not counted</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!NotCounted.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell></TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells><TablixCell><CellContents><Textbox Name="Months_MonthName"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!MonthName.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf((Fields!MonthName.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!MonthName.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><TextDecoration>=IIf((Fields!MonthName.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!MonthName.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf((Fields!MonthName.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!MonthName.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Fields!MonthNr.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>No</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_Released"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Released.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color><Format>d</Format></Style></TextRun></TextRuns><Style><TextAlign>Left</TextAlign></Style></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Left</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_HalfDays"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!HalfDays.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color><Format>N0</Format></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_NinetyDays"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!NinetyDays.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color><Format>N0</Format></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_InGoalShare"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!InGoalShare.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf((Fields!InGoalShare.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!InGoalShare.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>0%</Format><TextDecoration>=IIf((Fields!InGoalShare.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!InGoalShare.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf((Fields!InGoalShare.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!InGoalShare.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Fields!MonthNr.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>InGoal</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_PatchedShare"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!PatchedShare.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color><Format>0%</Format></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_Patched"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Patched.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf((Fields!Patched.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!Patched.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf((Fields!Patched.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!Patched.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf((Fields!Patched.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!Patched.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Fields!MonthNr.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>Patched</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_Waiting"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Waiting.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf((Fields!Waiting.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!Waiting.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf((Fields!Waiting.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!Waiting.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf((Fields!Waiting.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!Waiting.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Fields!MonthNr.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>Waiting</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="Months_NotCounted"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!NotCounted.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf((Fields!NotCounted.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!NotCounted.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf((Fields!NotCounted.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!NotCounted.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf((Fields!NotCounted.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!NotCounted.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Fields!MonthNr.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>NotCounted</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell></TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /></TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><FixedData>true</FixedData><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="Months_Details" /></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>No devices with a ConfigMgr client in this collection.</NoRowsMessage><DataSetName>Lines</DataSetName><Filters><Filter><FilterExpression>=IIf(Not ((Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)) AndAlso (IIf(Fields!Part.Value = &quot;Month&quot;, 1, 0)) = 1, 1, 0)</FilterExpression><Operator>Equal</Operator><FilterValues><FilterValue>=1</FilterValue></FilterValues></Filter></Filters><Top>7.67in</Top><Left>0in</Left><Height>0.5in</Height><Width>9.6in</Width><Visibility><Hidden>=(Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)</Hidden></Visibility><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>#555555</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix><Textbox Name="head_ByModel"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=(&quot;By model&quot; &amp; IIf(CountRows(&quot;Devices&quot;) = 0, &quot;&quot;, &quot;: &quot; &amp; First(Fields!MonthName.Value, &quot;Devices&quot;)))</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>11pt</FontSize><FontWeight>Bold</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Visibility><Hidden>=(Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)</Hidden></Visibility><Top>8.17in</Top><Left>0in</Left><Height>0.42in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>11pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Tablix Name="tbl_ByModel"><TablixBody><TablixColumns><TablixColumn><Width>2.8in</Width></TablixColumn><TablixColumn><Width>0.9in</Width></TablixColumn><TablixColumn><Width>1in</Width></TablixColumn><TablixColumn><Width>1in</Width></TablixColumn><TablixColumn><Width>1in</Width></TablixColumn><TablixColumn><Width>1in</Width></TablixColumn><TablixColumn><Width>0.95in</Width></TablixColumn></TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells><TablixCell><CellContents><Textbox Name="ByModel_h_Model"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Family / model</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!Family.Value</SortExpression><SortExpressionScope>ByModel_G0</SortExpressionScope></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_h_IsCounted"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Counted</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Sum(Fields!IsCounted.Value)</SortExpression><SortExpressionScope>ByModel_G0</SortExpressionScope></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_h_ModelHalfDays"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Half by day</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Max(Fields!ModelHalfDays.Value)</SortExpression><SortExpressionScope>ByModel_G0</SortExpressionScope></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_h_IsInGoal"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Within the goal</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Sum(Fields!IsInGoal.Value)</SortExpression><SortExpressionScope>ByModel_G0</SortExpressionScope></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_h_IsOverGoal"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>After the goal</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Sum(Fields!IsOverGoal.Value)</SortExpression><SortExpressionScope>ByModel_G0</SortExpressionScope></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_h_IsWaiting"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Not patched yet</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Sum(Fields!IsWaiting.Value)</SortExpression><SortExpressionScope>ByModel_G0</SortExpressionScope></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_h_IsNotCounted"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Not counted</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Sum(Fields!IsNotCounted.Value)</SortExpression><SortExpressionScope>ByModel_G0</SortExpressionScope></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell></TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells><TablixCell><CellContents><Textbox Name="ByModel_g0_Model"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(Fields!Family.Value = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><ToggleImage><InitialState>false</InitialState></ToggleImage><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#E8F5E9</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g0_IsCounted"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Sum(Fields!IsCounted.Value)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>=IIf(((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf(((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value>=IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;)</Value></Parameter><Parameter Name="Show"><Value>Counted</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#E8F5E9</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g0_ModelHalfDays"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(CountDistinct(Fields!ModelHalfDays.Value) &lt; 2, Max(Fields!ModelHalfDays.Value), Format(Min(Fields!ModelHalfDays.Value), &quot;0&quot;) &amp; &quot;-&quot; &amp; Format(Max(Fields!ModelHalfDays.Value), &quot;0&quot;))</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#222222</Color><Format>0</Format></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#E8F5E9</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g0_IsInGoal"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Sum(Fields!IsInGoal.Value)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>=IIf(((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf(((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value>=IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;)</Value></Parameter><Parameter Name="Show"><Value>InGoal</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#E8F5E9</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g0_IsOverGoal"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Sum(Fields!IsOverGoal.Value)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>=IIf(((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf(((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value>=IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;)</Value></Parameter><Parameter Name="Show"><Value>Over</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#E8F5E9</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g0_IsWaiting"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Sum(Fields!IsWaiting.Value)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>=IIf(((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf(((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value>=IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;)</Value></Parameter><Parameter Name="Show"><Value>Waiting</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#E8F5E9</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g0_IsNotCounted"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Sum(Fields!IsNotCounted.Value)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>=IIf(((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf(((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value>=IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;)</Value></Parameter><Parameter Name="Show"><Value>NotCounted</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#E8F5E9</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell></TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells><TablixCell><CellContents><Textbox Name="ByModel_g1_Model"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Model.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>15pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#F5F9F5</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g1_IsCounted"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Sum(Fields!IsCounted.Value)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf(((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf(((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value>=IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;) &amp; &quot; | &quot; &amp; IIf(Fields!Generation.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Generation.Value &amp; &quot;&quot;)</Value></Parameter><Parameter Name="Show"><Value>Counted</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#F5F9F5</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g1_ModelHalfDays"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=IIf(CountDistinct(Fields!ModelHalfDays.Value) &lt; 2, Max(Fields!ModelHalfDays.Value), Format(Min(Fields!ModelHalfDays.Value), &quot;0&quot;) &amp; &quot;-&quot; &amp; Format(Max(Fields!ModelHalfDays.Value), &quot;0&quot;))</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color><Format>0</Format></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#F5F9F5</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g1_IsInGoal"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Sum(Fields!IsInGoal.Value)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf(((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf(((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsInGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value>=IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;) &amp; &quot; | &quot; &amp; IIf(Fields!Generation.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Generation.Value &amp; &quot;&quot;)</Value></Parameter><Parameter Name="Show"><Value>InGoal</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#F5F9F5</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g1_IsOverGoal"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Sum(Fields!IsOverGoal.Value)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf(((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf(((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsOverGoal.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value>=IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;) &amp; &quot; | &quot; &amp; IIf(Fields!Generation.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Generation.Value &amp; &quot;&quot;)</Value></Parameter><Parameter Name="Show"><Value>Over</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#F5F9F5</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g1_IsWaiting"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Sum(Fields!IsWaiting.Value)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf(((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf(((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsWaiting.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value>=IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;) &amp; &quot; | &quot; &amp; IIf(Fields!Generation.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Generation.Value &amp; &quot;&quot;)</Value></Parameter><Parameter Name="Show"><Value>Waiting</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#F5F9F5</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="ByModel_g1_IsNotCounted"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Sum(Fields!IsNotCounted.Value)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf(((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><Format>N0</Format><TextDecoration>=IIf(((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf(((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And ((Sum(Fields!IsNotCounted.Value)) &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Days to patch&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value>=IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;) &amp; &quot; | &quot; &amp; IIf(Fields!Generation.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Generation.Value &amp; &quot;&quot;)</Value></Parameter><Parameter Name="Show"><Value>NotCounted</Value></Parameter><Parameter Name="View"><Value>List</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#F5F9F5</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell></TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /></TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><FixedData>true</FixedData><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="ByModel_G0"><GroupExpressions><GroupExpression>=Fields!Family.Value</GroupExpression></GroupExpressions></Group><SortExpressions><SortExpression><Value>=Fields!Family.Value</Value></SortExpression></SortExpressions><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup></TablixMember><TablixMember><Group Name="ByModel_G1"><GroupExpressions><GroupExpression>=Fields!Generation.Value</GroupExpression></GroupExpressions></Group><SortExpressions><SortExpression><Value>=Fields!Generation.Value</Value></SortExpression></SortExpressions><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup></TablixMember></TablixMembers><Visibility><Hidden>true</Hidden><ToggleItem>ByModel_g0_Model</ToggleItem></Visibility></TablixMember></TablixMembers></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>No devices with a ConfigMgr client in this collection.</NoRowsMessage><DataSetName>Devices</DataSetName><Filters><Filter><FilterExpression>=IIf(Not ((Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)) AndAlso (IIf(Parameters!Only.Value = &quot;&quot; OrElse UCase(IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;)) = UCase(Parameters!Only.Value) OrElse UCase(IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;) &amp; &quot; | &quot; &amp; IIf(Fields!Generation.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Generation.Value &amp; &quot;&quot;)) = UCase(Parameters!Only.Value), 1, 0)) = 1, 1, 0)</FilterExpression><Operator>Equal</Operator><FilterValues><FilterValue>=1</FilterValue></FilterValues></Filter></Filters><Top>8.59in</Top><Left>0in</Left><Height>0.75in</Height><Width>8.65in</Width><Visibility><Hidden>=(Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)</Hidden></Visibility><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>#555555</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix><Textbox Name="BackBar"><CanGrow>false</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>◄ Back to the full report</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#1565C0</Color><TextDecoration>Underline</TextDecoration></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>Days to patch</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="Goal"><Value>=Parameters!Goal.Value</Value></Parameter><Parameter Name="Month"><Value>=Parameters!Month.Value</Value></Parameter><Parameter Name="Only"><Value></Value></Parameter><Parameter Name="Show"><Value>No</Value></Parameter><Parameter Name="View"><Value></Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Visibility><Hidden>=Not (Parameters!View.Value = &quot;List&quot; Or Parameters!Show.Value &lt;&gt; &quot;No&quot; Or Parameters!Only.Value &lt;&gt; &quot;&quot;)</Hidden></Visibility><Top>9.34in</Top><Left>0in</Left><Height>0.25in</Height><Width>2.6in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="hint_List"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Devices: click a number above, or pick a list under Show at the top.</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#555555</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Visibility><Hidden>=Not (Parameters!Show.Value = &quot;No&quot;)</Hidden></Visibility><Top>9.59in</Top><Left>0in</Left><Height>0.42in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>11pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Textbox Name="head_List"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=(&quot;Devices&quot; &amp; IIf(CountRows(&quot;Devices&quot;) = 0, &quot;&quot;, &quot;, &quot; &amp; First(Fields!MonthName.Value, &quot;Devices&quot;))) &amp; IIf(Parameters!Only.Value = &quot;&quot;, &quot;&quot;, IIf(True, &quot;: &quot;, &quot;, &quot;) &amp; Replace(Parameters!Only.Value, &quot; | (none)&quot;, &quot;&quot;)) &amp; IIf(Sum(IIf((IIf((IIf(Parameters!Show.Value = &quot;No&quot;, 0, IIf(Parameters!Show.Value = &quot;Waiting&quot;, Fields!IsWaiting.Value, IIf(Parameters!Show.Value = &quot;Over&quot;, Fields!IsOverGoal.Value, IIf(Parameters!Show.Value = &quot;InGoal&quot;, Fields!IsInGoal.Value, IIf(Parameters!Show.Value = &quot;Patched&quot;, Fields!IsPatched.Value, IIf(Parameters!Show.Value = &quot;Counted&quot;, Fields!IsCounted.Value, IIf(Parameters!Show.Value = &quot;NotCounted&quot;, Fields!IsNotCounted.Value, 1)))))))) = 1 And (Parameters!Only.Value = &quot;&quot; OrElse UCase(IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;)) = UCase(Parameters!Only.Value) OrElse UCase(IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;) &amp; &quot; | &quot; &amp; IIf(Fields!Generation.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Generation.Value &amp; &quot;&quot;)) = UCase(Parameters!Only.Value)), 1, 0)) = 1, 1, 0), &quot;Devices&quot;) &gt; 0, &quot; (&quot; &amp; Format(Sum(IIf((IIf((IIf(Parameters!Show.Value = &quot;No&quot;, 0, IIf(Parameters!Show.Value = &quot;Waiting&quot;, Fields!IsWaiting.Value, IIf(Parameters!Show.Value = &quot;Over&quot;, Fields!IsOverGoal.Value, IIf(Parameters!Show.Value = &quot;InGoal&quot;, Fields!IsInGoal.Value, IIf(Parameters!Show.Value = &quot;Patched&quot;, Fields!IsPatched.Value, IIf(Parameters!Show.Value = &quot;Counted&quot;, Fields!IsCounted.Value, IIf(Parameters!Show.Value = &quot;NotCounted&quot;, Fields!IsNotCounted.Value, 1)))))))) = 1 And (Parameters!Only.Value = &quot;&quot; OrElse UCase(IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;)) = UCase(Parameters!Only.Value) OrElse UCase(IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;) &amp; &quot; | &quot; &amp; IIf(Fields!Generation.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Generation.Value &amp; &quot;&quot;)) = UCase(Parameters!Only.Value)), 1, 0)) = 1, 1, 0), &quot;Devices&quot;), &quot;N0&quot;) &amp; &quot;)&quot;, &quot;&quot;)</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>11pt</FontSize><FontWeight>Bold</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Visibility><Hidden>=Parameters!Show.Value = &quot;No&quot;</Hidden></Visibility><Top>10.01in</Top><Left>0in</Left><Height>0.42in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>11pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox><Tablix Name="tbl_List"><TablixBody><TablixColumns><TablixColumn><Width>1.1in</Width></TablixColumn><TablixColumn><Width>1.4in</Width></TablixColumn><TablixColumn><Width>1.05in</Width></TablixColumn><TablixColumn><Width>0.6in</Width></TablixColumn><TablixColumn><Width>0.8in</Width></TablixColumn><TablixColumn><Width>0.8in</Width></TablixColumn><TablixColumn><Width>1.35in</Width></TablixColumn><TablixColumn><Width>0.9in</Width></TablixColumn><TablixColumn><Width>1.15in</Width></TablixColumn><TablixColumn><Width>0.85in</Width></TablixColumn></TablixColumns><TablixRows><TablixRow><Height>0.25in</Height><TablixCells><TablixCell><CellContents><Textbox Name="List_h_Device"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Device</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!Device.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_Model"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Model</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!Model.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_Status"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Status</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!Status.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_Days"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Days</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!Days.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_InstalledOn"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Installed</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Left</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!InstalledOn.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Left</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_KB"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Update</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!KB.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_Reason"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Why not counted</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!Reason.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_Build"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Windows build</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!Build.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_TopUser"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Top user</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!TopUser.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_h_LastInventory"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>Inventory</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Bold</FontWeight><Color>#FFFFFF</Color></Style></TextRun></TextRuns><Style><TextAlign>Left</TextAlign></Style></Paragraph></Paragraphs><UserSort><SortExpression>=Fields!LastInventory.Value</SortExpression></UserSort><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><BackgroundColor>#2E7D32</BackgroundColor><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Left</TextAlign></Style></Textbox></CellContents></TablixCell></TablixCells></TablixRow><TablixRow><Height>0.25in</Height><TablixCells><TablixCell><CellContents><Textbox Name="List_Device"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Device.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf((Fields!Device.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!Device.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><TextDecoration>=IIf((Fields!Device.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!Device.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf((Fields!Device.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!Device.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Device one-pager&quot;, Nothing)</ReportName><Parameters><Parameter Name="DeviceName"><Value>=Fields!Device.Value</Value></Parameter><Parameter Name="FromColl"><Value>=Parameters!CollID.Value</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_Model"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Model.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_Status"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Status.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf(Fields!Status.Value &amp; &quot;&quot; = &quot;Not patched yet&quot;, &quot;#C62828&quot;, IIf(Fields!Status.Value &amp; &quot;&quot; = &quot;Patched&quot;, &quot;#2E7D32&quot;, &quot;#222222&quot;))</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_Days"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Days.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color><Format>N0</Format></Style></TextRun></TextRuns><Style><TextAlign>Right</TextAlign></Style></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Right</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_InstalledOn"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!InstalledOn.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color><Format>d</Format></Style></TextRun></TextRuns><Style><TextAlign>Left</TextAlign></Style></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Left</TextAlign></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_KB"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!KB.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_Reason"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Reason.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_Build"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!Build.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_TopUser"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!TopUser.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>=IIf((Fields!TopUser.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!TopUser.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;#1565C0&quot;, &quot;#222222&quot;)</Color><TextDecoration>=IIf((Fields!TopUser.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!TopUser.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Underline&quot;, &quot;None&quot;)</TextDecoration></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><ActionInfo><Actions><Action><Drillthrough><ReportName>=IIf((Fields!TopUser.Value &amp; &quot;&quot;) &lt;&gt; &quot;&quot; And (Fields!TopUser.Value &amp; &quot;&quot;) &lt;&gt; &quot;0&quot;, &quot;Users and devices&quot;, Nothing)</ReportName><Parameters><Parameter Name="CollID"><Value>=Parameters!CollID.Value</Value></Parameter><Parameter Name="UserName"><Value>=&quot;&quot;&quot;&quot; &amp; Fields!TopUser.Value &amp; &quot;&quot;&quot;&quot;</Value></Parameter></Parameters></Drillthrough></Action></Actions></ActionInfo><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border></Style></Textbox></CellContents></TablixCell><TablixCell><CellContents><Textbox Name="List_LastInventory"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=Fields!LastInventory.Value</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><FontWeight>Normal</FontWeight><Color>#222222</Color><Format>d</Format></Style></TextRun></TextRuns><Style><TextAlign>Left</TextAlign></Style></Paragraph></Paragraphs><ToolTip>=Format(Fields!LastInventory.Value, &quot;g&quot;)</ToolTip><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom><Border><Color>#C8D3C8</Color><Style>Solid</Style></Border><TextAlign>Left</TextAlign></Style></Textbox></CellContents></TablixCell></TablixCells></TablixRow></TablixRows></TablixBody><TablixColumnHierarchy><TablixMembers><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /><TablixMember /></TablixMembers></TablixColumnHierarchy><TablixRowHierarchy><TablixMembers><TablixMember><KeepWithGroup>After</KeepWithGroup><FixedData>true</FixedData><RepeatOnNewPage>true</RepeatOnNewPage></TablixMember><TablixMember><Group Name="List_Details" /></TablixMember></TablixMembers></TablixRowHierarchy><NoRowsMessage>No device in this collection fits.</NoRowsMessage><DataSetName>Devices</DataSetName><Filters><Filter><FilterExpression>=IIf(Not (Parameters!Show.Value = &quot;No&quot;) AndAlso (IIf((IIf(Parameters!Show.Value = &quot;No&quot;, 0, IIf(Parameters!Show.Value = &quot;Waiting&quot;, Fields!IsWaiting.Value, IIf(Parameters!Show.Value = &quot;Over&quot;, Fields!IsOverGoal.Value, IIf(Parameters!Show.Value = &quot;InGoal&quot;, Fields!IsInGoal.Value, IIf(Parameters!Show.Value = &quot;Patched&quot;, Fields!IsPatched.Value, IIf(Parameters!Show.Value = &quot;Counted&quot;, Fields!IsCounted.Value, IIf(Parameters!Show.Value = &quot;NotCounted&quot;, Fields!IsNotCounted.Value, 1)))))))) = 1 And (Parameters!Only.Value = &quot;&quot; OrElse UCase(IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;)) = UCase(Parameters!Only.Value) OrElse UCase(IIf(Fields!Family.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Family.Value &amp; &quot;&quot;) &amp; &quot; | &quot; &amp; IIf(Fields!Generation.Value &amp; &quot;&quot; = &quot;&quot;, &quot;(none)&quot;, Fields!Generation.Value &amp; &quot;&quot;)) = UCase(Parameters!Only.Value)), 1, 0)) = 1, 1, 0)</FilterExpression><Operator>Equal</Operator><FilterValues><FilterValue>=1</FilterValue></FilterValues></Filter></Filters><Top>10.43in</Top><Left>0in</Left><Height>0.5in</Height><Width>10in</Width><Visibility><Hidden>=Parameters!Show.Value = &quot;No&quot;</Hidden></Visibility><Style><Border><Style>None</Style></Border><FontFamily>Segoe UI</FontFamily><FontSize>9pt</FontSize><Color>#555555</Color><PaddingLeft>3pt</PaddingLeft><PaddingTop>2pt</PaddingTop></Style></Tablix>
+</ReportItems><Height>10.93in</Height><Style /></Body><Width>10in</Width><Page><PageFooter><Height>0.35in</Height><PrintOnFirstPage>true</PrintOnFirstPage><PrintOnLastPage>true</PrintOnLastPage><ReportItems><Textbox Name="Footer"><CanGrow>true</CanGrow><KeepTogether>true</KeepTogether><Paragraphs><Paragraph><TextRuns><TextRun><Value>=&quot;Layer8 1.8.0  |  free and open source: github.com/JBoogieman/layer8  |  run &quot; &amp; Format(Globals!ExecutionTime, &quot;g&quot;) &amp; &quot;  |  page &quot; &amp; Globals!PageNumber &amp; &quot; of &quot; &amp; Globals!TotalPages</Value><Style><FontFamily>Segoe UI</FontFamily><FontSize>8pt</FontSize><FontWeight>Normal</FontWeight><Color>#666666</Color></Style></TextRun></TextRuns><Style /></Paragraph></Paragraphs><Top>0.05in</Top><Left>0in</Left><Height>0.25in</Height><Width>10in</Width><Style><PaddingLeft>3pt</PaddingLeft><PaddingRight>3pt</PaddingRight><PaddingTop>2pt</PaddingTop><PaddingBottom>2pt</PaddingBottom></Style></Textbox></ReportItems><Style /></PageFooter><PageHeight>8.5in</PageHeight><PageWidth>11in</PageWidth><InteractiveHeight>24in</InteractiveHeight><InteractiveWidth>11in</InteractiveWidth><LeftMargin>0.5in</LeftMargin><RightMargin>0.5in</RightMargin><TopMargin>0.5in</TopMargin><BottomMargin>0.5in</BottomMargin><Style /></Page></ReportSection></ReportSections>
+<ReportParameters>
+<ReportParameter Name="UserTokenSIDs"><DataType>String</DataType><DefaultValue><Values><Value>=SrsResources.UserIdentity.GetUserSIDs(User!UserID)</Value></Values></DefaultValue></ReportParameter>
+<ReportParameter Name="UserSIDs"><DataType>String</DataType><DefaultValue><DataSetReference><DataSetName>AdminID</DataSetName><ValueField>UserSIDs</ValueField></DataSetReference></DefaultValue></ReportParameter>
+<ReportParameter Name="CollID"><DataType>String</DataType><DefaultValue><Values><Value>SMS00001</Value></Values></DefaultValue><Prompt>Collection</Prompt><ValidValues><DataSetReference><DataSetName>Collections</DataSetName><ValueField>CollectionID</ValueField><LabelField>Label</LabelField></DataSetReference></ValidValues></ReportParameter>
+<ReportParameter Name="Month"><DataType>String</DataType><DefaultValue><DataSetReference><DataSetName>Values_Month</DataSetName><ValueField>Value</ValueField></DataSetReference></DefaultValue><Prompt>Month</Prompt><ValidValues><DataSetReference><DataSetName>Values_Month</DataSetName><ValueField>Value</ValueField><LabelField>Label</LabelField></DataSetReference></ValidValues></ReportParameter>
+<ReportParameter Name="Goal"><DataType>String</DataType><DefaultValue><Values><Value>14</Value></Values></DefaultValue><Prompt>Goal</Prompt><ValidValues><ParameterValues><ParameterValue><Value>7</Value><Label>7 days</Label></ParameterValue><ParameterValue><Value>14</Value><Label>14 days</Label></ParameterValue><ParameterValue><Value>21</Value><Label>21 days</Label></ParameterValue><ParameterValue><Value>30</Value><Label>30 days</Label></ParameterValue></ParameterValues></ValidValues></ReportParameter>
+<ReportParameter Name="Show"><DataType>String</DataType><DefaultValue><Values><Value>No</Value></Values></DefaultValue><Prompt>Show</Prompt><ValidValues><ParameterValues><ParameterValue><Value>No</Value><Label>Summary only</Label></ParameterValue><ParameterValue><Value>Waiting</Value><Label>Not patched yet</Label></ParameterValue><ParameterValue><Value>Over</Value><Label>Patched after the goal</Label></ParameterValue><ParameterValue><Value>InGoal</Value><Label>Patched within the goal</Label></ParameterValue><ParameterValue><Value>Patched</Value><Label>Patched</Label></ParameterValue><ParameterValue><Value>Counted</Value><Label>Counted</Label></ParameterValue><ParameterValue><Value>NotCounted</Value><Label>Not counted</Label></ParameterValue><ParameterValue><Value>All</Value><Label>All devices</Label></ParameterValue></ParameterValues></ValidValues></ReportParameter>
+<ReportParameter Name="Only"><DataType>String</DataType><DefaultValue><Values><Value></Value></Values></DefaultValue><AllowBlank>true</AllowBlank><Prompt>Only</Prompt><Hidden>true</Hidden></ReportParameter>
+<ReportParameter Name="View"><DataType>String</DataType><DefaultValue><Values><Value></Value></Values></DefaultValue><AllowBlank>true</AllowBlank><Prompt>View</Prompt><Hidden>true</Hidden></ReportParameter>
+</ReportParameters>
+<ReportParametersLayout><GridLayoutDefinition><NumberOfColumns>8</NumberOfColumns><NumberOfRows>1</NumberOfRows><CellDefinitions><CellDefinition><ColumnIndex>0</ColumnIndex><RowIndex>0</RowIndex><ParameterName>CollID</ParameterName></CellDefinition><CellDefinition><ColumnIndex>1</ColumnIndex><RowIndex>0</RowIndex><ParameterName>Month</ParameterName></CellDefinition><CellDefinition><ColumnIndex>2</ColumnIndex><RowIndex>0</RowIndex><ParameterName>Goal</ParameterName></CellDefinition><CellDefinition><ColumnIndex>3</ColumnIndex><RowIndex>0</RowIndex><ParameterName>Show</ParameterName></CellDefinition><CellDefinition><ColumnIndex>4</ColumnIndex><RowIndex>0</RowIndex><ParameterName>UserTokenSIDs</ParameterName></CellDefinition><CellDefinition><ColumnIndex>5</ColumnIndex><RowIndex>0</RowIndex><ParameterName>UserSIDs</ParameterName></CellDefinition><CellDefinition><ColumnIndex>6</ColumnIndex><RowIndex>0</RowIndex><ParameterName>Only</ParameterName></CellDefinition><CellDefinition><ColumnIndex>7</ColumnIndex><RowIndex>0</RowIndex><ParameterName>View</ParameterName></CellDefinition></CellDefinitions></GridLayoutDefinition></ReportParametersLayout>
+<CodeModules><CodeModule>SrsResources, culture=neutral</CodeModule></CodeModules>
+<Language>=User!Language</Language>
+<ConsumeContainerWhitespace>true</ConsumeContainerWhitespace>
+<rd:ReportUnitType>Inch</rd:ReportUnitType>
+</Report>

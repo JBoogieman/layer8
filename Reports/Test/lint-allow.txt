@@ -18,3 +18,6 @@ OutOfSupport\Products.sql|v_LU_LifecycleProductGroups|Microsoft's lifecycle date
 OutOfSupport\Products.sql|v_LifecycleDetectedResourceIdsByGroupName|no fn_rbac_ version; read only for the collection's members, which fn_rbac_FullCollectionMembership already scopes
 OutOfSupport\Devices.sql|v_LU_LifecycleProductGroups|Microsoft's lifecycle dates, the same for everyone; there is no fn_rbac_ version
 OutOfSupport\Devices.sql|v_LifecycleDetectedResourceIdsByGroupName|no fn_rbac_ version; read only for the collection's members, which fn_rbac_FullCollectionMembership already scopes
+_Shared\PatchSteps.cte.sql|v_HS_QUICK_FIX_ENGINEERING|no fn_rbac_HS_ version returns history when tested with disabled (as Disk space's v_HS_LOGICAL_DISK); read only for the collection's members, which fn_rbac_FullCollectionMembership already scopes
+DaysToPatch\Devices.sql|v_HS_QUICK_FIX_ENGINEERING|through _Shared\PatchSteps: history of the collection's members only, which fn_rbac_FullCollectionMembership already scopes
+DaysToPatch\Months.sql|v_HS_QUICK_FIX_ENGINEERING|through _Shared\PatchSteps: history of the collection's members only, which fn_rbac_FullCollectionMembership already scopes

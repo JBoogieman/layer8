@@ -163,6 +163,8 @@ foreach ($n in 'Risky Windows features', 'Risky services', 'Key services off', '
 }
 # Device hygiene lists only records with an issue: count the names in its table.
 $counters['Device hygiene'] = { param($x) @(Get-DeviceNames $x).Count }
+# Days to patch has every device in each month's row: patched, not patched yet or not counted.
+$counters['Days to patch'] = { param($x) $r = $x.SelectSingleNode('//*[@Months_Patched]'); if ($r) { $n = 0; foreach ($a in 'Months_Patched', 'Months_Waiting', 'Months_NotCounted') { $n += [int]($r.GetAttribute($a) -replace '\D', '') }; $n } else { 0 } }
 # Battery health counts laptops (tile_Laptops); a site whose devices are all desktops or VMs (the lab) has none.
 $counters['Battery health'] = { param($x) $v = $x.DocumentElement.GetAttribute('tile_Laptops'); if ($v -match '\d') { [int]($v -replace '\D', '') } else { 0 } }
 # Reports that may have no data in a site that hasn't added something optional (the boot and crash collector), or
