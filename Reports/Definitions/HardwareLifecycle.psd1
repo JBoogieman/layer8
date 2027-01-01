@@ -7,10 +7,10 @@
         'Per year: the share of those here at the start that went quiet, scaled to a year.'
         'Likely replaced: its top user got a device in the window that is still active, paired one to one by the closest dates.'
         'Age: years since the site first saw the device (its serial number''s earliest record), not since it was bought. A device older than the site counts as younger than it is.'
-        'At the top: Quiet is how long without contact counts as gone quiet, Replace the age a device is due for replacement, and Price what one costs (leave it blank for counts only).'
+        'Gone quiet: no contact for 30 days. At the top, Replace is the age a device is due for replacement, and Price what one costs (leave it blank for counts only).'
     )
     Parameters  = @(
-        @{ Name = 'IdleDays'; Prompt = 'Quiet'; Default = '30'
+        @{ Name = 'IdleDays'; Prompt = 'Quiet'; Default = '30'; Hidden = $true
            Values = @(@('14', '14 days'), @('30', '30 days'), @('60', '60 days')) }
         @{ Name = 'WindowDays'; Prompt = 'Window'; Default = '90'
            Values = @(@('60', '60 days'), @('90', '90 days'), @('120', '120 days'), @('180', '180 days')) }

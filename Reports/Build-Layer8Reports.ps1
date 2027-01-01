@@ -913,6 +913,11 @@ function Build-Report {
             default      { throw "$($def.Name): dataset $($d.Name) has an unknown Show '$show'." }
         }
         $after = if ($show -in 'Table', 'Grouped') { $part.Height } else { $part.Height + 0.15 }
+        # Tiles with a heading under them: the heading (and the way back above a list) brings its own room.
+        if ($show -eq 'Tiles') {
+            $next = @($def.DataSets)[[array]::IndexOf(@($def.DataSets), $d) + 1]
+            if ($next -and $next.ContainsKey('Heading') -and -not ($next.ContainsKey('Show') -and $next.Show -in 'Bar', 'Line')) { $after = $part.Height }
+        }
         if ($together) {
             $high = [math]::Round($top + $part.Height, 3)
             $part.Xml = "<Rectangle Name=`"keep_$($d.Name)`"><ReportItems>$body$($part.Xml)</ReportItems><KeepTogether>true</KeepTogether><Top>$($outsideTop)in</Top><Left>0in</Left><Height>$($high)in</Height><Width>$($bodyWidth)in</Width>$(if ($hide) { "<Visibility><Hidden>$(X $hide)</Hidden></Visibility>" })<Style /></Rectangle>"
@@ -944,12 +949,13 @@ function Build-Report {
         if (-not $isChart) { $top += $after }
     }
     if ($null -ne $chartLeft) { $top += $chartHeight }
-    $bodyHeight = $top + 0.2
+    # The body ends where the last box does: any room below it printed a last page with only the footer on it when the
+    # boxes just filled a page (Windows releases, lab, Dec 31, 2026).
+    $x = [xml]('<b xmlns:rd="rd">' + ($body -join '') + '</b>')
+    $bodyHeight = [math]::Round(($x.DocumentElement.ChildNodes | ForEach-Object { [double]("$($_.Top)" -replace 'in$') + [double]("$($_.Height)" -replace 'in$') } | Measure-Object -Maximum).Maximum, 3)
     if ($def.ContainsKey('OnePage') -and $def.OnePage) {
-        # OnePage = $true: it prints on one sheet. The body ends where the last box does, and a table can get a few rows
-        # more than the one it's drawn with (a second and a third disk).
-        $x = [xml]('<b xmlns:rd="rd">' + ($body -join '') + '</b>')
-        $bodyHeight = [math]::Round(($x.DocumentElement.ChildNodes | ForEach-Object { [double]("$($_.Top)" -replace 'in$') + [double]("$($_.Height)" -replace 'in$') } | Measure-Object -Maximum).Maximum, 3)
+        # OnePage = $true: it prints on one sheet, and a table can get a few rows more than the one it's drawn with (a
+        # second and a third disk).
         $room = 8.5 - 2 * 0.5 - 0.35
         if ($bodyHeight + 0.5 -gt $room) { throw "$($def.Name) is $bodyHeight in high; with two more table rows it needs $room in or less to print on one page." }
     }

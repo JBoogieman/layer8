@@ -255,23 +255,24 @@ function Test-RdlFile([string]$Path) {
         $h = $t.SelectSingleNode('r:Visibility/r:Hidden', $ns)
         if ($x.SelectSingleNode("//r:ReportParameters/r:ReportParameter[@Name='View']", $ns) -and (-not $h -or $h.InnerText -match '^=Not ')) { $bad += "R19 $tn is in groups and stays when a click opens the list" }
     }
-    # R20: the choices at the top fit across a 1440 pixel window, each row of them. Estimated from the letters, measured
-    # against the report server's own page (Jan 1, 2027: within 25 pixels for the widest ones), with a collection name of 30 letters.
+    # R20: the choices at the top fit across a 1440 pixel window, each row of them. Estimated from the letters, and checked
+    # against the lab's report server (Dec 31, 2026: within 20 pixels for the widest ones) with its longest collection name, 41
+    # letters with the ID. A list is at least 128 pixels wide there, however short its options, and a text box about 220.
     $shown = @{}
     foreach ($p in $x.SelectNodes('//r:ReportParameters/r:ReportParameter', $ns)) {
         $prompt = $p.SelectSingleNode('r:Prompt', $ns)
         $hid = $p.SelectSingleNode('r:Hidden', $ns)
         if (-not $prompt -or ($hid -and $hid.InnerText -eq 'true')) { continue }
         $labels = @($p.SelectNodes('.//r:ParameterValue/r:Label', $ns) | ForEach-Object { $_.InnerText.Length })
-        $box = if ($p.GetAttribute('Name') -eq 'CollID') { 41 * 5.9 } elseif ($labels) { ($labels | Measure-Object -Maximum).Maximum * 5.9 } elseif ($p.SelectSingleNode('r:ValidValues', $ns)) { 30 * 5.9 } else { 204 }
-        $shown[$p.GetAttribute('Name')] = 64 + 6 * $prompt.InnerText.Length + $box
+        $box = if ($p.GetAttribute('Name') -eq 'CollID') { 41 * 7 + 4 } elseif ($labels) { [math]::Max(132, ($labels | Measure-Object -Maximum).Maximum * 7 + 4) } elseif ($p.SelectSingleNode('r:ValidValues', $ns)) { 30 * 7 + 4 } else { 235 }
+        $shown[$p.GetAttribute('Name')] = 43 + 6.2 * $prompt.InnerText.Length + $box
     }
     $barRows = @{}
     foreach ($cell in $x.SelectNodes('//r:ReportParametersLayout//r:CellDefinition', $ns)) {
         $pn = $cell.SelectSingleNode('r:ParameterName', $ns); $row = $cell.SelectSingleNode('r:RowIndex', $ns).InnerText
         if ($pn -and $shown.ContainsKey($pn.InnerText)) { $barRows[$row] = $shown[$pn.InnerText] + $(if ($barRows.ContainsKey($row)) { $barRows[$row] } else { 0 }) }
     }
-    foreach ($row in $barRows.Keys) { if ($barRows[$row] -gt 1290) { $bad += "R20 the choices at the top need about $([math]::Round($barRows[$row] + 170)) pixels, more than a 1440 window: shorten a label or a choice" } }
+    foreach ($row in $barRows.Keys) { if ($barRows[$row] + 92 -gt 1440) { $bad += "R20 the choices at the top need about $([math]::Round($barRows[$row] + 92)) pixels, more than a 1440 window: shorten a label or a choice" } }
     if ($barRows.Count -gt 1 -and $shown.Count -le 6) { $bad += "R20 $($shown.Count) choices on $($barRows.Count) rows; up to six go on one" }
     # R18: nothing sticks out of the paper. A box a hair too wide prints on a page of its own.
     $in = { param($Node, $What) $v = $Node.SelectSingleNode("r:$What", $ns); if ($v) { [double]($v.InnerText -replace 'in$') } else { 0.0 } }
@@ -346,6 +347,7 @@ if ($SelfTest) {
             @{ Rule = 'R19'; What = 'a table in groups whose headers sort inside the groups'; Sample = 'Windows releases'; From = '<SortExpressionScope>ByModel_G0</SortExpressionScope>'; To = '' }
             @{ Rule = 'R19'; What = 'a list in groups behind a click'; Sample = 'Where devices are'; From = '<Hidden>=(Parameters!View'; To = '<Hidden>=Not (Parameters!View' }
             @{ Rule = 'R20'; What = 'a label too long for one row of choices'; Sample = 'Hardware lifecycle'; From = '<Prompt>Price</Prompt>'; To = '<Prompt>Price per device (blank for counts only)</Prompt>' }
+            @{ Rule = 'R20'; What = 'a sixth choice that makes the row too wide'; Sample = 'Hardware lifecycle'; From = '<Prompt>Quiet</Prompt><Hidden>true</Hidden>'; To = '<Prompt>Quiet</Prompt>' }
             @{ Rule = 'R20'; What = 'three choices on two rows'; Sample = 'Windows releases'; From = '<RowIndex>0</RowIndex><ParameterName>Show<'; To = '<RowIndex>1</RowIndex><ParameterName>Show<' }
             @{ Rule = 'R17'; What = 'a device report''s click on a collection the user may not see'; Sample = 'Device details'; From = '=First(Fields!CollectionID.Value, &quot;LinkCollection&quot;)</Value>'; To = '=Parameters!FromColl.Value</Value>' }
         )

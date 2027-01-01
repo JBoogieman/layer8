@@ -9,7 +9,7 @@
     Parameters  = @(
         @{ Name = 'UserName'; Prompt = 'User'; Default = ''; AllowBlank = $true }
         @{ Name = 'Find'; Prompt = 'Device'; Default = ''; AllowBlank = $true }
-        @{ Name = 'Show'; Prompt = 'Devices'; Default = 'All'
+        @{ Name = 'Show'; Prompt = 'Show'; Default = 'All'
            Values = @(@('All', 'All'), @('Shared', 'Shared by several people'), @('NoUser', 'No console user known')) }
     )
     DataSets    = @(
