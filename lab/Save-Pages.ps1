@@ -14,7 +14,7 @@ $folders = @{ Layer8 = Get-Layer8ReportFolder -RootFolder $point.RootFolder; Cus
 $null = New-Item -ItemType Directory -Path $OutDir -Force
 function Get-Url([string]$Folder, [string]$Report, [string]$Query) {
     $p = ("$($folders[$Folder])/$Report".Split('/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
-    "$($point.ReportServerUri)?$p&rs:Command=Render&$Query"
+    "$($point.ReportServerUri)?$p&rs:Command=Render$(if ($Query) { "&$Query" })"
 }
 function Save-Render([string]$Url, [string]$File) {
     Invoke-WebRequest -Uri $Url -UseDefaultCredentials -UseBasicParsing -TimeoutSec 600 -OutFile $File

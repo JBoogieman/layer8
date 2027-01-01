@@ -62,14 +62,16 @@ foreach ($c in $cases) {
     $what = "$($c.R), $(if ($c.Q -match 'View=List') { 'the list a click opens' } else { 'the full report' }), by $($c.H)"
     try {
         $path = ("$folder/$($c.R)".Split('/') | ForEach-Object { [uri]::EscapeDataString($_) }) -join '/'
-        $page = Invoke-WebRequest -Uri "$($point.ReportServerUri)?$path&rs:Command=Render&rs:Format=HTML5$(if ($c.Q) { "&$($c.Q)" })" -UseDefaultCredentials -UseBasicParsing -TimeoutSec 600 -SessionVariable web
+        $page = Invoke-WebRequest -Uri "$($point.ReportServerUri)?$path&rs:Command=Render&rs:Format=HTML5&rc:Toolbar=false$(if ($c.Q) { "&$($c.Q)" })" -UseDefaultCredentials -UseBasicParsing -TimeoutSec 600 -SessionVariable web
         $html = $page.Content
         $id = Find-SortId $html $c.H
         if (-not $id) { throw "no sort link at the header $($c.H)" }
         $p = Get-SortParts $html
         if (-not $p.sortUrlBase) { throw 'the page has no sort address' }
-        if ($p.sortUrlBase -notmatch 'rs(?:%3A|:)SessionID=([^&]+)') { throw "no session in the sort address: $($p.sortUrlBase)" }
-        $session = $Matches[1]
+        # Without the toolbar the session is in a cookie, not in the address.
+        $session = @($web.Cookies.GetCookies([uri]$point.ReportServerUri) | Where-Object { $_.Name -like 'RSExecutionSession*' } | ForEach-Object { [System.Net.WebUtility]::UrlDecode($_.Value) -replace '^.*=' })[0]
+        if ($p.sortUrlBase -match 'rs(?:%3A|:)SessionID=([^&]+)') { $session = $Matches[1] }
+        if (-not $session) { throw 'no session, in the address or in a cookie' }
         $xmlUrl = "$($point.ReportServerUri)?$path&rs:SessionID=$session&rs:Command=Render&rs:Format=XML"
         $read = { ([xml][System.Text.Encoding]::UTF8.GetString((Invoke-WebRequest -Uri $xmlUrl -UseDefaultCredentials -UseBasicParsing -WebSession $web -TimeoutSec 600).RawContentStream.ToArray()).TrimStart([char]0xFEFF)) }
         $before = Get-Rows (& $read) $c.Row $c.Column

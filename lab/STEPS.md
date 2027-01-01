@@ -42,3 +42,15 @@ Every PASS/FAIL count, every FAIL line in full, the sort test files, the Executi
 The five `reports-*.png` are for the README, from Layer8 Dev only: look that no other computer or person is in them, but don't commit them until Justin typed it.
 Don't change or commit code, don't push, and don't touch next or master: the cloud thread fixes what the lab finds.
 Never open or picture a BitLocker recovery key or LAPS password.
+
+## Second run: fdcbef3, after what the pictures showed
+
+What changed since 5f27ff7: Hardware lifecycle lost its Quiet choice (always 30 days, a link with IdleDays still works), no report prints a last page with only the footer, the gap above "Back to the full report" is even, Users and devices has Show instead of Devices, and R20 counts lists at 128 pixels or more. Test-Sort.ps1 and Save-Pages.ps1 here have the two fixes you made.
+
+A. Only if none of the six tests has started (the window still waits for the password): close that window, the one you opened, and no other. If a test is running or done, stop and say so: nothing gets deployed under a running test.
+B. Fetch; put `W\repo` on fdcbef3; write the four lab files again.
+C. Steps 2, 3 and 4 again. Lint is now 216 PASS, 0 FAIL.
+D. Open the test window again (step 6) right away and say it's waiting. Until the password is typed, go on with E; when a test starts, finish E only after DONE.
+E. Save-Pages.ps1 again. Look at: `bar-1440-Hardware lifecycle` and the same at 1366 if it's easy (one row, no scrolling from about 1420 up); Users and devices' labels; the gap above "Back to the full report" in Where devices are and Monitors; the Windows releases PDF on All Systems and on LAB00014 (no footer-only page), and the other PDFs.
+   Then Test-Sort.ps1 for both folders. Console cleanup is empty in the lab, so its two FAILs are expected.
+F. When the tests say DONE: step 8, then the full report.
