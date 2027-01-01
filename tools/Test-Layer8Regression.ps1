@@ -905,7 +905,7 @@ function Get-MenuOutline([Xml.XmlDocument]$Xml) {
     }
 }
 
-# Every item inside a Layer8 menu has an icon of its own (1.9.0), and the icon it names is in Layer8.dll. The Layer8
+# Every item inside a Layer8 menu has an icon of its own (1.8.0), and the icon it names is in Layer8.dll. The Layer8
 # menu itself, and Layer8's items directly in the console's own menus, keep the L8 plate ("tools").
 function Get-MenuIconProblems([Xml.XmlNode]$Menu, [string]$FileName, $IconNames, $Seen) {
     $used = @{}
